@@ -1,7 +1,18 @@
-import { planReopen, type ReopenPlan, type ReopenRecord } from '../../core/reopen-record'
+import {
+  planReopen,
+  type ReopenLayout,
+  type ReopenPlan,
+  type ReopenRecord,
+  type ReopenRunning,
+  type ReopenWorkspacePlan
+} from '../../core/reopen-record'
 import { runReopenStarts } from '../../core/reopen-launch'
 import { startForBoard } from './board-starts'
-import { cardTerminals, onQuitSave } from './card-terminals'
+import { cardPanes, cardTerminals, onQuitSave } from './card-terminals'
+import { draftsRestored } from './editor-drafts'
+import { editorFiles } from './editor-files'
+import { findTerminalIn } from './orchestrator'
+import { showReopenedView } from './reopen-views'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
 
@@ -57,12 +68,63 @@ async function startTemporary(
   return added.value.id
 }
 
+const workspaceExists = (workspaceId: string): boolean =>
+  workspaceStore.getState().workspaces.some((w) => w.id === workspaceId)
+
+/**
+ * What the workspaces showed (D1.5, D9), before any start: each Agent setup row, an Agent setup
+ * view at once and a file editor view once its tabs are back (after the drafts, which win, D11).
+ * A card view waits for its terminal's start (`afterStart`), since a Stopped card's view closes.
+ */
+function showWorkspaces(workspaces: readonly ReopenWorkspacePlan[]): void {
+  for (const { workspaceId, agentSetupOpen, view } of workspaces) {
+    if (agentSetupOpen) showReopenedView({ kind: 'agentSetupRow', workspaceId })
+    if (view?.kind === 'agentSetup') showReopenedView({ kind: 'view', workspaceId, view })
+  }
+  void draftsRestored().then(async () => {
+    for (const { workspaceId, tabs, view } of workspaces) {
+      if (!tabs || !workspaceExists(workspaceId)) continue
+      try {
+        await editorFiles.restoreTabs(workspaceId, tabs)
+      } catch (err) {
+        console.error('tabs not reopened:', err)
+        continue
+      }
+      if (view?.kind === 'files' && workspaceExists(workspaceId)) {
+        showReopenedView({ kind: 'view', workspaceId, view })
+      }
+    }
+  })
+}
+
+/**
+ * After a terminal's start (D1.4, D1.5, D3): its workspace's card view when it was the one shown,
+ * then its extra panes, each started in turn in its folder, before the next terminal starts.
+ */
+async function afterStart(
+  workspaceId: string,
+  entry: ReopenRunning,
+  id: string,
+  views: ReadonlyMap<string, string>
+): Promise<void> {
+  if (views.get(workspaceId) === entry.id) {
+    showReopenedView({ kind: 'view', workspaceId, view: { kind: 'card', cardId: id } })
+  }
+  if (entry.layout && isRunning(id)) await restorePanes(workspaceId, id, entry.layout)
+}
+
+async function restorePanes(workspaceId: string, id: string, layout: ReopenLayout): Promise<void> {
+  const card = findTerminalIn(workspaceId, id)
+  if (card) await cardPanes().restore(card, layout)
+}
+
 /**
  * Applies the launch plan once (D9; S4's Reopen calls this too): what each workspace shows first,
- * then D3's starts, one at a time, each awaited until its shell spawned or its start failed, as
- * `board start` waits (cards as an open from the board starts them, D1.1; named shells and the
- * Orchestrator, D1.2; temporary shells by name and folder, D1.3). A card that was in its own
- * window comes back on the board (D2). Resolves with the temporary shells' new ids by their old.
+ * then D3's starts, one at a time, each awaited until its shell spawned or its start failed (and
+ * then its card view and extra panes, D1.4), as `board start` waits (cards as an open from the
+ * board starts them, D1.1; named shells and the Orchestrator, D1.2; temporary shells by name and
+ * folder, D1.3). A card that was in its own window comes back on the board (D2). Resolves with
+ * the temporary shells' new ids by their old.
  */
 export async function reopenFromLaunchRecord(): Promise<Map<string, string>> {
   const plan = launchPlan()
@@ -74,14 +136,20 @@ export async function reopenFromLaunchRecord(): Promise<Map<string, string>> {
       quitting = true
     })
   }
-  // Views, Agent setup rows and editor tabs (`plan.workspaces`) are applied here, before any start
-  // (#84 S3); each started terminal's extra panes follow its main pane's start.
+  showWorkspaces(plan.workspaces)
+  const cardViews = new Map<string, string>()
+  for (const { workspaceId, view } of plan.workspaces) {
+    if (view?.kind === 'card') cardViews.set(workspaceId, view.cardId)
+  }
   return runReopenStarts(plan.starts, {
     cancelled: () => quitting,
     isRunning,
     isDirectory: (path) => window.bikube.fs.isDirectory(path).catch(() => false),
-    start: (workspaceId, id) => startForBoard(workspaceId, id),
-    startTemporary
+    // One deleted or removed by sync meanwhile is skipped, never waited for (D2).
+    start: (workspaceId, id) =>
+      findTerminalIn(workspaceId, id) ? startForBoard(workspaceId, id) : Promise.resolve(),
+    startTemporary,
+    afterStart: (workspaceId, entry, id) => afterStart(workspaceId, entry, id, cardViews)
   })
 }
 

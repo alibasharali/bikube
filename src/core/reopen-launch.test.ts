@@ -156,4 +156,39 @@ describe('runReopenStarts (#84 D3, AC14)', () => {
       ])
     )
   })
+
+  it('follows each start (or one already running) with its panes and view before the next', async () => {
+    const log: string[] = []
+    await runReopenStarts(
+      [
+        { workspaceId: 'w', entry: { id: 'a', kind: 'card' } },
+        { workspaceId: 'w', entry: { id: 'dev', kind: 'shell' } },
+        { workspaceId: 'w', entry: { id: 't2', kind: 'temporary', name: 'Terminal 2' } },
+        { workspaceId: 'w', entry: { id: 't3', kind: 'temporary', name: 'Terminal 3' } }
+      ],
+      {
+        ...deferredDeps().deps,
+        isRunning: (id) => id === 'dev',
+        start: async (_w, id) => {
+          log.push(`start ${id}`)
+        },
+        startTemporary: async (_w, name) => {
+          log.push(`start ${name}`)
+          return name === 'Terminal 3' ? null : `new-${name}`
+        },
+        afterStart: async (workspaceId, entry, id) => {
+          await flush()
+          log.push(`after ${workspaceId}/${entry.id} as ${id}`)
+        }
+      }
+    )
+    expect(log).toEqual([
+      'start a',
+      'after w/a as a',
+      'after w/dev as dev',
+      'start Terminal 2',
+      'after w/t2 as new-Terminal 2',
+      'start Terminal 3'
+    ])
+  })
 })

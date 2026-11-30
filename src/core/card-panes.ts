@@ -9,17 +9,21 @@
 import type { SpawnResult, TerminalApi, TerminalExit } from '../shared/api'
 import { MAX_TYPEAHEAD_CHARS, type CardRef, type CardScreen } from './card-sessions'
 import type { SessionRouter } from './session-router'
+import type { ReopenLayout } from './reopen-record'
 import {
   equalize,
   focusAdjacent,
   focusPane,
   initialLayout,
+  MAIN_PANE,
+  paneIds,
   removePane,
   resizeFocused,
   splitFocused,
   toggleZoom,
   type PaneLayout,
-  type SplitDirection
+  type SplitDirection,
+  type SplitTree
 } from './split-tree'
 
 interface Pane<S> {
@@ -38,6 +42,9 @@ export interface PaneOutputWatcher {
   output(cardId: string, paneId: string, data: string): void
   ended(cardId: string, paneId: string): void
 }
+
+/** A layout as Reopen at launch recorded it (#84 D1.4): each extra pane with its directory. */
+export type RecordedLayout = ReopenLayout
 
 /** A card with no extra panes: the same object every time, for `useSyncExternalStore`. */
 const SINGLE = initialLayout()
@@ -90,6 +97,49 @@ export class CardPanes<S extends CardScreen> {
     const before = this.layout(card.id)
     const after = splitFocused(before, direction, id)
     if (after === before) return undefined
+    void this.openPane(card, id)(this.startDirectory(card, before.focused))
+    this.setLayout(card.id, after)
+    return id
+  }
+
+  /**
+   * Brings back a running card's recorded layout (#84 D1.4): the tree with its ratios, the focused
+   * pane and zoom, each extra pane under a new id and shown at once, its shell started in its
+   * recorded directory (else the card's, as a refused one falls back) one at a time, each spawn
+   * settled before the next (D3). Nothing while the main shell isn't running or the card is
+   * already split. Resolves once every pane's start settled.
+   */
+  async restore(card: CardRef, saved: RecordedLayout): Promise<void> {
+    if (!this.isRunning(card.id) || paneIds(this.layout(card.id).tree).length > 1) return
+    const ids = new Map<string, string>([[MAIN_PANE, MAIN_PANE]])
+    for (const paneId of paneIds(saved.tree)) {
+      if (paneId !== MAIN_PANE) ids.set(paneId, `pane-${++this.next}`)
+    }
+    if (ids.size < 2) return
+    const rename = (tree: SplitTree): SplitTree =>
+      tree.kind === 'leaf'
+        ? { kind: 'leaf', id: ids.get(tree.id) ?? tree.id }
+        : { ...tree, first: rename(tree.first), second: rename(tree.second) }
+    const starts: [(directory: string) => Promise<void>, string][] = []
+    for (const [old, id] of ids) {
+      if (id === MAIN_PANE) continue
+      const directory = Object.hasOwn(saved.panes, old) ? saved.panes[old].directory : undefined
+      starts.push([this.openPane(card, id), directory ?? card.directory])
+    }
+    const layout: PaneLayout = {
+      tree: rename(saved.tree),
+      focused: ids.get(saved.focused) ?? MAIN_PANE
+    }
+    if (saved.zoomed) layout.zoomed = true
+    this.setLayout(card.id, layout)
+    for (const [start, directory] of starts) await start(directory)
+  }
+
+  /**
+   * Adds extra pane `id`'s screen to the card; the function it returns starts its shell in a
+   * directory (the card's when that one is refused) and settles once that start did.
+   */
+  private openPane(card: CardRef, id: string): (directory: string) => Promise<void> {
     const screen = this.createScreen(card.id, id)
     const pane: Pane<S> = { screen, sessionId: null, removed: false, watched: false }
     let cardPanes = this.panes.get(card.id)
@@ -112,6 +162,7 @@ export class CardPanes<S extends CardScreen> {
     const watcher = card.host === undefined ? this.outputWatcher : null
     pane.watched = watcher !== null
     watcher?.opened(card.id, id)
+    let settled = (): void => {}
     // An SSH card's pane connects to the card's host too (#12 D8).
     const spawn = (directory: string): void =>
       this.router.spawn(
@@ -127,6 +178,7 @@ export class CardPanes<S extends CardScreen> {
       if (!result.ok && !pane.removed && directory !== card.directory) {
         return spawn(card.directory)
       }
+      settled()
       const typed = typeahead
       typeahead = null
       if (pane.removed) return result.ok ? this.api.kill(result.id) : undefined
@@ -163,9 +215,13 @@ export class CardPanes<S extends CardScreen> {
       // A shell that exits by itself takes its pane with it (D5).
       if (early.exit) exited(early.exit)
     }
-    spawn(this.startDirectory(card, before.focused))
-    this.setLayout(card.id, after)
-    return id
+    return (directory) =>
+      new Promise<void>((resolve) => {
+        // Closed (or its card stopped) before its turn: nothing starts.
+        if (pane.removed) return resolve()
+        settled = resolve
+        spawn(directory)
+      })
   }
 
   /** Focuses one of the card's panes (D3). */

@@ -3,6 +3,7 @@ import type { SpawnResult, TerminalApi, TerminalExit } from '../shared/api'
 import { CardPanes } from './card-panes'
 import { CardSessions, type CardScreen } from './card-sessions'
 import { SessionRouter } from './session-router'
+import { buildReopenRecord, validateReopenRecord } from './reopen-record'
 import { MAIN_PANE, paneIds } from './split-tree'
 
 class FakeScreen implements CardScreen {
@@ -598,5 +599,96 @@ describe('CardPanes.watchOutput (#49 D2, D3, D5, D6)', () => {
     api.emitData('s1', 'http://localhost:5173/')
     panes.close(REMOTE.id, id)
     expect(told).toEqual([])
+  })
+})
+
+describe('CardPanes.restore (#84 D1.4, D3)', () => {
+  it('brings back a recorded layout: tree, ratios, focus and zoom, each pane in its directory in turn', async () => {
+    // Split right, then down from the new pane, resized, the middle pane focused and zoomed.
+    const right = panes.split(API, 'right')!
+    api.spawns[0].resolve({ ok: true, id: 's1' })
+    const down = panes.split(API, 'down')!
+    api.spawns[1].resolve({ ok: true, id: 's2' })
+    await flush()
+    panes.focus(API.id, right)
+    panes.resize(API.id, 'left')
+    panes.toggleZoom(API.id)
+    const live = panes.layout(API.id)
+    const record = buildReopenRecord({
+      now: 1,
+      workspaces: [{ id: 'w', cards: [API], shells: [] }],
+      isRunning: (id) => id === API.id,
+      layout: (id) => panes.layout(id),
+      directory: (_id, paneId) => (paneId === down ? '/tmp' : undefined),
+      views: {},
+      openSetups: [],
+      tabs: {},
+      markdownMode: () => null
+    })
+    const saved = validateReopenRecord(JSON.parse(JSON.stringify(record)))!
+    const layout = saved.workspaces.w.running[0].layout!
+
+    // A new run: a fresh registry, the card's main shell running again.
+    api = new FakeApi()
+    screens = []
+    panes = new CardPanes(
+      api,
+      new SessionRouter(api),
+      () => {
+        const screen = new FakeScreen()
+        screens.push(screen)
+        return screen
+      },
+      () => mainRunning
+    )
+    const done = panes.restore(API, layout)
+    const restored = panes.layout(API.id)
+    // The same shape with new pane ids, shown at once.
+    const ids = paneIds(restored.tree)
+    const rename = new Map(paneIds(live.tree).map((id, i) => [id, ids[i]]))
+    expect(JSON.stringify(restored.tree)).toBe(
+      JSON.stringify(live.tree).replace(/"id":"([^"]+)"/g, (_m, id) => `"id":"${rename.get(id)}"`)
+    )
+    expect(restored.focused).toBe(rename.get(right))
+    expect(restored.zoomed).toBe(true)
+    // One spawn at a time: the down pane only once the right one settled.
+    await flush()
+    expect(api.spawns.map((s) => s.cwd)).toEqual([API.directory])
+    api.spawns[0].resolve({ ok: true, id: 'r1' })
+    await flush()
+    expect(api.spawns.map((s) => s.cwd)).toEqual([API.directory, '/tmp'])
+    // A directory gone meanwhile falls back to the card's.
+    api.spawns[1].resolve({ ok: false, reason: 'working directory not found' })
+    await flush()
+    expect(api.spawns.map((s) => s.cwd)).toEqual([API.directory, '/tmp', API.directory])
+    api.spawns[2].resolve({ ok: true, id: 'r2' })
+    await done
+    expect(panes.sessionId(API.id, rename.get(down)!)).toBe('r2')
+    // A later split gets a pane id of its own.
+    panes.toggleZoom(API.id)
+    const added = panes.split(API, 'down')!
+    expect(ids).not.toContain(added)
+    expect(paneIds(panes.layout(API.id).tree)).toHaveLength(4)
+  })
+
+  it('restores nothing while the main shell is stopped or already split', async () => {
+    const layout = {
+      tree: {
+        kind: 'split' as const,
+        direction: 'right' as const,
+        first: { kind: 'leaf' as const, id: MAIN_PANE },
+        second: { kind: 'leaf' as const, id: 'pane-9' }
+      },
+      focused: 'pane-9',
+      panes: { 'pane-9': {} }
+    }
+    mainRunning = false
+    await panes.restore(API, layout)
+    expect(paneIds(panes.layout(API.id).tree)).toEqual([MAIN_PANE])
+    mainRunning = true
+    panes.split(API, 'down')
+    await panes.restore(API, layout)
+    expect(paneIds(panes.layout(API.id).tree)).toHaveLength(2)
+    expect(api.spawns).toHaveLength(1)
   })
 })

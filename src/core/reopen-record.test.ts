@@ -328,6 +328,43 @@ describe('planReopen (#84 D2, D3, D9)', () => {
     expect(plan.starts).toEqual([])
   })
 
+  it("keeps a temporary shell's view, the file editor and Agent setup (D1.5)", () => {
+    const plan = planReopen(
+      {
+        version: 1,
+        savedAt: 1,
+        workspaces: {
+          t: {
+            running: [{ id: 'old-t', kind: 'temporary', name: 'Terminal 1' }],
+            view: { kind: 'card', cardId: 'old-t' }
+          },
+          f: {
+            running: [],
+            view: { kind: 'files' },
+            tabs: {
+              active: '/f/a.ts',
+              items: [{ ref: { kind: 'folder', folder: '/f', path: 'a.ts' } }]
+            }
+          },
+          s: { running: [], view: { kind: 'agentSetup' } }
+        }
+      },
+      {
+        activeWorkspaceId: 't',
+        workspaces: [
+          { id: 't', cards: [], shells: [] },
+          { id: 'f', cards: [], shells: [] },
+          { id: 's', cards: [], shells: [] }
+        ]
+      }
+    )
+    expect(plan.workspaces.map((w) => [w.workspaceId, w.view])).toEqual([
+      ['t', { kind: 'card', cardId: 'old-t' }],
+      ['f', { kind: 'files' }],
+      ['s', { kind: 'agentSetup' }]
+    ])
+  })
+
   it('counts the terminals and files it would reopen (D8)', () => {
     expect(reopenCounts(planReopen(record, board))).toEqual({ terminals: 5, files: 1 })
   })

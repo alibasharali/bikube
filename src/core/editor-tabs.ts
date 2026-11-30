@@ -63,6 +63,28 @@ export function openTab(
   return withTabs(memory, workspaceId, { tabs: next, activeId: tab.id })
 }
 
+/**
+ * Reopened tabs (#84 D1.5): `tabs` first in their order, then the workspace's tabs already open
+ * that they don't name (a draft's, D11), keeping each open tab's reference; `activeId` in front
+ * when it is one of them, else the tab in front stays (the first with none).
+ */
+export function placeTabs(
+  memory: EditorTabsMemory,
+  workspaceId: string,
+  tabs: readonly EditorTab[],
+  activeId: string | null
+): EditorTabsMemory {
+  const current = workspaceTabs(memory, workspaceId)
+  const placed: EditorTab[] = []
+  for (const tab of [...tabs, ...current.tabs]) {
+    if (placed.some((t) => t.id === tab.id)) continue
+    placed.push(current.tabs.find((t) => t.id === tab.id) ?? tab)
+  }
+  const has = (id: string | null): id is string => id !== null && placed.some((t) => t.id === id)
+  const front = has(activeId) ? activeId : has(current.activeId) ? current.activeId : null
+  return withTabs(memory, workspaceId, { tabs: placed, activeId: front ?? placed[0]?.id ?? null })
+}
+
 /** Puts the open tab `id` in front; nothing for a tab not open. */
 export function selectTab(
   memory: EditorTabsMemory,

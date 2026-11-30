@@ -9,7 +9,11 @@ import {
   closeCard,
   expectCardOpen,
   expectStatusOnBoard,
-  NEW_SHELL
+  NEW_SHELL,
+  SHORTCUTS,
+  splitDown,
+  splitRight,
+  zoomPane
 } from './card-view'
 import { claudeLogLines, fakeClaudeHome } from './fake-claude'
 import { showShells } from './shells-tab'
@@ -424,4 +428,175 @@ test("#84 AC11: a card window's card comes back on the board; a deleted card is 
   expect(app!.windows()).toHaveLength(1)
   await expect(treeTitles()).toHaveText(['A'])
   expect(errors).toEqual([])
+})
+
+// S3: each workspace's view, split panes and editor tabs come back too (#84 D1.4, D1.5, D9).
+
+const FIRST_WORKSPACE = process.platform === 'darwin' ? 'Meta+1' : 'Control+1'
+
+/** The `Agent setup` row in the sidebar tree, under workspace `name`. */
+const setupRow = (name: string): Locator =>
+  page
+    .locator('[data-workspace-id]')
+    .filter({ has: page.getByTestId('workspace-item').getByText(name, { exact: true }) })
+    .getByTestId('workspace-agent-setup')
+
+test('#84 AC5: each workspace comes back to its view, the active one to Agent setup', async () => {
+  reopenOn()
+  await launch()
+  await createWorkspace('P')
+  await runningCard('A')
+  await card('A').getByTestId('card-open').click()
+  await expectCardOpen(page, 'A')
+  await createWorkspace('Q')
+  await page.getByTestId('toolbar-agent-setup').click()
+  await expect(page.getByTestId('agent-setup')).toBeVisible()
+  await expect
+    .poll(() => (existsSync(sessionPath()) ? readFileSync(sessionPath(), 'utf8') : ''))
+    .toContain('"agentSetupOpen":true')
+
+  await quitAndLaunch(1)
+  await expect(page.getByTestId('agent-setup')).toBeVisible()
+  await expect(setupRow('Q')).toHaveCount(1)
+  await page.keyboard.press(FIRST_WORKSPACE)
+  await expectCardOpen(page, 'A')
+  await expect(setupRow('Q')).toHaveCount(1)
+  await expect(setupRow('P')).toHaveCount(0)
+})
+
+const panes = (): Locator => cardView(page).getByTestId('pane')
+
+/** Which pane (index in tree order) holds keyboard focus; -1 when none. */
+const focusedPaneIndex = (): Promise<number> =>
+  page.evaluate(() => {
+    const pane = document.activeElement?.closest('[data-testid=card-view] [data-testid=pane]')
+    return pane
+      ? [...document.querySelectorAll('[data-testid=card-view] [data-testid=pane]')].indexOf(pane)
+      : -1
+  })
+
+/** Pane `index`'s buffer, one trimmed string per line, wrapped rows joined. */
+function paneLines(index: number): Promise<string[]> {
+  return page.evaluate((index) => {
+    type Line = { isWrapped: boolean; translateToString(trim: boolean): string }
+    const host = document
+      .querySelectorAll('[data-testid=card-view] [data-testid=pane]')
+      [index]?.querySelector('[data-testid=terminal]') as
+      | (HTMLElement & {
+          __xterm?: { buffer: { active: { length: number; getLine(i: number): Line | undefined } } }
+        })
+      | null
+    const buffer = host?.__xterm?.buffer.active
+    if (!buffer) return []
+    const rows: string[] = []
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i)
+      const next = buffer.getLine(i + 1)
+      const text = line?.translateToString(!next?.isWrapped) ?? ''
+      if (line?.isWrapped && rows.length > 0) rows[rows.length - 1] += text
+      else rows.push(text)
+    }
+    return rows.map((r) => r.trim())
+  }, index)
+}
+
+/** Each pane's box relative to the card view's, rounded. */
+async function paneBoxes(): Promise<number[][]> {
+  const view = (await cardView(page).boundingBox())!
+  const boxes: number[][] = []
+  for (const pane of await panes().all()) {
+    const b = (await pane.boundingBox())!
+    boxes.push([b.x - view.x, b.y - view.y, b.width, b.height].map(Math.round))
+  }
+  return boxes
+}
+
+test('#84 AC6: split panes come back zoomed, with their ratios and folders', async () => {
+  reopenOn()
+  await launch()
+  await createWorkspace('Proj')
+  await runningCard('A')
+  await card('A').getByTestId('card-open').click()
+  await expectCardOpen(page, 'A')
+  await splitRight(page)
+  await expect(panes()).toHaveCount(2)
+  await splitDown(page)
+  await expect(panes()).toHaveCount(3)
+  await expect.poll(focusedPaneIndex).toBe(2)
+  await page.keyboard.type('cd /tmp')
+  await page.keyboard.press('Enter')
+  // The middle pane focused, its divider moved, then zoomed.
+  await panes().nth(1).click()
+  await expect.poll(focusedPaneIndex).toBe(1)
+  await page.keyboard.press(SHORTCUTS.resizePaneRight)
+  await page.keyboard.press(SHORTCUTS.resizePaneRight)
+  const before = await paneBoxes()
+  await zoomPane(page)
+  await expect(cardView(page).getByTestId('pane-zoom')).toHaveText('Zoomed · 3 panes')
+  await expect
+    .poll(() => {
+      if (!existsSync(sessionPath())) return undefined
+      const text = readFileSync(sessionPath(), 'utf8')
+      return text.includes('"zoomed":true') && text.includes('"directory":"/tmp"')
+    })
+    .toBe(true)
+
+  await quitAndLaunch(1)
+  await expectCardOpen(page, 'A')
+  await expect(cardView(page).getByTestId('pane-zoom')).toHaveText('Zoomed · 3 panes')
+  await zoomPane(page)
+  await expect(panes()).toHaveCount(3)
+  await expect(cardView(page).getByTestId('pane-zoom')).toHaveCount(0)
+  await expect.poll(paneBoxes).toEqual(before)
+  await expect.poll(focusedPaneIndex).toBe(1)
+  await panes().nth(2).click()
+  await expect.poll(focusedPaneIndex).toBe(2)
+  await page.keyboard.type('pwd')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => paneLines(2)).toContain('/tmp')
+})
+
+test('#84 AC7: editor tabs come back in order, the active one in Preview, a dirty one from its draft', async () => {
+  reopenOn()
+  await launch()
+  const folder = join(root, 'Proj')
+  await createWorkspace('Proj')
+  writeFileSync(join(folder, 'a.ts'), 'export const a = 1\n')
+  writeFileSync(join(folder, 'README.md'), '# Read me\n')
+  writeFileSync(join(folder, 'b.ts'), 'export const b = 2\n')
+  // Functions: the page is a new one after the restart.
+  const editor = (): Locator => page.getByTestId('file-editor')
+  const tabs = (): Locator => editor().getByTestId('file-editor-tab')
+  const filesRow = (path: string): Locator =>
+    page
+      .getByTestId('side-panel')
+      .getByTestId('files-tab')
+      .locator(`[data-testid=files-row][data-path="${path}"]`)
+  for (const path of ['a.ts', 'README.md', 'b.ts']) {
+    await page.getByTestId('side-panel').getByTestId('files-refresh').click()
+    await filesRow(path).dblclick()
+    await expect(tabs().filter({ hasText: path })).toHaveCount(1)
+  }
+  await editor().locator('.cm-content .cm-line').first().click()
+  await page.keyboard.type('unsaved ')
+  await expect(tabs().nth(2).getByTestId('file-editor-tab-dirty')).toBeVisible()
+  await tabs().nth(1).click()
+  await expect(editor().getByTestId('file-editor-preview')).toBeVisible()
+  await expect
+    .poll(() => (existsSync(sessionPath()) ? readFileSync(sessionPath(), 'utf8') : ''))
+    .toContain('"markdown":"preview"')
+
+  await quitAndLaunch(0)
+  await expect(editor()).toBeVisible()
+  await expect(tabs()).toHaveCount(3)
+  await expect(tabs().nth(0)).toContainText('a.ts')
+  await expect(tabs().nth(1)).toContainText('README.md')
+  await expect(tabs().nth(2)).toContainText('b.ts')
+  await expect(tabs().nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(editor().getByTestId('file-editor-preview').locator('h1')).toHaveText('Read me')
+  await expect(tabs().nth(2).getByTestId('file-editor-tab-dirty')).toBeVisible()
+  await expect(tabs().nth(0).getByTestId('file-editor-tab-dirty')).toHaveCount(0)
+  await tabs().nth(2).click()
+  await expect(editor().locator('.cm-content')).toContainText('unsaved')
+  expect(readFileSync(join(folder, 'b.ts'), 'utf8')).toBe('export const b = 2\n')
 })

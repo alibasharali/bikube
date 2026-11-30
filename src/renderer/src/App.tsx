@@ -22,6 +22,7 @@ import { activeTab, workspaceTabs } from '../../core/editor-tabs'
 import { nextWaitingCard } from '../../core/waiting'
 import { showViewPrompt } from '../../core/view-prompt'
 import { noteReopenViews } from './reopen-writer'
+import { onReopenedView } from './reopen-views'
 import { onOpenRequest, setLookingAt, waitingQueue } from './attention'
 import { startInBackground } from './background-shells'
 import { onBoardPalette } from './board-palette'
@@ -145,6 +146,22 @@ function App(): React.JSX.Element {
   const agentSetupIds = openSetups.filter((id) => workspaces.some((w) => w.id === id))
   // Reopen at launch's record keeps each workspace's view and open Agent setup rows (#84 D1.5).
   useEffect(() => noteReopenViews(views, openSetups), [views, openSetups])
+  // What each workspace showed when Bikube quit (#84 D1.5, D9): its view only while it has none
+  // yet, so one picked since stays; its Agent setup row as it was.
+  useEffect(
+    () =>
+      onReopenedView((reopened) => {
+        const { workspaceId } = reopened
+        if (reopened.kind === 'agentSetupRow') {
+          setOpenSetups((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+          return
+        }
+        setViews((v) =>
+          Object.hasOwn(v, workspaceId) ? v : { ...v, [workspaceId]: reopened.view }
+        )
+      }),
+    [setViews]
+  )
   const showAgentSetup = useCallback(
     (workspaceId: string) => {
       setOpenSetups((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))

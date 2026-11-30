@@ -848,7 +848,6 @@ function SwitchRow({
   )
 }
 
-/** The version running, and Check for Updates, which closes Settings for the update popup. */
 /**
  * General (#84 D7): Reopen at launch. Changing the switch either way answers its one-time offer
  * (D8), so turning it off deletes the record.
@@ -866,6 +865,7 @@ function GeneralSection(): React.JSX.Element {
   )
 }
 
+/** The version running, and Check for Updates, which closes Settings for the update popup. */
 function AboutSection({ onCheck }: { onCheck: () => void }): React.JSX.Element {
   const [version, setVersion] = useState('')
   useEffect(() => {

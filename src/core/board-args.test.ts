@@ -452,3 +452,87 @@ describe('the commands that drive the board and the app (#81 D13, D16–D24)', (
     expect(SSH_BOARD_USAGE).not.toContain('Orchestrator')
   })
 })
+
+describe('post and messages (#85 D5, D7)', () => {
+  it('parses a post with its kind and files, the text as typed or - for stdin', () => {
+    expect(
+      parseBoardArgs([
+        'post',
+        '--kind',
+        'plan',
+        '--file',
+        'src/a.ts',
+        '--file',
+        'src/b.ts',
+        'Add login'
+      ])
+    ).toEqual({
+      kind: 'post',
+      postKind: 'plan',
+      files: ['src/a.ts', 'src/b.ts'],
+      text: 'Add login'
+    })
+    expect(parseBoardArgs(['post', ''])).toEqual({ kind: 'post', files: [], text: '' })
+    expect(parseBoardArgs(['post', '--kind', 'big', 'x'])).toEqual({
+      kind: 'post',
+      postKind: 'big',
+      files: [],
+      text: 'x'
+    })
+    expect(parseBoardArgs(['post', '-'])).toEqual({ kind: 'post', files: [], stdin: true })
+  })
+
+  it('takes one text, one kind, and a value for each option', () => {
+    for (const argv of [
+      ['post'],
+      ['post', 'a', 'b'],
+      ['post', '--kind', 'plan', '--kind', 'done', 'x'],
+      ['post', 'x', '--file'],
+      ['post', '--json', 'x'],
+      ['post', '--workspace', 'P', 'x']
+    ]) {
+      expect(parseBoardArgs(argv).kind).toBe('usage')
+    }
+  })
+
+  it('parses messages with its flags', () => {
+    expect(parseBoardArgs(['messages'])).toEqual({
+      kind: 'command',
+      command: { command: 'messages', format: 'text' }
+    })
+    expect(parseBoardArgs(['messages', '--json', '--all', '--all-time', '--new'])).toEqual({
+      kind: 'command',
+      command: { command: 'messages', format: 'json', all: true, allTime: true, new: true }
+    })
+    for (const argv of [
+      ['messages', 'x'],
+      ['messages', '--new', '--new'],
+      ['messages', '--kind', 'plan']
+    ]) {
+      expect(parseBoardArgs(argv).kind).toBe('usage')
+    }
+  })
+
+  it('parses the hidden messages --guide, alone, and keeps it out of the usage (#85 D21)', () => {
+    expect(parseBoardArgs(['messages', '--guide'])).toEqual({
+      kind: 'command',
+      command: { command: 'messages', format: 'text', guide: true }
+    })
+    for (const argv of [
+      ['messages', '--guide', '--guide'],
+      ['post', '--guide', 'x']
+    ]) {
+      expect(parseBoardArgs(argv).kind).toBe('usage')
+    }
+    expect(BOARD_USAGE).not.toContain('--guide')
+  })
+
+  it('lists them in the usage text', () => {
+    const synopsis = BOARD_USAGE.split('\n\n')[0]!
+    expect(synopsis).toContain(
+      '       board post [--kind plan|progress|done|warning] [--file <path>]... <text>|-'
+    )
+    expect(synopsis).toContain('       board messages [--json] [--all] [--all-time] [--new]')
+    expect(SSH_BOARD_USAGE).not.toContain('post')
+  })
+})

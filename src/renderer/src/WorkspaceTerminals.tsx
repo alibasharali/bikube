@@ -1,4 +1,4 @@
-import { AppWindow, Blocks, X } from 'lucide-react'
+import { AppWindow, Blocks, MessagesSquare, X } from 'lucide-react'
 import { AGENT_PRESETS, isAgentKind } from '../../core/agent-presets'
 import { terminalStatusLabel, type OpenTerminal } from '../../core/open-terminals'
 import { formatAge } from '../../core/status-time'
@@ -26,6 +26,8 @@ interface WorkspaceTerminalsProps {
   numbers: ReadonlyMap<string, number> | null
   /** The workspace's Agent setup row while that page is its view (#68 D3), else null. */
   agentSetup?: { current: boolean; onOpen: () => void } | null
+  /** The workspace's Message board row while it is open (#85 D17), else null. */
+  messageBoard?: { current: boolean; onOpen: () => void } | null
   /** The workspace's open files (#83 D4), a row each after the rest, in tab order. */
   files?: {
     workspaceId: string
@@ -50,10 +52,11 @@ function WorkspaceTerminals({
   onOpen,
   numbers,
   agentSetup = null,
+  messageBoard = null,
   files
 }: WorkspaceTerminalsProps): React.JSX.Element | null {
   const fileTabs = files?.tabs ?? []
-  if (terminals.length === 0 && !agentSetup && fileTabs.length === 0) return null
+  if (terminals.length === 0 && !agentSetup && !messageBoard && fileTabs.length === 0) return null
   return (
     <ul className="workspace-terminals" data-testid="workspace-terminals">
       {terminals.map((row) => (
@@ -66,6 +69,7 @@ function WorkspaceTerminals({
         />
       ))}
       {agentSetup && <AgentSetupRow {...agentSetup} />}
+      {messageBoard && <MessageBoardRow {...messageBoard} />}
       {files &&
         fileTabs.map((tab) => (
           <FileRow
@@ -106,6 +110,36 @@ function AgentSetupRow({
           <Blocks {...SMALL_ICON} />
         </span>
         <span className="workspace-terminal-title">Agent setup</span>
+      </button>
+    </li>
+  )
+}
+
+/**
+ * The workspace's Message board, after its Agent setup row while it is open (#85 D17): neutral,
+ * with no status; a click shows it.
+ */
+function MessageBoardRow({
+  current,
+  onOpen
+}: {
+  current: boolean
+  onOpen: () => void
+}): React.JSX.Element {
+  return (
+    <li>
+      <button
+        type="button"
+        className={current ? 'workspace-terminal active' : 'workspace-terminal'}
+        data-testid="workspace-message-board"
+        aria-current={current ? 'true' : undefined}
+        title="Message board"
+        onClick={onOpen}
+      >
+        <span className="workspace-terminal-kind">
+          <MessagesSquare {...SMALL_ICON} />
+        </span>
+        <span className="workspace-terminal-title">Message board</span>
       </button>
     </li>
   )

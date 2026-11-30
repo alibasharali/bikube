@@ -6,7 +6,10 @@ import { createConnection } from 'node:net'
 import { parseBoardArgs, type BoardCommand } from './board-args'
 import { NOT_IN_A_CARD } from './board-commands'
 import { readClaudeUsage } from './claude-usage'
+import { filesReport } from './changed-files'
+import { readChangedFiles } from './transcript-changed-files'
 import { checkSendText } from './board-send'
+import { checkPost } from './message-board'
 import { readDescriptionFile, readProcessStdin, readTextFile, STDIN_PATH } from './description-file'
 import {
   ANSWER_TIMEOUT_MS,
@@ -65,10 +68,12 @@ export function sendBoardRequest(
 
 /**
  * Runs `board <argv>` with `env`'s `BIKUBE_CARD_ID` and `BIKUBE_SOCKET`; resolves with the exit code.
- * `board usage` reads its transcript first (#50 D5): one that can't be read sends nothing.
+ * `board usage` reads its transcript first (#50 D5): one that can't be read sends nothing; so
+ * does `board files`, sending the session's changed files, nothing for none (#85 D6).
  * `board describe` and `board create --description-file` read their file, `readStdin` for `-`,
  * first (#69 D5, D8): one refused sends nothing. `board send` cleans its text (`-` read from
- * stdin) and refuses one over 100,000 characters before sending (#81 D19). The reply is waited
+ * stdin) and refuses one over 100,000 characters before sending (#81 D19). `board post` reads
+ * stdin for `-` and refuses a bad post with `checkPost`'s reason before sending (#85 D5). The reply is waited
  * for as long as the command needs (`answerTimeoutMs`: a `wait`'s timeout plus 5 s, #81 D20).
  */
 export async function runBoard(
@@ -102,6 +107,18 @@ export async function runBoard(
       out.stderr(`board: can't read ${args.path}\n`)
       return 1
     }
+  } else if (args.kind === 'changedFiles') {
+    // The session's changed files (#85 D6): none sends nothing.
+    let paths: string[]
+    try {
+      paths = await readChangedFiles(args.path)
+    } catch {
+      out.stderr(`board: can't read ${args.path}\n`)
+      return 1
+    }
+    const report = filesReport(args.card, paths)
+    if (!report) return 0
+    command = report
   } else if (args.kind === 'descriptionFile' || args.kind === 'createWithDescription') {
     const read = await readDescriptionFile(args.path, readStdin)
     if (!read.ok) {
@@ -118,6 +135,28 @@ export async function runBoard(
         description: read.description,
         ...(args.workspace !== undefined && { workspace: args.workspace })
       }
+    }
+  } else if (args.kind === 'post') {
+    // `-` reads stdin (#85 D5); the post is checked here, so a bad one sends nothing.
+    let text = args.text ?? ''
+    if (args.stdin) {
+      const read = await readTextFile(STDIN_PATH, readStdin)
+      if (!read.ok) {
+        out.stderr(`${read.error}\n`)
+        return 1
+      }
+      text = read.text
+    }
+    const checked = checkPost({ kind: args.postKind, text, files: args.files })
+    if (!checked.ok) {
+      out.stderr(`${checked.error}\n`)
+      return 1
+    }
+    command = {
+      command: 'post',
+      text: checked.text,
+      kind: checked.kind,
+      ...(checked.files.length > 0 && { files: checked.files })
     }
   } else if (args.kind === 'sendStdin') {
     const read = await readTextFile(STDIN_PATH, readStdin)

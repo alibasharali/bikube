@@ -16,6 +16,14 @@ import type { GlobalShortcutState } from '../core/global-shortcut'
 import type { AgentChoice } from '../core/installed-agents'
 import type { NamedEditor } from '../core/editor-candidates'
 import type { KeptOutput } from '../core/kept-output'
+import type {
+  AuthorClockChange,
+  CommentDraft,
+  FilesDraft,
+  MessageBoard,
+  MessageDraft,
+  PostResult
+} from '../core/message-board'
 import type { OpenResult } from '../core/open-result'
 import type {
   EditorDraft,
@@ -115,6 +123,18 @@ export const IPC = {
   draftsDelete: 'drafts:delete',
   draftsList: 'drafts:list',
   draftsDirty: 'drafts:dirty',
+  messagesList: 'messages:list',
+  messagesPost: 'messages:post',
+  messagesPostFiles: 'messages:postFiles',
+  messagesRead: 'messages:read',
+  messagesComment: 'messages:comment',
+  messagesDeleteBoard: 'messages:deleteBoard',
+  messagesDelete: 'messages:delete',
+  messagesDeleteAuthor: 'messages:deleteAuthor',
+  messagesClear: 'messages:clear',
+  messagesSeen: 'messages:seen',
+  messagesClock: 'messages:clock',
+  messagesChanged: 'messages:changed',
   reopenRead: 'reopen:read',
   reopenSave: 'reopen:save',
   reopenDelete: 'reopen:delete',
@@ -489,6 +509,50 @@ export interface DraftsApi {
 }
 
 /**
+ * Workspaces' message boards (#85 D14), kept by main in `<userData>/message-boards`; main window's
+ * main frame only. Every change is pushed to `onChanged`.
+ */
+export interface MessagesApi {
+  /** The boards of `workspaceIds` (an empty board for one with none). */
+  list(workspaceIds: string[]): Promise<Record<string, MessageBoard>>
+  /** Adds a terminal's checked post to the workspace's board (D5); resolves with the message. */
+  post(workspaceId: string, draft: MessageDraft): Promise<PostResult>
+  /**
+   * A terminal's changed files (D6): its one `files` message added, or its files and `updatedAt`
+   * replaced; resolves with the message as it now is.
+   */
+  postFiles(workspaceId: string, draft: FilesDraft): Promise<PostResult>
+  /**
+   * The workspace's board for `board messages` (D7), marking `terminalId` as having read it all;
+   * `since` is its read mark before (D8).
+   */
+  read(workspaceId: string, terminalId: string): Promise<{ board: MessageBoard; since?: number }>
+  /**
+   * The view's comment or reply (D10), checked in main: 1 to 2,000 characters once cleaned, `to`
+   * a card or named shell of the workspace, `replyTo` a message on its board; resolves with the
+   * message, or the reason it wasn't posted.
+   */
+  comment(workspaceId: string, draft: CommentDraft): Promise<PostResult>
+  /** Deletes the workspace's board and its file (D13: the workspace was deleted). */
+  deleteBoard(workspaceId: string): void
+  /** The view's Delete (D13): the message and its replies, each id kept as a tombstone. */
+  deleteMessage(workspaceId: string, messageId: string): void
+  /** Delete all on a group (D13): the author's messages, `authorKey` its id or '' for the user. */
+  deleteAuthor(workspaceId: string, authorKey: string): void
+  /** Clear board (D13): every message. */
+  clear(workspaceId: string): void
+  /** The view shows the board (D16): its `lastSeen` set to now. */
+  seen(workspaceId: string): void
+  /**
+   * An author's clock changed as the renderer saw it (D11): a card done (in the last column or its
+   * PR merged) or not any more, or a card or shell gone; main's store applies it and expires.
+   */
+  clock(workspaceId: string, authorId: string, change: AuthorClockChange): void
+  /** Called with a workspace and its board after every change; returns an unsubscribe. */
+  onChanged(listener: (workspaceId: string, board: MessageBoard) => void): () => void
+}
+
+/**
  * Reopen at launch's record on this machine (#84 D5), `<userData>/bikube-session.json`, main
  * window's main frame only. Saves and deletes are sent in order, so the one sent as the app quits
  * is on disk before `scrollback.quitSaved`.
@@ -698,6 +762,7 @@ export interface BikubeApi {
   agentSetup: AgentSetupApi
   editor: EditorApi
   drafts: DraftsApi
+  messages: MessagesApi
   reopen: ReopenApi
   agentTab: AgentTabApi
   claudeRetention: ClaudeRetentionApi

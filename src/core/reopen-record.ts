@@ -44,7 +44,10 @@ export interface ReopenRunning {
   layout?: ReopenLayout
 }
 
-/** The workspace's view (D1.5): an open card, shell, terminal or Orchestrator by id, Agent setup or the file editor. */
+/**
+ * The workspace's view (D1.5): an open card, shell, terminal or Orchestrator by id, Agent setup,
+ * the file editor or the Message board (#85 D17).
+ */
 export type ReopenView = WorkspaceViewEntry
 
 export type MarkdownMode = 'preview' | 'edit'
@@ -66,6 +69,8 @@ export interface ReopenWorkspace {
   view?: ReopenView
   /** The workspace's Agent setup sidebar row was open (App's `openSetups`). */
   agentSetupOpen?: true
+  /** The workspace's Message board sidebar row was open (App's `openBoards`, #85 D17). */
+  messagesOpen?: true
   tabs?: ReopenTabs
 }
 
@@ -178,6 +183,7 @@ function parseView(value: unknown): ReopenView | null {
     return isId(value.cardId) ? { kind: 'card', cardId: value.cardId } : null
   if (value.kind === 'agentSetup') return { kind: 'agentSetup' }
   if (value.kind === 'files') return { kind: 'files' }
+  if (value.kind === 'messages') return { kind: 'messages' }
   return null
 }
 
@@ -222,6 +228,7 @@ function parseWorkspace(value: unknown): ReopenWorkspace | null {
   const view = value.view === undefined ? null : parseView(value.view)
   if (view) workspace.view = view
   if (value.agentSetupOpen === true) workspace.agentSetupOpen = true
+  if (value.messagesOpen === true) workspace.messagesOpen = true
   const tabs = value.tabs === undefined ? null : parseTabs(value.tabs)
   if (tabs) workspace.tabs = tabs
   return workspace
@@ -274,6 +281,8 @@ export interface ReopenBuildInput {
   views: ViewMemory
   /** The workspaces whose Agent setup sidebar row is open (App's `openSetups`). */
   openSetups: readonly string[]
+  /** The workspaces whose Message board sidebar row is open (App's `openBoards`, #85 D17). */
+  openBoards?: readonly string[]
   tabs: EditorTabsMemory
   /** A Markdown tab's mode, null for any other tab. */
   markdownMode(workspaceId: string, tabId: string): MarkdownMode | null
@@ -298,7 +307,7 @@ function recordLayout(input: ReopenBuildInput, id: string): ReopenLayout | undef
 /**
  * The record of what is open now (D1, D5): per workspace on the board, its running Orchestrator,
  * cards, named shells and temporary shells (with name and last directory), each with its split
- * layout, then its view, open Agent setup row and editor tabs. A workspace with none is left out.
+ * layout, then its view, open Agent setup and Message board rows and editor tabs. A workspace with none is left out.
  * A pending terminal (D3) is written as the launch record had it (D6).
  */
 export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
@@ -338,6 +347,7 @@ export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
     const entry: ReopenWorkspace = { running }
     if (Object.hasOwn(input.views, workspace.id)) entry.view = { ...input.views[workspace.id] }
     if (input.openSetups.includes(workspace.id)) entry.agentSetupOpen = true
+    if (input.openBoards?.includes(workspace.id)) entry.messagesOpen = true
     const tabs = Object.hasOwn(input.tabs, workspace.id) ? input.tabs[workspace.id] : undefined
     if (tabs && tabs.tabs.length > 0) {
       const items = tabs.tabs.map((tab): ReopenTab => {
@@ -346,7 +356,13 @@ export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
       })
       entry.tabs = tabs.activeId ? { active: tabs.activeId, items } : { items }
     }
-    if (running.length > 0 || entry.view || entry.agentSetupOpen || entry.tabs)
+    if (
+      running.length > 0 ||
+      entry.view ||
+      entry.agentSetupOpen ||
+      entry.messagesOpen ||
+      entry.tabs
+    )
       workspaces[workspace.id] = entry
   }
   return { version: REOPEN_RECORD_VERSION, savedAt: input.now, workspaces }
@@ -375,6 +391,8 @@ export interface ReopenWorkspacePlan {
   workspaceId: string
   view?: ReopenView
   agentSetupOpen: boolean
+  /** Its Message board sidebar row comes back (#85 D17). */
+  messagesOpen?: true
   tabs?: ReopenTabs
 }
 
@@ -434,6 +452,7 @@ export function planReopen(record: ReopenRecord, board: ReopenBoard): ReopenPlan
       agentSetupOpen: saved.agentSetupOpen === true
     }
     const { view } = saved
+    if (saved.messagesOpen) plan.messagesOpen = true
     if (view && (view.kind !== 'card' || starts.some((s) => s.entry.id === view.cardId)))
       plan.view = view
     if (saved.tabs) plan.tabs = saved.tabs

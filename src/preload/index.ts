@@ -12,6 +12,7 @@ import { NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
 import { NO_REOPEN_PROMPT_ARG } from '../core/reopen-prompt'
 import { parseHostName } from '../core/shell-marks'
 import { NO_ANSWER, type BoardReply } from '../core/board-protocol'
+import type { MessageBoard } from '../core/message-board'
 import type { SyncStatus } from '../core/sync-status'
 import type { UpdateState } from '../core/updates'
 import type { Workspace } from '../core/workspace-store'
@@ -162,6 +163,30 @@ const api: BikubeApi = {
     delete: (workspaceId, realPath) => ipcRenderer.send(IPC.draftsDelete, workspaceId, realPath),
     list: () => ipcRenderer.invoke(IPC.draftsList),
     dirty: (count) => ipcRenderer.send(IPC.draftsDirty, count)
+  },
+  messages: {
+    list: (workspaceIds) => ipcRenderer.invoke(IPC.messagesList, workspaceIds),
+    post: (workspaceId, draft) => ipcRenderer.invoke(IPC.messagesPost, workspaceId, draft),
+    postFiles: (workspaceId, draft) =>
+      ipcRenderer.invoke(IPC.messagesPostFiles, workspaceId, draft),
+    read: (workspaceId, terminalId) =>
+      ipcRenderer.invoke(IPC.messagesRead, workspaceId, terminalId),
+    comment: (workspaceId, draft) => ipcRenderer.invoke(IPC.messagesComment, workspaceId, draft),
+    deleteBoard: (workspaceId) => ipcRenderer.send(IPC.messagesDeleteBoard, workspaceId),
+    deleteMessage: (workspaceId, messageId) =>
+      ipcRenderer.send(IPC.messagesDelete, workspaceId, messageId),
+    deleteAuthor: (workspaceId, authorKey) =>
+      ipcRenderer.send(IPC.messagesDeleteAuthor, workspaceId, authorKey),
+    clear: (workspaceId) => ipcRenderer.send(IPC.messagesClear, workspaceId),
+    seen: (workspaceId) => ipcRenderer.send(IPC.messagesSeen, workspaceId),
+    clock: (workspaceId, authorId, change) =>
+      ipcRenderer.send(IPC.messagesClock, workspaceId, authorId, change),
+    onChanged: (listener) => {
+      const handler = (_: unknown, workspaceId: string, board: MessageBoard): void =>
+        listener(workspaceId, board)
+      ipcRenderer.on(IPC.messagesChanged, handler)
+      return () => ipcRenderer.removeListener(IPC.messagesChanged, handler)
+    }
   },
   reopen: {
     read: () => ipcRenderer.invoke(IPC.reopenRead),

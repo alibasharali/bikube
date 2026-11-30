@@ -37,8 +37,26 @@ const DESCRIPTION_INSTRUCTION =
 export const SSH_CLAUDE_INSTRUCTION = `${CLAUDE_INSTRUCTION} ${DESCRIPTION_INSTRUCTION}`
 
 /**
+ * The local terminals' message board (#85 D9): read it before starting and before each task, post
+ * a plan, progress, done and warnings. SSH cards' `board` has no message board. Printed by the
+ * hidden `board messages --guide` only while the workspace's board is on (D21), never shipped in
+ * `claude-instruction.txt`.
+ */
+export const MESSAGE_BOARD_INSTRUCTION =
+  'This workspace has a message board where its cards share what they plan, do and changed. ' +
+  'Before starting work, run "$BIKUBE_BIN/board" messages to see what other cards in this ' +
+  'workspace plan and which files they changed. Before you start, post your plan with ' +
+  `"$BIKUBE_BIN/board" post --kind plan '<plan>' (add --file <path> for each file you expect to ` +
+  'change, relative to the repository root); post with --kind progress on notable progress, ' +
+  '--kind done when finished, and --kind warning for anything others must know (a shared file ' +
+  'changed, a migration). Before each new task and before editing a file another card listed, ' +
+  `run "$BIKUBE_BIN/board" messages again. Avoid duplicating another card's work, and tell the ` +
+  'user about overlaps.'
+
+/**
  * The local cards' instruction: their `board` also reads the board and creates cards, and ports
- * work to another workspace (#69 D14).
+ * work to another workspace (#69 D14). The message board's comes from `board messages --guide`
+ * (#85 D21).
  */
 export const LOCAL_CLAUDE_INSTRUCTION =
   `${SSH_CLAUDE_INSTRUCTION} ` +
@@ -91,20 +109,39 @@ const reportUsage = (missing = ''): string =>
  * Reports the usage (every source: startup, resume, clear, compact; #50 D6) and prints the instruction,
  * which Claude adds to its context, unless the card was started with `BIKUBE_CLAUDE_STATUS=0` (the
  * Claude Code status updates setting off). In the Orchestrator (`BIKUBE_ORCHESTRATOR` set, #81 D15)
- * it prints `board guide`'s output instead. A `/resume` reports the
+ * it prints `board guide`'s output instead; elsewhere the instruction is followed by
+ * `board messages --guide`, the message board's instruction while the workspace's board is on and
+ * nothing while off (#85 D21; an SSH card's `board` refuses it unseen). A `/resume` reports the
  * resumed session, so the card resumes it next time.
  */
 const SESSION_START =
   `s=$(cat); ${reportUsage('[ -e "$t" ] || t=/dev/null; ')}; case $s in *'"source":"resume"'*|*'"source": "resume"'*) ${REPORT_SESSION};; esac; ` +
   `[ "$BIKUBE_CLAUDE_STATUS" = 0 ] || if [ -n "$BIKUBE_ORCHESTRATOR" ]; then "$BIKUBE_BIN/board" guide </dev/null 2>/dev/null; ` +
-  `else cat "$BIKUBE_BIN/${CLAUDE_INSTRUCTION_FILE}" 2>/dev/null; fi; ` +
+  `else cat "$BIKUBE_BIN/${CLAUDE_INSTRUCTION_FILE}" 2>/dev/null; "$BIKUBE_BIN/board" messages --guide </dev/null 2>/dev/null; fi; ` +
   'exit 0'
 
-/** Claude's turn ended: the usage so far is reported, and the card waits for the user. */
-const STOP = `s=$(cat); ${reportUsage()}; ${activity('waiting')}`
+/**
+ * Reports the session's changed files to the message board (#85 D6): after `reportUsage` (which
+ * cut `t` out of the input), `board files` on the transcript in the background with every stream
+ * detached, so Claude never waits and nothing shows (an SSH card's `board` refuses it unseen).
+ */
+const REPORT_FILES =
+  '[ "$t" = "$s" ] || "$BIKUBE_BIN/board" files . "$t" </dev/null >/dev/null 2>&1 &'
 
-/** A message sent: the card has a conversation to resume (reported), and Claude is working. */
-const USER_PROMPT_SUBMIT = `s=$(cat); ${REPORT_SESSION}; "$BIKUBE_BIN/board" activity . working >/dev/null 2>&1; exit 0`
+/**
+ * Claude's turn ended: the usage so far and the session's changed files are reported, and the card
+ * waits for the user.
+ */
+const STOP = `s=$(cat); ${reportUsage()}; ${REPORT_FILES} ${activity('waiting')}`
+
+/**
+ * A message sent: the card has a conversation to resume (reported), and Claude is working. What is
+ * new on the workspace's message board since the terminal last read it is printed, which Claude
+ * adds to its context (#85 D8); errors (an SSH card's `board` has no `messages`) are dropped.
+ */
+const USER_PROMPT_SUBMIT =
+  `s=$(cat); ${REPORT_SESSION}; "$BIKUBE_BIN/board" activity . working >/dev/null 2>&1; ` +
+  '"$BIKUBE_BIN/board" messages --new </dev/null 2>/dev/null; exit 0'
 
 const group = (command: string, matcher?: string): object => ({
   ...(matcher === undefined ? {} : { matcher }),

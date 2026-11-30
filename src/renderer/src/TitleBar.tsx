@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Columns2,
   Folder,
+  MessagesSquare,
   Rows2,
   Server,
   SquareTerminal,
@@ -44,6 +45,7 @@ function TitleBar({
   card,
   isShell = false,
   agentSetup = false,
+  messageBoard = false,
   file = null,
   onNewShell,
   onBack
@@ -52,6 +54,8 @@ function TitleBar({
   onNewShell: () => void
   /** The workspace shows its Agent setup page (#68 D3). */
   agentSetup?: boolean
+  /** The workspace shows its Message board (#85 D17), beside the side panel. */
+  messageBoard?: boolean
   /** The file editor's tab in front (#83 D2), else null. */
   file?: EditorTab | null
   /** The open terminal is one of the workspace's shells, not a card. */
@@ -65,10 +69,17 @@ function TitleBar({
   const fileName = file ? baseName(file.id) : null
   const title = windowTitle(
     workspace,
-    card ?? (agentSetup ? { title: AGENT_SETUP } : fileName ? { title: fileName } : null)
+    card ??
+      (agentSetup
+        ? { title: AGENT_SETUP }
+        : messageBoard
+          ? { title: MESSAGE_BOARD }
+          : fileName
+            ? { title: fileName }
+            : null)
   )
-  // Back goes to the board from an open card, the Agent setup page or the file editor alike.
-  const away = card !== null || agentSetup || fileName !== null
+  // Back goes to the board from an open card, Agent setup, the Message board or the file editor.
+  const away = card !== null || agentSetup || messageBoard || fileName !== null
   // The branch where what is shown runs, and where the branch menu acts (#33 D2): an open worktree
   // card's own directory, else the workspace's folder. Local workspaces only (D11).
   const local = workspace && workspace.host === undefined ? workspace : null
@@ -112,6 +123,15 @@ function TitleBar({
                 <Blocks {...ICON} className="titlebar-agent-setup-icon" />
                 <span className="titlebar-current" data-testid="titlebar-agent-setup-title">
                   {AGENT_SETUP}
+                </span>
+              </>
+            )}
+            {messageBoard && (
+              <>
+                <ChevronRight {...ICON} className="titlebar-separator" />
+                <MessagesSquare {...ICON} className="titlebar-agent-setup-icon" />
+                <span className="titlebar-current" data-testid="titlebar-message-board-title">
+                  {MESSAGE_BOARD}
                 </span>
               </>
             )}
@@ -240,6 +260,8 @@ function TerminalButtons({ onNewShell }: { onNewShell: () => void }): React.JSX.
 
 /** The page's name everywhere it shows (#68 D4). */
 const AGENT_SETUP = 'Agent setup'
+/** The Message board's name (#85 D17). */
+const MESSAGE_BOARD = 'Message board'
 
 /**
  * While the side panel is hidden, how many of the workspace's shells run, with a dot; a click

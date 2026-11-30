@@ -21,6 +21,7 @@ import { registerEditors } from './editors'
 import { registerAgentSetup } from './agent-setup'
 import { registerEditorFiles } from './editor-files'
 import { registerDrafts, workspaceIds } from './drafts'
+import { registerMessageBoards } from './message-boards'
 import { registerReopen } from './reopen'
 import { registerAgentTab } from './agent-tab'
 import { registerClaudeRetention } from './claude-retention'
@@ -206,6 +207,9 @@ function startApp(): void {
   // Dirty editor tabs' drafts of workspaces on neither board go (#83 D11).
   const drafts = registerDrafts()
   void sync.launched.then(() => drafts.store.prune(workspaceIds(localBoard, state.load())))
+  // Message boards of workspaces on neither board go (#85 D14).
+  const messages = registerMessageBoards(() => state.load(), sync)
+  void sync.launched.then(() => messages.store.prune(workspaceIds(localBoard, state.load())))
   // Reopen at launch's record (#84 D5), this machine's only.
   registerReopen()
   registerAgentTab()
@@ -241,6 +245,7 @@ function startApp(): void {
     }
     state.flush()
     settings.flush()
+    messages.store.flush()
     const syncBusy = sync.busy()
     const synced = sync.flush()
     if (holds > 0) terminals.forceKillAll()

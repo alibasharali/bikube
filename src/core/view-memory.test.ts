@@ -8,9 +8,11 @@ import {
   rememberAgentSetup,
   rememberCard,
   rememberFiles,
+  rememberMessages,
   selectWorkspace,
   showsAgentSetup,
   showsFiles,
+  showsMessages,
   type ViewMemory
 } from './view-memory'
 
@@ -128,5 +130,24 @@ describe('view memory (#31 D19, AC17, AC18)', () => {
     expect(forgetCards(rememberFiles(NO_VIEWS, 'alpha'), ['alpha'])).toEqual({
       alpha: { kind: 'files' }
     })
+  })
+
+  it('the Message board is a workspace’s view as Agent setup is (#85 D17)', () => {
+    const views = rememberMessages(rememberCard(NO_VIEWS, 'alpha', 'api'), 'alpha')
+    expect(views).toEqual({ alpha: { kind: 'messages' } })
+    expect(showsMessages(views, 'alpha')).toBe(true)
+    expect(openedCard(views, 'alpha')).toBeNull()
+    expect(showsAgentSetup(views, 'alpha') || showsFiles(views, 'alpha')).toBe(false)
+    expect(showsMessages(views, 'beta')).toBe(false)
+    const away = selectWorkspace(views, 'alpha', 'beta')
+    expect(
+      showsMessages(
+        enterWorkspace(away, 'alpha', [], () => false),
+        'alpha'
+      )
+    ).toBe(true)
+    expect(showsMessages(enterWorkspace(views, 'alpha', null, running), 'alpha')).toBe(false)
+    expect(showsMessages(forgetView(views, 'alpha'), 'alpha')).toBe(false)
+    expect(showsMessages(rememberAgentSetup(views, 'alpha'), 'alpha')).toBe(false)
   })
 })

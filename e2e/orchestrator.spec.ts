@@ -280,7 +280,8 @@ async function expectToolbarFits(width: number): Promise<void> {
         .map((b) => b.name)
     })
     .toEqual([])
-  expect((await toolbarBoxes()).buttons).toHaveLength(6)
+  // The Message board's button too (#85 D16).
+  expect((await toolbarBoxes()).buttons).toHaveLength(7)
   await expect(page.getByTestId('toolbar-orchestrator')).toHaveAccessibleName('Orchestrator')
   await expect(page.getByTestId('toolbar-agent-setup')).toHaveAccessibleName('Agent setup')
   // The chevron's menu opens inside the window, its label whole.
@@ -453,7 +454,7 @@ test('AC6: board guide prints the guide and Your orchestrator instructions, as t
 
   await createWorkspace(repo, 'Proj')
   await openFromToolbar()
-  const expected = orchestratorGuide('Proj', repo, 'Always use worktrees.')
+  const expected = orchestratorGuide('Proj', repo, 'Always use worktrees.', false)
   expect(expected).toContain('## Your instructions\n\nAlways use worktrees.\n')
   // Claude Code's SessionStart hook, run by the fake claude with BIKUBE_ORCHESTRATOR=1.
   await expect.poll(() => readText(hookLog)).toBe(expected)
@@ -475,7 +476,7 @@ test('AC6: board guide prints the guide and Your orchestrator instructions, as t
   await expectCardOpen(page, 'Orchestrator')
   await run(`board guide > ${guide}; echo "empty rc=$?"`)
   await expect.poll(bufferLines).toContain('empty rc=0')
-  expect(readText(guide)).toBe(orchestratorGuide('Proj', repo, ''))
+  expect(readText(guide)).toBe(orchestratorGuide('Proj', repo, '', false))
 
   // D16: no socket or token of its own, board.sock as any card's, in an extra pane too.
   await run('echo "sock=$BIKUBE_SOCKET token=${BIKUBE_ORCHESTRATOR_TOKEN-none}"')
@@ -486,7 +487,7 @@ test('AC6: board guide prints the guide and Your orchestrator instructions, as t
   const sockets = join(root, 'sockets.txt')
   await page.keyboard.type(`echo "$BIKUBE_SOCKET" > ${sockets}; board guide > ${guide}.2`)
   await page.keyboard.press('Enter')
-  await expect.poll(() => readText(`${guide}.2`)).toBe(orchestratorGuide('Proj', repo, ''))
+  await expect.poll(() => readText(`${guide}.2`)).toBe(orchestratorGuide('Proj', repo, '', false))
   expect(readText(sockets).trim()).toBe(boardSocket)
 })
 

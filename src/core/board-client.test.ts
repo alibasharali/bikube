@@ -449,3 +449,128 @@ describe('runBoard: send and per-command timeouts (#81 D19, D20)', () => {
     expect(seen).toEqual(['wait', 'move'])
   })
 })
+
+describe('runBoard: post (#85 D5, AC2)', () => {
+  async function run(
+    argv: string[],
+    stdin: Uint8Array = new Uint8Array()
+  ): Promise<{ code: number; stdout: string; stderr: string }> {
+    let stdout = ''
+    let stderr = ''
+    const code = await runBoard(
+      argv,
+      { BIKUBE_CARD_ID: 'c1', BIKUBE_SOCKET: socketPath },
+      { stdout: (text) => (stdout += text), stderr: (text) => (stderr += text) },
+      undefined,
+      async () => stdin
+    )
+    return { code, stdout, stderr }
+  }
+
+  it('sends the checked post and prints its id', async () => {
+    const handler = vi.fn(async () => ({ ok: true, output: 'id-1\n' }) as BoardReply)
+    await serve(handler)
+    expect(
+      await run(['post', '--kind', 'plan', '--file', 'a', '--file', 'a', ' Add login '])
+    ).toEqual({
+      code: 0,
+      stdout: 'id-1\n',
+      stderr: ''
+    })
+    expect(handler).toHaveBeenCalledWith({
+      v: 1,
+      cardId: 'c1',
+      command: 'post',
+      text: 'Add login',
+      kind: 'plan',
+      files: ['a']
+    })
+    await run(['post', '-'], new TextEncoder().encode('from stdin\n'))
+    expect(handler).toHaveBeenLastCalledWith({
+      v: 1,
+      cardId: 'c1',
+      command: 'post',
+      text: 'from stdin',
+      kind: 'progress'
+    })
+  })
+
+  it('refuses a bad post with exit 1, sending nothing', async () => {
+    const handler = vi.fn(async () => ({ ok: true }) as BoardReply)
+    await serve(handler)
+    const files = Array.from({ length: 51 }, (_, i) => ['--file', `f${i}`]).flat()
+    for (const [argv, error] of [
+      [['post', ''], 'board: post needs a text'],
+      [['post', 'x'.repeat(2001)], 'board: text is over 2,000 characters'],
+      [['post', '--kind', 'big', 'x'], 'board: unknown kind "big"'],
+      [['post', ...files, 'x'], 'board: at most 50 files']
+    ] as [string[], string][]) {
+      expect(await run(argv)).toEqual({ code: 1, stdout: '', stderr: `${error}\n` })
+    }
+    expect(handler).not.toHaveBeenCalled()
+  })
+})
+
+describe('runBoard: files (#85 D6, AC7)', () => {
+  const edit = (id: string, path: string): string =>
+    [
+      JSON.stringify({
+        type: 'assistant',
+        isSidechain: false,
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              id,
+              name: 'Edit',
+              input: { file_path: path, old_string: 'a', new_string: 'b' }
+            }
+          ]
+        }
+      }),
+      JSON.stringify({
+        type: 'user',
+        isSidechain: false,
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }]
+        }
+      })
+    ].join('\n')
+
+  it("reads the transcript's changed files and sends the first 50 and the count of the rest", async () => {
+    const handler = vi.fn(async () => ({ ok: true }) as BoardReply)
+    await serve(handler)
+    const transcript = join(dir, 't.jsonl')
+    const paths = Array.from({ length: 60 }, (_, i) => `/repo/f${i}.ts`)
+    await writeFile(transcript, `${paths.map((p, i) => edit(`e${i}`, p)).join('\n')}\n`)
+    expect(await board(['files', '.', transcript])).toEqual({ code: 0, stdout: '', stderr: '' })
+    expect(handler).toHaveBeenCalledWith({
+      v: 1,
+      cardId: 'c1',
+      command: 'files',
+      card: '.',
+      files: paths.slice(0, 50),
+      more: 10
+    })
+  })
+
+  it("sends nothing for a session with no changes, and can't read a missing transcript", async () => {
+    const handler = vi.fn(async () => ({ ok: true }) as BoardReply)
+    await serve(handler)
+    const transcript = join(dir, 't.jsonl')
+    await writeFile(transcript, '{"type":"summary"}\n')
+    expect(await board(['files', '.', transcript])).toEqual({ code: 0, stdout: '', stderr: '' })
+    expect(await board(['files', '.', '/nope.jsonl'])).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: "board: can't read /nope.jsonl\n"
+    })
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('is not in board help', () => {
+    expect(BOARD_USAGE).not.toMatch(/board files/)
+  })
+})

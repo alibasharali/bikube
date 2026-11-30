@@ -946,6 +946,44 @@ test('#69 AC11: an SSH card prints its own description; describe, workspaces and
   expect(await remoteRun('board description .')).toEqual(printed)
 })
 
+test('#85 AC18: an SSH card can neither post nor read the message board', async () => {
+  await launch()
+  await createSsh('me@devbox', REMOTE_DIR, 'remote')
+  await createCard('api')
+  await connected()
+
+  // Its own `board` is unchanged (out of scope): post and messages are its usage.
+  const usage = { code: 2, stdout: '', stderr: SSH_BOARD_USAGE }
+  expect(await remoteRun('board post x')).toEqual(usage)
+  expect(await remoteRun('board messages')).toEqual(usage)
+  // The local CLI sent through its forwarded socket is refused there.
+  const cli = `ELECTRON_RUN_AS_NODE=1 ${process.execPath} ${join(process.cwd(), 'out', 'main', 'board-cli.js')}`
+  expect(await remoteRun(`${cli} post x`)).toEqual(refused('board: invalid request'))
+  expect(await remoteRun(`${cli} messages`)).toEqual(refused('board: invalid request'))
+})
+
+test("#85 S3, AC18: an SSH workspace's Message board view opens, turns on and posts a user comment", async () => {
+  await launch()
+  await createSsh('me@devbox', REMOTE_DIR, 'remote')
+  await page.getByTestId('toolbar-message-board').click()
+  const view = page.getByTestId('message-board')
+  await expect(view.getByTestId('message-board-title')).toHaveText('remote › Message board')
+  // Off until turned on (#85 D19, D21).
+  await expect(view.getByTestId('message-board-off-heading')).toHaveText(
+    'The message board is off for remote'
+  )
+  await view.getByTestId('message-board-turn-on').click()
+  await expect(view.getByTestId('message-board-empty')).toHaveText(
+    'No messages yet. Agents post here with board post.'
+  )
+  // Only the user's comments reach it (D17, #85 AC18): posted from the view's comment box.
+  await view.getByTestId('message-comment').fill('from the user')
+  await view.getByTestId('message-comment-post').click()
+  await expect(view.getByTestId('message-comment')).toHaveValue('')
+  await expect(view.getByTestId('message-group-title')).toHaveText(['You'])
+  await expect(view.getByTestId('message-text')).toHaveText(['from the user'])
+})
+
 test('#25 AC4: an extra pane of an SSH card has board through its own forward', async () => {
   await launch()
   await createSsh('me@devbox', REMOTE_DIR, 'remote')

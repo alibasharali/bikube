@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { openTab, NO_TABS } from './editor-tabs'
 import { initialLayout, splitFocused, toggleZoom, type PaneLayout } from './split-tree'
-import { NO_VIEWS, rememberAgentSetup, rememberCard, rememberFiles } from './view-memory'
+import {
+  NO_VIEWS,
+  rememberAgentSetup,
+  rememberCard,
+  rememberFiles,
+  rememberMessages
+} from './view-memory'
 import {
   buildReopenRecord,
   planReopen,
@@ -241,6 +247,26 @@ describe('buildReopenRecord (#84 D1, D5)', () => {
       }
     })
     expect(record.workspaces).not.toHaveProperty('gone')
+  })
+
+  it("keeps a workspace's Message board view and its open sidebar row (#85 D17)", () => {
+    const record = buildReopenRecord({
+      ...base,
+      views: rememberMessages(rememberCard(NO_VIEWS, 'w1', 'a'), 'w3'),
+      openBoards: ['w1', 'w3', 'gone']
+    })
+    expect(record.workspaces.w1).toMatchObject({
+      view: { kind: 'card', cardId: 'a' },
+      messagesOpen: true
+    })
+    expect(record.workspaces.w3).toEqual({
+      running: [],
+      view: { kind: 'messages' },
+      messagesOpen: true
+    })
+    expect(record.workspaces).not.toHaveProperty('gone')
+    // The record round-trips through validation unchanged.
+    expect(validateReopenRecord(JSON.parse(JSON.stringify(record)))).toEqual(record)
   })
 
   it('keeps a pending terminal as running, with the layout and folder the launch gave it (D6)', () => {
@@ -502,5 +528,29 @@ describe('planReopen (#84 D2, D3, D9)', () => {
 
   it('counts the terminals and files it would reopen (D8)', () => {
     expect(reopenCounts(planReopen(record, board))).toEqual({ terminals: 5, files: 1 })
+  })
+
+  it('brings back a Message board view and row (#85 D17), not a malformed row flag', () => {
+    const read = validateReopenRecord({
+      version: 1,
+      savedAt: 1,
+      workspaces: {
+        m: { running: [], view: { kind: 'messages' }, messagesOpen: true },
+        n: { running: [], messagesOpen: 'yes' }
+      }
+    })!
+    expect(read.workspaces.n).toEqual({ running: [] })
+    const plan = planReopen(read, {
+      activeWorkspaceId: 'm',
+      workspaces: [
+        { id: 'm', cards: [], shells: [] },
+        { id: 'n', cards: [], shells: [] }
+      ]
+    })
+    expect(plan.workspaces).toEqual([
+      { workspaceId: 'm', view: { kind: 'messages' }, agentSetupOpen: false, messagesOpen: true },
+      { workspaceId: 'n', agentSetupOpen: false }
+    ])
+    expect(plan.focus).toBeNull()
   })
 })

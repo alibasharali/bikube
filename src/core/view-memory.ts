@@ -1,12 +1,16 @@
 /**
  * Each workspace's view for this run of the app (#31 D19): the card open at full size in it, its
- * Agent setup page (#68 D3), its file editor (#83 D2), or none for its board. Which workspaces
+ * Agent setup page (#68 D3), its file editor (#83 D2), its Message board (#85 D17), or none for
+ * its board. Which workspaces
  * have Agent setup open (listed in the sidebar until closed) is App's `openSetups`, and which
  * files are open is `src/renderer/src/editor-files.ts`, apart from what each shows. Runtime only:
  * never saved or synced, so after a restart every workspace shows its board.
  */
 export type WorkspaceViewEntry =
-  { kind: 'card'; cardId: string } | { kind: 'agentSetup' } | { kind: 'files' }
+  | { kind: 'card'; cardId: string }
+  | { kind: 'agentSetup' }
+  | { kind: 'files' }
+  | { kind: 'messages' }
 
 export type ViewMemory = Readonly<Record<string, WorkspaceViewEntry>>
 
@@ -30,6 +34,11 @@ export function showsFiles(views: ViewMemory, workspaceId: string): boolean {
   return Object.hasOwn(views, workspaceId) && views[workspaceId].kind === 'files'
 }
 
+/** Whether `workspaceId`'s view is its Message board (#85 D17). */
+export function showsMessages(views: ViewMemory, workspaceId: string): boolean {
+  return Object.hasOwn(views, workspaceId) && views[workspaceId].kind === 'messages'
+}
+
 /** Opening a card on a board replaces that workspace's remembered card or Agent setup. */
 export function rememberCard(views: ViewMemory, workspaceId: string, cardId: string): ViewMemory {
   return { ...views, [workspaceId]: { kind: 'card', cardId } }
@@ -43,6 +52,11 @@ export function rememberAgentSetup(views: ViewMemory, workspaceId: string): View
 /** Opening a file shows the file editor in place of the card or Agent setup (#83 D2). */
 export function rememberFiles(views: ViewMemory, workspaceId: string): ViewMemory {
   return { ...views, [workspaceId]: { kind: 'files' } }
+}
+
+/** Opening the Message board replaces the workspace's view, as Agent setup does (#85 D17). */
+export function rememberMessages(views: ViewMemory, workspaceId: string): ViewMemory {
+  return { ...views, [workspaceId]: { kind: 'messages' } }
 }
 
 /** The workspace goes back to its board: Back, or its open card stopped. */
@@ -81,8 +95,8 @@ export function selectWorkspace(
 /**
  * The views once `workspaceId` becomes active, however that happened: its remembered card is
  * kept only while it is still one of `cardIds` (null when the workspace is gone) and running, so
- * a workspace never comes back to a Stopped or missing card. Agent setup and the file editor are
- * kept while the workspace exists.
+ * a workspace never comes back to a Stopped or missing card. Agent setup, the file editor and the
+ * Message board are kept while the workspace exists.
  */
 export function enterWorkspace(
   views: ViewMemory,
@@ -91,7 +105,8 @@ export function enterWorkspace(
   isRunning: (cardId: string) => boolean
 ): ViewMemory {
   if (!Object.hasOwn(views, workspaceId)) return views
-  if (showsAgentSetup(views, workspaceId) || showsFiles(views, workspaceId)) {
+  const kind = views[workspaceId].kind
+  if (kind === 'agentSetup' || kind === 'files' || kind === 'messages') {
     return cardIds === null ? forgetView(views, workspaceId) : views
   }
   const cardId = openedCard(views, workspaceId)

@@ -1044,3 +1044,100 @@ test("#81 AC15: B's state holds A's Orchestrator session, and B's Orchestrator r
     .poll(() => claudeLogLines(fakeB.log), { timeout: 15_000 })
     .toEqual([`${SETTINGS_ARGS} --session-id ${id}`])
 })
+
+// The message board in the Sync folder (#85 D15, AC17).
+
+let boardRuns = 0
+
+/** Runs `command` in `page`'s open card; returns its exit code and stdout. */
+async function inCard(page: Page, command: string): Promise<{ code: number; stdout: string }> {
+  const tag = `r${++boardRuns}`
+  const out = join(root, `${tag}.out`)
+  await page.keyboard.type(`${command} >${out} 2>&1; echo "${tag} rc=$?"`)
+  await page.keyboard.press('Enter')
+  const pattern = new RegExp(`^${tag} rc=(\\d+)`)
+  let code = -1
+  await expect
+    .poll(
+      async () => {
+        const line = (await bufferLines(page)).find((l) => pattern.test(l))
+        code = line ? Number(pattern.exec(line)![1]) : -1
+        return code
+      },
+      { timeout: 15_000 }
+    )
+    .toBeGreaterThanOrEqual(0)
+  return { code, stdout: readFileSync(out, 'utf8') }
+}
+
+async function openCardIn(page: Page, title: string): Promise<void> {
+  await card(page, title).getByTestId('card-open').click()
+  await expectCardOpen(page, title)
+}
+
+/** `from A` as `board messages` prints it, on its own line. */
+const FROM_A = /^\s*from A$/m
+
+const messagesFile = (folder: string): string => join(folder, 'bikube-messages.json')
+
+test('#85 AC17: messages reach the other machine, both of two at once are kept, and a deleted one stays gone', async () => {
+  const folder = makeDir('F')
+  const { a, b } = await twoSynced(folder)
+  // The board is off until turned on (#85 D19): Turn on on A reaches the sync file, so B (AC20).
+  await a.page.getByTestId('toolbar-message-board').click()
+  await a.page.getByTestId('message-board-turn-on').click()
+  await expect(a.page.getByTestId('message-board-empty')).toBeVisible()
+  await expect
+    .poll(() => readFileSync(join(folder, 'bikube-board.json'), 'utf8'), { timeout: 5000 })
+    .toContain('"messageBoard":true')
+  await backToBoard(a.page)
+  await newCard(a.page, 'Poster')
+  await expect(card(b.page, 'Poster')).toHaveCount(1)
+  await newCard(b.page, 'Reader')
+  await expect(card(a.page, 'Reader')).toHaveCount(1)
+  await openCardIn(a.page, 'Poster')
+  await openCardIn(b.page, 'Reader')
+
+  expect((await inCard(a.page, "board post 'from A'")).code).toBe(0)
+  await expect
+    .poll(async () => (await inCard(b.page, 'board messages')).stdout, { timeout: 5000 })
+    .toContain('from A')
+  const file = readFileSync(messagesFile(folder), 'utf8')
+  expect(file).toContain('"text": "from A"')
+  expect(file).not.toContain('readMarks')
+  expect(file).not.toContain('lastSeen')
+
+  // Both post at the same time: each machine ends up with both.
+  await Promise.all([
+    inCard(a.page, "board post 'second from A'"),
+    inCard(b.page, "board post 'second from B'")
+  ])
+  for (const page of [a.page, b.page]) {
+    await expect
+      .poll(async () => (await inCard(page, 'board messages --all')).stdout, { timeout: 10_000 })
+      .toMatch(/second from A[\s\S]*second from B|second from B[\s\S]*second from A/)
+  }
+
+  // A deletes `from A` in its view: gone on B, and B's next post doesn't bring it back.
+  await backToBoard(a.page)
+  await a.page.getByTestId('toolbar-message-board').click()
+  const view = a.page.getByTestId('message-board')
+  await view
+    .getByTestId('message')
+    .filter({ has: a.page.getByTestId('message-text').getByText('from A', { exact: true }) })
+    .getByTestId('message-delete')
+    .click()
+  await expect(view.getByTestId('message-text').getByText('from A', { exact: true })).toHaveCount(0)
+  await expect
+    .poll(async () => (await inCard(b.page, 'board messages --all')).stdout, { timeout: 5000 })
+    .not.toMatch(FROM_A)
+  expect((await inCard(b.page, "board post 'third from B'")).code).toBe(0)
+  await expect(view.getByTestId('message-text').filter({ hasText: 'third from B' })).toHaveCount(
+    1,
+    { timeout: 5000 }
+  )
+  const texts = await view.getByTestId('message-text').allTextContents()
+  expect(texts).not.toContain('from A')
+  expect(readFileSync(messagesFile(folder), 'utf8')).not.toMatch(/"text": "from A"/)
+  expect((await inCard(b.page, 'board messages --all')).stdout).not.toMatch(FROM_A)
+})

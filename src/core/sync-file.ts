@@ -114,6 +114,8 @@ export function toSyncBoard(state: WorkspaceState, home: string): SyncBoard {
       ...(w.view !== undefined && { view: w.view }),
       // So is its Kanban sort (#69 D12); `lastOpenedAt`, which it reads, stays on each machine.
       ...(w.sort !== undefined && { sort: w.sort }),
+      // And whether its message board is on (#85 D19); the messages sync on their own (D15).
+      ...(w.messageBoard && { messageBoard: true as const }),
       // The Orchestrator's conversation travels as a local card's does (#81 D8): its session id,
       // with nothing started, which stays each machine's.
       ...(w.orchestrator && {

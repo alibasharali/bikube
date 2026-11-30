@@ -312,6 +312,15 @@ export class SyncFolder {
     while (this.queued > 0) await this.tail
   }
 
+  /**
+   * Runs `operation` on this folder's queue, behind every operation queued before it (#26 D2): the
+   * message boards' file (#85 D15) goes through it too. A failure is logged and resolves to
+   * `fallback`.
+   */
+  queue<T>(operation: () => Promise<T>, fallback: T): Promise<T> {
+    return this.enqueue(operation, fallback)
+  }
+
   /** Whether a board is pending or an operation is queued or running (#26 D5's quit hold). */
   busy(): boolean {
     return this.pending !== null || this.queued > 0

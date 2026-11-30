@@ -82,9 +82,11 @@ function showWorkspaces(
   workspaces: readonly ReopenWorkspacePlan[],
   ids: ReadonlyMap<string, string>
 ): Promise<void> {
-  for (const { workspaceId, agentSetupOpen, view } of workspaces) {
+  for (const { workspaceId, agentSetupOpen, messagesOpen, view } of workspaces) {
     if (agentSetupOpen) showReopenedView({ kind: 'agentSetupRow', workspaceId })
-    if (view?.kind === 'agentSetup') showReopenedView({ kind: 'view', workspaceId, view })
+    if (messagesOpen) showReopenedView({ kind: 'messagesRow', workspaceId })
+    if (view?.kind === 'agentSetup' || view?.kind === 'messages')
+      showReopenedView({ kind: 'view', workspaceId, view })
     if (view?.kind === 'card') {
       const cardId = ids.get(view.cardId) ?? view.cardId
       showReopenedView({ kind: 'view', workspaceId, view: { kind: 'card', cardId } })

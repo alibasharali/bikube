@@ -5,6 +5,7 @@
 
 import { isActivityValue, type ActivityValue } from './activity'
 import type { ClaudeUsage } from './claude-usage-types'
+import type { PostKind } from './message-board'
 
 /**
  * What SSH cards' `board` takes (#25): the card commands only, and `description` for their own
@@ -44,6 +45,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board terminal [--show] <command>
        board palette list
        board palette run <label>
+       board post [--kind plan|progress|done|warning] [--file <path>]... <text>|-
+       board messages [--json] [--all] [--all-time] [--new]
 
   workspaces   every workspace in sidebar order: id, name, local or ssh <host>, directory;
                * marks this card's
@@ -78,6 +81,11 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   reply        prints a Claude Code card's last reply
   terminal     opens a new terminal running <command> (--show also shows it)
   palette      lists the command palette's rows, or runs one by its label
+  post         posts to this workspace's message board (- reads stdin) and prints its id;
+               --kind progress when left out; --file for each file it is about (at most 50)
+  messages     prints this workspace's message board, newest first: the other terminals'
+               messages and the user's comments; --all adds your own, --all-time every
+               message (not the newest 100), --new only what is new since you last read it
 `
 
 /** What `board create --agent` takes (#69 D8): Claude Code or a preset, never a plain shell. */
@@ -141,6 +149,23 @@ export type BoardCommand =
   /** Lists the palette's rows, or runs the one labelled `label` (#81 D23). */
   | { command: 'palette'; action: 'list' }
   | { command: 'palette'; action: 'run'; label: string }
+  /** Posts to the calling terminal's workspace's message board (#85 D5), checked by `checkPost`. */
+  | { command: 'post'; text: string; kind?: PostKind; files?: string[] }
+  /**
+   * Sent by `board files` after reading the transcript (#85 D6): the session's changed files, the
+   * first 50 and how many more; not in the usage text.
+   */
+  | { command: 'files'; card: string; files: string[]; more: number }
+  /** Prints the calling terminal's workspace's message board (#85 D7, D8). */
+  | {
+      command: 'messages'
+      format: ListFormat
+      all?: true
+      allTime?: true
+      new?: true
+      /** The hidden `--guide` (#85 D21): the message board's instruction while it is on. */
+      guide?: true
+    }
 
 /** `board wait`'s timeout in seconds (#81 D20): the default, and the range it takes. */
 export const WAIT_DEFAULT_SECONDS = 600
@@ -168,6 +193,13 @@ export type BoardArgs =
   | { kind: 'command'; command: BoardCommand }
   /** `board usage <card> <transcript>` (#50 D5): the client reads the transcript, then sends. */
   | { kind: 'transcript'; card: string; path: string }
+  /** `board files <card> <transcript>` (#85 D6): the client reads the transcript, then sends. */
+  | { kind: 'changedFiles'; card: string; path: string }
+  /**
+   * `board post` (#85 D5): the client reads stdin for `-` (`stdin`), checks the post, then sends
+   * it; `postKind` is the `--kind` as typed.
+   */
+  | { kind: 'post'; postKind?: string; files: string[]; text?: string; stdin?: true }
   /** `board send <card> -` (#81 D19): the client reads stdin, then sends its text. */
   | { kind: 'sendStdin'; card: string }
   /** `board describe <card> <file>|-` (#69 D5): the client reads the file, then sends. */
@@ -205,6 +237,12 @@ interface Options {
   json?: true
   worktree?: true
   show?: true
+  kind?: string
+  files?: string[]
+  all?: true
+  allTime?: true
+  new?: true
+  guide?: true
 }
 
 /**
@@ -224,7 +262,14 @@ function splitOptions(
     valued['--branch'] = 'branch'
   }
   if (name === 'wait') valued['--timeout'] = 'timeout'
-  const takesJson = name === 'list' || name === 'workspaces'
+  if (name === 'post') valued['--kind'] = 'kind'
+  const takesJson = name === 'list' || name === 'workspaces' || name === 'messages'
+  // `board messages`' flags (#85 D7, D8).
+  // `--guide` is hidden: the SessionStart hook's (#85 D21), not in the usage text.
+  const flags: Record<string, 'all' | 'allTime' | 'new' | 'guide'> =
+    name === 'messages'
+      ? { '--all': 'all', '--all-time': 'allTime', '--new': 'new', '--guide': 'guide' }
+      : {}
   const options: Options = {}
   const operands: string[] = []
   for (let i = 0; i < args.length; i++) {
@@ -237,6 +282,18 @@ function splitOptions(
     if (key) {
       if (options[key] !== undefined || i + 1 >= args.length) return null
       ;(options as Record<string, string>)[key] = args[++i]
+      continue
+    }
+    // `board post --file`, any number of times (#85 D5; more than 50 is the CLI's error).
+    if (name === 'post' && arg === '--file') {
+      if (i + 1 >= args.length) return null
+      options.files = [...(options.files ?? []), args[++i]]
+      continue
+    }
+    const flag = flags[arg]
+    if (flag) {
+      if (options[flag]) return null
+      options[flag] = true
       continue
     }
     if (takesJson && arg === '--json') {
@@ -269,7 +326,13 @@ const KNOWN_OPTIONS = new Set([
   '--worktree',
   '--branch',
   '--timeout',
-  '--show'
+  '--show',
+  '--kind',
+  '--file',
+  '--all',
+  '--all-time',
+  '--new',
+  '--guide'
 ])
 
 const USAGE: BoardArgs = { kind: 'usage', stderr: BOARD_USAGE, exitCode: 2 }
@@ -290,6 +353,24 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
   }
   if (name === 'list' && operands.length === 0) {
     return { kind: 'command', command: { command: 'list', format, ...where } }
+  }
+  if (name === 'messages' && operands.length === 0) {
+    const command: BoardCommand = {
+      command: 'messages',
+      format,
+      ...(options.all && { all: true as const }),
+      ...(options.allTime && { allTime: true as const }),
+      ...(options.new && { new: true as const }),
+      ...(options.guide && { guide: true as const })
+    }
+    return { kind: 'command', command }
+  }
+  if (name === 'post' && operands.length === 1) {
+    const kind = options.kind !== undefined ? { postKind: options.kind } : {}
+    const files = options.files ?? []
+    return operands[0] === '-'
+      ? { kind: 'post', ...kind, files, stdin: true }
+      : { kind: 'post', ...kind, files, text: operands[0] }
   }
   if (name === 'description' && operands.length === 1) {
     return { kind: 'command', command: { command: 'description', card: operands[0], ...where } }
@@ -334,6 +415,7 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
   if (name === 'setup' && isSetupResult(value))
     return { kind: 'command', command: { command: 'setup', card, result: value } }
   if (name === 'usage') return { kind: 'transcript', card, path: value }
+  if (name === 'files') return { kind: 'changedFiles', card, path: value }
   if (name === 'describe') return { kind: 'descriptionFile', card, path: value, ...where }
   return USAGE
 }

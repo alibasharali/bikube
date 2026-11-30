@@ -53,6 +53,11 @@ interface SidebarProps {
   agentSetupShown: string | null
   /** Shows workspace `id`'s Agent setup page, from its row. */
   onOpenAgentSetup: (id: string) => void
+  /**
+   * The workspaces whose Message board is open, each with its row (#85 D17), the one on screen
+   * marked current, and what shows one from its row.
+   */
+  messageBoards?: { ids: readonly string[]; shown: string | null; onOpen: (id: string) => void }
   /** The numbers a held modifier would pick with a digit, shown on the rows. */
   heldNumbers: HeldNumbers
   /** Every workspace's open files (#83 D3), each a row under its workspace (D4). */
@@ -83,6 +88,7 @@ function Sidebar({
   agentSetupIds,
   agentSetupShown,
   onOpenAgentSetup,
+  messageBoards,
   editorTabs,
   fileShown,
   onOpenFileTab,
@@ -325,6 +331,14 @@ function Sidebar({
                       ? {
                           current: agentSetupShown === w.id,
                           onOpen: () => onOpenAgentSetup(w.id)
+                        }
+                      : null
+                  }
+                  messageBoard={
+                    messageBoards?.ids.includes(w.id)
+                      ? {
+                          current: messageBoards.shown === w.id,
+                          onOpen: () => messageBoards.onOpen(w.id)
                         }
                       : null
                   }

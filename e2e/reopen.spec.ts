@@ -529,6 +529,35 @@ test('#84 AC5: each workspace comes back to its view, the active one to Agent se
   await expect(setupRow('P')).toHaveCount(0)
 })
 
+/** The `Message board` row in the sidebar tree, under workspace `name` (#85 D17). */
+const messagesRow = (name: string): Locator =>
+  page
+    .locator('[data-workspace-id]')
+    .filter({ has: page.getByTestId('workspace-item').getByText(name, { exact: true }) })
+    .getByTestId('workspace-message-board')
+
+test('#85 D17: a workspace comes back to its Message board, its sidebar row too', async () => {
+  reopenOn()
+  await launch()
+  await createWorkspace('M')
+  await page.getByTestId('toolbar-message-board').click()
+  await expect(page.getByTestId('message-board')).toBeVisible()
+  await expect(messagesRow('M')).toHaveCount(1)
+  await createWorkspace('N')
+  await expect(page.getByTestId('message-board')).toHaveCount(0)
+  await page.keyboard.press(FIRST_WORKSPACE)
+  await expect(page.getByTestId('message-board')).toBeVisible()
+  await expect
+    .poll(() => (existsSync(sessionPath()) ? readFileSync(sessionPath(), 'utf8') : ''))
+    .toContain('"messagesOpen":true')
+  expect(readFileSync(sessionPath(), 'utf8')).toContain('"view":{"kind":"messages"}')
+
+  await restart()
+  await expect(page.getByTestId('message-board')).toBeVisible()
+  await expect(messagesRow('M')).toHaveCount(1)
+  await expect(messagesRow('N')).toHaveCount(0)
+})
+
 const panes = (): Locator => cardView(page).getByTestId('pane')
 
 /** Which pane (index in tree order) holds keyboard focus; -1 when none. */

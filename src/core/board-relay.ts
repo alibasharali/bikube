@@ -129,6 +129,24 @@ function commandOf(request: BoardRequest): BoardCommand {
       return request.action === 'run'
         ? { command: 'palette', action: 'run', label: request.label }
         : { command: 'palette', action: 'list' }
+    case 'post':
+      return {
+        command: 'post',
+        text: request.text,
+        ...(request.kind !== undefined && { kind: request.kind }),
+        ...(request.files !== undefined && { files: request.files })
+      }
+    case 'files':
+      return { command: 'files', card: request.card, files: request.files, more: request.more }
+    case 'messages':
+      return {
+        command: 'messages',
+        format: request.format,
+        ...(request.all && { all: true as const }),
+        ...(request.allTime && { allTime: true as const }),
+        ...(request.new && { new: true as const }),
+        ...(request.guide && { guide: true as const })
+      }
   }
 }
 

@@ -201,6 +201,11 @@ export interface Preferences {
   /** The file editor's lines wrap at its width (#83 D8), its header's Wrap toggle. */
   editorWrap: boolean
   /**
+   * The New workspace dialog's Message board switch starts on (#85 D20); it never changes an
+   * existing workspace.
+   */
+  messageBoardDefault: boolean
+  /**
    * What was open at quit (running cards, shells, terminals, panes, views and editor tabs) opens
    * again at launch (#84 D7), from `bikube-session.json`.
    */
@@ -252,6 +257,7 @@ export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
   sidebarLayout: 'nested',
   orchestratorInstructions: '',
   editorWrap: false,
+  messageBoardDefault: false,
   reopenAtLaunch: false,
   reopenAsked: false
 })
@@ -325,6 +331,7 @@ const PREFERENCE_CHECKS: { [K in keyof Preferences]: (v: unknown) => v is Prefer
   orchestratorInstructions: (v): v is string =>
     typeof v === 'string' && v.length <= MAX_ORCHESTRATOR_INSTRUCTIONS && v === v.trimEnd(),
   editorWrap: isBoolean,
+  messageBoardDefault: isBoolean,
   reopenAtLaunch: isBoolean,
   reopenAsked: isBoolean
 }

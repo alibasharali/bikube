@@ -13,9 +13,11 @@ import {
   rememberAgentSetup,
   rememberCard,
   rememberFiles,
+  rememberMessages,
   selectWorkspace,
   showsAgentSetup,
   showsFiles,
+  showsMessages,
   type ViewMemory
 } from '../../core/view-memory'
 import { activeTab, workspaceTabs } from '../../core/editor-tabs'
@@ -61,6 +63,7 @@ import {
 import { runOpenInEditor } from './editor-view-actions'
 import { startEditorChecks } from './editor-checks'
 import FileEditorView from './FileEditorView'
+import MessageBoardView from './MessageBoardView'
 import CardView from './CardView'
 import CommandPalette from './CommandPalette'
 import ConfirmDialog from './ConfirmDialog'
@@ -151,24 +154,6 @@ function App(): React.JSX.Element {
   // whatever the workspace shows, until its close button closes it. Runtime only.
   const [openSetups, setOpenSetups] = useState<readonly string[]>([])
   const agentSetupIds = openSetups.filter((id) => workspaces.some((w) => w.id === id))
-  // Reopen at launch's record keeps each workspace's view and open Agent setup rows (#84 D1.5).
-  useEffect(() => noteReopenViews(views, openSetups), [views, openSetups])
-  // What each workspace showed when Bikube quit (#84 D1.5, D9): its view only while it has none
-  // yet, so one picked since stays; its Agent setup row as it was.
-  useEffect(
-    () =>
-      onReopenedView((reopened) => {
-        const { workspaceId } = reopened
-        if (reopened.kind === 'agentSetupRow') {
-          setOpenSetups((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
-          return
-        }
-        setViews((v) =>
-          Object.hasOwn(v, workspaceId) ? v : { ...v, [workspaceId]: reopened.view }
-        )
-      }),
-    [setViews]
-  )
   const showAgentSetup = useCallback(
     (workspaceId: string) => {
       setOpenSetups((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
@@ -186,6 +171,49 @@ function App(): React.JSX.Element {
     setOpenSetups((open) => open.filter((id) => id !== activeId))
     setViews((v) => forgetView(v, activeId))
   }, [activeId, setViews])
+  // The Message board (#85 D17): a workspace's view as Agent setup's, beside the side panel, its
+  // sidebar row kept through Back and other views until its close button closes it.
+  const messagesShown = activeId !== null && showsMessages(views, activeId)
+  const [openBoards, setOpenBoards] = useState<readonly string[]>([])
+  const messageBoardIds = openBoards.filter((id) => workspaces.some((w) => w.id === id))
+  const showMessageBoard = useCallback(
+    (workspaceId: string) => {
+      setOpenBoards((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+      setViews((v) => rememberMessages(v, workspaceId))
+    },
+    [setViews]
+  )
+  const openMessageBoard = useCallback(() => {
+    if (activeId) showMessageBoard(activeId)
+  }, [activeId, showMessageBoard])
+  const closeMessageBoard = useCallback(() => {
+    if (!activeId) return
+    setOpenBoards((open) => open.filter((id) => id !== activeId))
+    setViews((v) => forgetView(v, activeId))
+  }, [activeId, setViews])
+  // Reopen at launch's record keeps each workspace's view and open Agent setup and Message board
+  // rows (#84 D1.5, #85 D17).
+  useEffect(() => noteReopenViews(views, openSetups, openBoards), [views, openSetups, openBoards])
+  // What each workspace showed when Bikube quit (#84 D1.5, D9): its view only while it has none
+  // yet, so one picked since stays; its Agent setup and Message board rows as they were.
+  useEffect(
+    () =>
+      onReopenedView((reopened) => {
+        const { workspaceId } = reopened
+        if (reopened.kind === 'agentSetupRow') {
+          setOpenSetups((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+          return
+        }
+        if (reopened.kind === 'messagesRow') {
+          setOpenBoards((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+          return
+        }
+        setViews((v) =>
+          Object.hasOwn(v, workspaceId) ? v : { ...v, [workspaceId]: reopened.view }
+        )
+      }),
+    [setViews]
+  )
   // The file editor (#83 D2, D3): each workspace's open files, its view while one is in front.
   const editorTabs = useEditorTabs()
   const filesShown =
@@ -474,6 +502,7 @@ function App(): React.JSX.Element {
       if (isCardViewAction(action.id)) runCardViewAction(action.id)
       else if (action.id === 'togglePanel') togglePanel()
       else if (action.id === 'agentSetup') openAgentSetup()
+      else if (action.id === 'messageBoard') openMessageBoard()
       // To the column's bottom, as the card menu's move (#6 D8); the card stays open.
       else if (action.id === 'moveCard') {
         if (activeId && openCard && openOnBoard) {
@@ -534,9 +563,11 @@ function App(): React.JSX.Element {
       : null
   // The workspace whose file editor is in front (#83 D15): its rows and tab actions.
   const editorFor = !openCard && !agentSetup && filesShown ? activeId : null
-  const paletteFor = useRef({ view: paletteView, agentSetup, editorFor })
+  // The Message board in front (#85 D17): its Back row, no Message board row.
+  const messageBoardFor = !openCard && messagesShown
+  const paletteFor = useRef({ view: paletteView, agentSetup, editorFor, messageBoardFor })
   useEffect(() => {
-    paletteFor.current = { view: paletteView, agentSetup, editorFor }
+    paletteFor.current = { view: paletteView, agentSetup, editorFor, messageBoardFor }
   })
   // The Orchestrator's `board palette` (#81 D23): the rows the palette would show now, each run
   // at once exactly as picking it would, whatever the user is looking at.
@@ -547,7 +578,8 @@ function App(): React.JSX.Element {
           currentPaletteItems(
             paletteFor.current.view,
             paletteFor.current.agentSetup,
-            paletteFor.current.editorFor
+            paletteFor.current.editorFor,
+            paletteFor.current.messageBoardFor
           ),
         run: (action) => runAction.current(action)
       }),
@@ -612,6 +644,7 @@ function App(): React.JSX.Element {
         card={active ? openCard : null}
         isShell={openIsShell}
         agentSetup={agentSetup}
+        messageBoard={messageBoardFor}
         file={openCard ? null : shownFile}
         onNewShell={() => openNewShell.current()}
         onBack={closeCard}
@@ -633,6 +666,14 @@ function App(): React.JSX.Element {
           onOpenAgentSetup={(id) => {
             showAgentSetup(id)
             if (id !== activeId) workspaceStore.selectWorkspace(id)
+          }}
+          messageBoards={{
+            ids: messageBoardIds,
+            shown: messageBoardFor ? activeId : null,
+            onOpen: (id) => {
+              showMessageBoard(id)
+              if (id !== activeId) workspaceStore.selectWorkspace(id)
+            }
           }}
           editorTabs={editorTabs}
           fileShown={shownFile && activeId ? { workspaceId: activeId, tabId: shownFile.id } : null}
@@ -657,6 +698,27 @@ function App(): React.JSX.Element {
               onBack={closeCard}
               onClose={closeAgentSetup}
             />
+          ) : active && messagesShown ? (
+            // The Message board in place of the board, the side panel beside it (#85 D17).
+            <div className="board-layout">
+              <div className="board-main">
+                <MessageBoardView
+                  key={active.id}
+                  workspace={active}
+                  onBack={closeCard}
+                  onClose={closeMessageBoard}
+                  onOpenTerminal={(cardId) => onPaletteOpen(active.id, cardId)}
+                />
+              </div>
+              {sidePanelOpen && (
+                <SidePanel
+                  folder={active.directory}
+                  ssh={active.host !== undefined}
+                  workspaceId={active.id}
+                  onOpenShell={onOpenCard}
+                />
+              )}
+            </div>
           ) : active && filesShown ? (
             // The editor in place of the board, the side panel beside it (#83 D2, D8).
             <div className="board-layout">
@@ -685,6 +747,7 @@ function App(): React.JSX.Element {
                 <WorkspaceToolbar
                   workspace={active}
                   onAgentSetup={openAgentSetup}
+                  onMessageBoard={openMessageBoard}
                   onEdit={() => setDialog({ kind: 'edit', id: active.id })}
                   onDelete={() => setDialog({ kind: 'delete', id: active.id })}
                   onNewShell={() => openNewShell.current()}
@@ -716,6 +779,7 @@ function App(): React.JSX.Element {
           open={paletteView}
           agentSetup={agentSetup}
           editorFor={editorFor}
+          messageBoard={messageBoardFor}
           onClose={() => setPaletteOpen(false)}
           onOpenTerminal={(row) => onPaletteOpen(row.workspaceId, row.cardId)}
           onOpenFile={(row) => showFileTab(row.workspaceId, row.tabId)}

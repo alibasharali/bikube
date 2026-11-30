@@ -19,22 +19,23 @@ const listeners = new Set<() => void>()
 let timer: ReturnType<typeof setInterval> | null = null
 let stopFocus: (() => void) | null = null
 
-function read(dir: string): void {
-  void window.bikube.worktree.info(dir).then((info) => {
+function read(dir: string): Promise<Branch> {
+  return window.bikube.worktree.info(dir).then((info) => {
     const next = info === null ? null : (info.branch ?? 'detached')
-    if (branches.get(dir) === next) return
+    if (branches.get(dir) === next) return next
     branches.set(dir, next)
     for (const listener of [...listeners]) listener()
+    return next
   })
 }
 
 const readAll = (): void => {
-  for (const dir of watched.keys()) read(dir)
+  for (const dir of watched.keys()) void read(dir)
 }
 
 function watch(dir: string): () => void {
   watched.set(dir, (watched.get(dir) ?? 0) + 1)
-  if (watched.get(dir) === 1) read(dir)
+  if (watched.get(dir) === 1) void read(dir)
   if (!timer) {
     timer = setInterval(readAll, REFRESH_MS)
     stopFocus = onAnyWindowFocus(readAll)
@@ -57,7 +58,16 @@ function watch(dir: string): () => void {
 
 /** Reads `dir`'s branch again at once, e.g. after the branch menu ran git there (#33 D13). */
 export function refreshBranch(dir: string): void {
-  read(dir)
+  void read(dir)
+}
+
+/**
+ * The branch checked out in `dir` as the branch chip last read it, read once if it never was
+ * (#85 D4): undefined outside a repository and on a detached HEAD.
+ */
+export async function branchOf(dir: string): Promise<string | undefined> {
+  const known = branches.has(dir) ? branches.get(dir) : await read(dir)
+  return known === null || known === undefined || known === 'detached' ? undefined : known
 }
 
 /**

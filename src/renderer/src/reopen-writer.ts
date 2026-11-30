@@ -17,9 +17,13 @@ import { workspaceStore } from './store'
 /** How often the live state is looked at for a change the stores don't announce (a `cd`, a split). */
 const CHECK_INTERVAL_MS = 500
 
-/** Each workspace's view and the open Agent setup rows, as App last told (they are App's state). */
+/**
+ * Each workspace's view and the open Agent setup and Message board rows, as App last told (they
+ * are App's state).
+ */
 let views: ViewMemory = NO_VIEWS
 let openSetups: readonly string[] = []
+let openBoards: readonly string[] = []
 let writer: ReopenWriter | null = null
 
 /** The pane's last reported local directory (#45 D8's rules), undefined when none or SSH. */
@@ -55,15 +59,21 @@ function buildRecord(): ReturnType<typeof buildReopenRecord> {
       hosts.get(id) === undefined ? cardPanes().startedIn(id, paneId) : undefined,
     views,
     openSetups,
+    openBoards,
     tabs: editorFiles.get(),
     markdownMode: (workspaceId, tabId) => editorFiles.mode(workspaceId, tabId)
   })
 }
 
-/** App's views and open Agent setup rows changed (#84 D1.5): the record follows. */
-export function noteReopenViews(next: ViewMemory, setups: readonly string[]): void {
+/** App's views and open Agent setup and Message board rows changed (#84 D1.5): the record follows. */
+export function noteReopenViews(
+  next: ViewMemory,
+  setups: readonly string[],
+  boards: readonly string[] = []
+): void {
   views = next
   openSetups = setups
+  openBoards = boards
   writer?.check()
 }
 

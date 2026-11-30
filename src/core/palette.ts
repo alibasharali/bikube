@@ -133,6 +133,7 @@ export type PaletteAction =
   | { id: 'switchWorkspace'; workspaceId: string }
   | { id: 'workspaceView'; view: WorkspaceView }
   | { id: 'agentSetup' }
+  | { id: 'messageBoard' }
   | { id: 'sidebarLayout'; layout: SidebarLayout }
   | { id: 'saveFile' }
   | { id: 'closeTab' }
@@ -191,6 +192,8 @@ export interface PaletteInput {
   view: OpenView | null
   /** Whether the active workspace shows its Agent setup page (#68 D3). */
   agentSetup?: boolean
+  /** Whether the active workspace shows its Message board (#85 D17). */
+  messageBoard?: boolean
   theme: Theme
   /** The current app theme (#64 D9). */
   appTheme: AppThemeId
@@ -285,6 +288,7 @@ type KeymapAction = Exclude<
   | 'switchWorkspace'
   | 'workspaceView'
   | 'agentSetup'
+  | 'messageBoard'
   | 'sidebarLayout'
   | 'orchestratorNewConversation'
   | 'saveFile'
@@ -391,9 +395,12 @@ function actionRows(input: PaletteInput): ActionRow[] {
     ? viewRows(input, view)
     : hasActive && input.editor
       ? editorRows(input, input.editor)
-      : hasActive
-        ? [keymapRow(input.agentSetup ? 'back' : 'togglePanel', keymap)]
-        : []
+      : hasActive && input.messageBoard
+        ? // The Message board goes back to the board, its side panel beside it (#85 D17).
+          [keymapRow('back', keymap), keymapRow('togglePanel', keymap)]
+        : hasActive
+          ? [keymapRow(input.agentSetup ? 'back' : 'togglePanel', keymap)]
+          : []
   if (hasActive) {
     rows.push({ kind: 'action', action: { id: 'newCard' }, label: 'New card' })
     rows.push(keymapRow('openShell', keymap))
@@ -435,6 +442,10 @@ function actionRows(input: PaletteInput): ActionRow[] {
   // The active workspace's Agent setup page, unless it is in front (#68 D2).
   if (active && !input.agentSetup) {
     rows.push({ kind: 'action', action: { id: 'agentSetup' }, label: 'Agent setup' })
+  }
+  // The active workspace's Message board, unless it is in front (#85 D16).
+  if (active && !input.messageBoard) {
+    rows.push({ kind: 'action', action: { id: 'messageBoard' }, label: 'Message board' })
   }
   rows.push(keymapRow('settings', keymap))
   for (const theme of THEME_ORDER) {

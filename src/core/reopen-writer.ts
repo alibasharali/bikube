@@ -36,19 +36,36 @@ export interface ReopenWriterOptions {
 /** What a record holds apart from when it was saved, to tell a change from none. */
 const contentKey = (record: ReopenRecord): string => JSON.stringify(record.workspaces)
 
+/** Whether a record names something D8's prompt would offer: a running terminal or an editor tab. */
+const hasContent = (record: ReopenRecord): boolean =>
+  Object.values(record.workspaces).some(
+    (w) => w.running.length > 0 || (w.tabs?.items.length ?? 0) > 0
+  )
+
+export interface ReopenWriterStart {
+  /**
+   * After the prompt's Not now (D8): the record on disk (the launch's, still to offer) is replaced
+   * only once this run has something to offer, so a quit right after still asks at the next launch.
+   */
+  keepUntilContent?: boolean
+}
+
 export class ReopenWriter {
   private started = false
   private quitting = false
   private timer: unknown = null
   /** What the last check saw, null before the first (or after a delete). */
   private lastKey: string | null = null
+  /** Saves of a record with nothing to offer are skipped until one with something is saved. */
+  private keeping = false
 
   constructor(private readonly options: ReopenWriterOptions) {}
 
   /** Begins keeping the record (after the launch has read it); in delete mode removes it. */
-  start(): void {
+  start(options: ReopenWriterStart = {}): void {
     if (this.started) return
     this.started = true
+    this.keeping = options.keepUntilContent === true
     if (this.options.mode() === 'delete') this.options.remove()
     else this.check()
   }
@@ -66,7 +83,7 @@ export class ReopenWriter {
       if (this.quitting || this.options.mode() !== 'write') return
       const record = this.options.build()
       this.lastKey = contentKey(record)
-      this.options.save(record)
+      this.save(record)
     }, REOPEN_WRITE_DELAY_MS)
   }
 
@@ -74,7 +91,7 @@ export class ReopenWriter {
   quit(): void {
     if (this.quitting) return
     this.cancel()
-    if (this.started && this.options.mode() === 'write') this.options.save(this.options.build())
+    if (this.started && this.options.mode() === 'write') this.save(this.options.build())
     this.quitting = true
   }
 
@@ -88,6 +105,12 @@ export class ReopenWriter {
     } else {
       this.check()
     }
+  }
+
+  private save(record: ReopenRecord): void {
+    if (this.keeping && !hasContent(record)) return
+    this.keeping = false
+    this.options.save(record)
   }
 
   private cancel(): void {

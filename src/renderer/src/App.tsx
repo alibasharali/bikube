@@ -79,6 +79,8 @@ import { useWorkspaceState, workspaceStore } from './store'
 import { useSyncStatus } from './sync'
 import SidePanel from './SidePanel'
 import ViewPrompt from './ViewPrompt'
+import ReopenPrompt from './ReopenPrompt'
+import { useReopenPrompt } from './reopen-prompt'
 
 /** Shows or hides the side panel, on the board and in every card at once (#55 D3, #57 D3). */
 function togglePanel(): void {
@@ -97,6 +99,9 @@ function App(): React.JSX.Element {
     workspaces.length,
     window.bikube?.noViewPrompt ?? false
   )
+  // Reopen at launch's one-time prompt (#84 D8): autostart shells wait until it is answered.
+  const reopenPrompt = useReopenPrompt()
+  const launchHeld = reopenPrompt !== null
   // Whether a workspace is active, for the Toggle panel shortcut (#57 D4).
   const hasWorkspace = useRef(false)
   useEffect(() => {
@@ -378,10 +383,11 @@ function App(): React.JSX.Element {
     []
   )
 
-  // A workspace's autostart shells start the first time it is opened in this run of the app.
+  // A workspace's autostart shells start the first time it is opened in this run of the app, once
+  // Reopen at launch's prompt is answered (#84 D8).
   const autostarted = useRef(new Set<string>())
   useEffect(() => {
-    if (!active || autostarted.current.has(active.id)) return
+    if (launchHeld || !active || autostarted.current.has(active.id)) return
     autostarted.current.add(active.id)
     for (const shell of active.shells) {
       if (shell.autostart && cardTerminals().runState(shell.id)?.kind !== 'running') {
@@ -389,7 +395,7 @@ function App(): React.JSX.Element {
         else startCard(active.id, shell.id)
       }
     }
-  }, [active])
+  }, [active, launchHeld])
 
   // On macOS the title bar leaves room for the window buttons (main hides the native one).
   const darwin = window.bikube?.platform === 'darwin'
@@ -716,6 +722,7 @@ function App(): React.JSX.Element {
       )}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {viewPrompt && <ViewPrompt />}
+      {reopenPrompt && !viewPrompt && <ReopenPrompt counts={reopenPrompt} />}
       {dialog?.kind === 'create' && (
         <WorkspaceDialog workspace={null} workspaces={workspaces} onClose={() => setDialog(null)} />
       )}

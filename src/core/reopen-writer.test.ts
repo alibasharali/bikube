@@ -112,4 +112,23 @@ describe('ReopenWriter (#84 D6)', () => {
     writer.start()
     expect(removed).toBe(1)
   })
+
+  it('after Not now keeps the launch record until this run has something to offer (#84 D8)', () => {
+    writer.start({ keepUntilContent: true })
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS)
+    writer.quit()
+    expect(saved).toEqual([])
+  })
+
+  it('after Not now writes once something runs, and every record after that', () => {
+    writer.start({ keepUntilContent: true })
+    running = ['a']
+    writer.check()
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS)
+    expect(saved).toEqual([record(['a'])])
+    running = []
+    writer.check()
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS)
+    expect(saved).toEqual([record(['a']), record([])])
+  })
 })

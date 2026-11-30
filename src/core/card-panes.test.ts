@@ -691,4 +691,21 @@ describe('CardPanes.restore (#84 D1.4, D3)', () => {
     expect(paneIds(panes.layout(API.id).tree)).toHaveLength(2)
     expect(api.spawns).toHaveLength(1)
   })
+
+  it("ignores a recorded pane directory for an SSH card: its panes start in the card's", async () => {
+    const layout = {
+      tree: {
+        kind: 'split' as const,
+        direction: 'right' as const,
+        first: { kind: 'leaf' as const, id: MAIN_PANE },
+        second: { kind: 'leaf' as const, id: 'pane-9' }
+      },
+      focused: 'pane-9',
+      panes: { 'pane-9': { directory: '/tmp' } }
+    }
+    const ssh = { id: 'card-2', directory: '/tmp/bikube-remote', host: 'me@devbox' }
+    void panes.restore(ssh, layout)
+    await flush()
+    expect(api.spawns.map((s) => s.cwd)).toEqual([ssh.directory])
+  })
 })

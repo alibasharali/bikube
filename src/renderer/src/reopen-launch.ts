@@ -47,6 +47,11 @@ export function launchPlan(): ReopenPlan | null {
   return planReopen(launchRecord, { activeWorkspaceId: activeId, workspaces })
 }
 
+/** The prompt's Not now or Don't ask again (S4, D8): this launch reopens nothing. */
+export function dropLaunchRecord(): void {
+  launchRecord = null
+}
+
 /** Set as the app starts quitting: the shells main stops then are never started again (D6). */
 let quitting = false
 let watchingQuit = false

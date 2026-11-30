@@ -1,5 +1,10 @@
 import { buildReopenRecord } from '../../core/reopen-record'
-import { ReopenWriter, reopenWriteMode, type ReopenWriteMode } from '../../core/reopen-writer'
+import {
+  ReopenWriter,
+  reopenWriteMode,
+  type ReopenWriterStart,
+  type ReopenWriteMode
+} from '../../core/reopen-writer'
 import { splitDirectory } from '../../core/shell-marks'
 import { MAIN_PANE } from '../../core/split-tree'
 import { NO_VIEWS, type ViewMemory } from '../../core/view-memory'
@@ -59,9 +64,10 @@ export function noteReopenViews(next: ViewMemory, setups: readonly string[]): vo
  * Keeps Reopen at launch's record (#84 D6–D8) in main's `bikube-session.json`: written 1 s after
  * the last change to what it holds and once more as the app starts quitting (before main is told
  * the quit saves were sent), never after; deleted instead while the setting is off and its offer
- * was answered. Call once the board and settings have loaded, after the launch read the record.
+ * was answered. Call once the board and settings have loaded, after the launch read the record,
+ * and only once the one-time prompt (D8) is answered when it shows.
  */
-export function startReopenWriter(): void {
+export function startReopenWriter(options: ReopenWriterStart = {}): void {
   if (writer) return
   const mode = (): ReopenWriteMode => reopenWriteMode(settingsStore.get())
   const keeper = new ReopenWriter({
@@ -85,5 +91,5 @@ export function startReopenWriter(): void {
     clearInterval(interval)
     keeper.quit()
   })
-  keeper.start()
+  keeper.start(options)
 }

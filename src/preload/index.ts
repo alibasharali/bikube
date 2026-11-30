@@ -9,6 +9,7 @@ import {
 import type { BoardCommand } from '../core/board-args'
 import { LONG_COMMAND_MS, parseLongCommandMs } from '../core/long-commands'
 import { NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
+import { NO_REOPEN_PROMPT_ARG } from '../core/reopen-prompt'
 import { parseHostName } from '../core/shell-marks'
 import { NO_ANSWER, type BoardReply } from '../core/board-protocol'
 import type { SyncStatus } from '../core/sync-status'
@@ -53,6 +54,7 @@ const api: BikubeApi = {
   longCommandMs: parseLongCommandMs(process.argv) ?? LONG_COMMAND_MS,
   // Main passes it only in the development build, for the smoke tests.
   noViewPrompt: process.argv.includes(NO_VIEW_PROMPT_ARG),
+  noReopenPrompt: process.argv.includes(NO_REOPEN_PROMPT_ARG),
   hostName: parseHostName(process.argv),
   appTheme: launchAppTheme,
   clipboard: {

@@ -666,6 +666,8 @@ export interface BikubeApi {
   longCommandMs: number
   /** The first launch's view prompt never shows: the smoke tests' development build only. */
   noViewPrompt: boolean
+  /** Reopen at launch's one-time prompt (#84 D8) never shows: the smoke tests' development build only. */
+  noReopenPrompt: boolean
   /** This machine's host name (`os.hostname()`), for OSC 7's host (#45 D8); empty if unknown. */
   hostName: string
   /**

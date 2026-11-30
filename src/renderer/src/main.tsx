@@ -15,6 +15,7 @@ import { startTranscriptBackups } from './transcript-backups'
 import { startEditorDrafts } from './editor-drafts'
 import { startReopenWriter } from './reopen-writer'
 import { readLaunchRecord, reopenAtLaunch } from './reopen-launch'
+import { askReopenAtLaunch } from './reopen-prompt'
 import { loadGhosttyConfig } from './ghostty'
 import { loadHomeDir } from './home'
 import { loadSettingsStore, settingsStore } from './settings'
@@ -52,8 +53,9 @@ void Promise.all([
   startInstalledEditors()
   startAutoMoves()
   startTemporaryShells()
-  // Reopen at launch's record (#84 D6), kept from here on.
-  startReopenWriter()
+  // Reopen at launch's record (#84 D6), kept from here on, or once its one-time prompt (D8) is
+  // answered: until then the record from the last run stays as it is.
+  if (!askReopenAtLaunch()) startReopenWriter()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

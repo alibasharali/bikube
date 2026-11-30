@@ -123,7 +123,11 @@ export class CardPanes<S extends CardScreen> {
     const starts: [(directory: string) => Promise<void>, string][] = []
     for (const [old, id] of ids) {
       if (id === MAIN_PANE) continue
-      const directory = Object.hasOwn(saved.panes, old) ? saved.panes[old].directory : undefined
+      // An SSH card's panes start in its own folder: a recorded one is never sent over ssh.
+      const directory =
+        card.host === undefined && Object.hasOwn(saved.panes, old)
+          ? saved.panes[old].directory
+          : undefined
       starts.push([this.openPane(card, id), directory ?? card.directory])
     }
     const layout: PaneLayout = {

@@ -600,3 +600,104 @@ test('#84 AC7: editor tabs come back in order, the active one in Preview, a dirt
   await expect(editor().locator('.cm-content')).toContainText('unsaved')
   expect(readFileSync(join(folder, 'b.ts'), 'utf8')).toBe('export const b = 2\n')
 })
+
+// S4: the one-time prompt at the launch after a quit with the setting off and never asked (#84 D8).
+
+test('#84 AC10: the one-time prompt, its three answers, and autostart held until answered', async () => {
+  test.setTimeout(180_000)
+  env = { ...(process.env as Record<string, string>), BIKUBE_E2E_REOPEN_PROMPT: '1' }
+  const prompt = (): Locator => page.getByTestId('reopen-prompt')
+  const autoRunning = (): Promise<string | null> =>
+    shellRow('Auto').getByTestId('shell-open').getAttribute('data-running')
+  const tabs = (): Locator => page.getByTestId('file-editor').getByTestId('file-editor-tab')
+  /** The settings file with the prompt's keys removed, as if never asked. */
+  const neverAsked = (): void => {
+    const settings = savedSettings()
+    delete settings['reopenAtLaunch']
+    delete settings['reopenAsked']
+    writeFileSync(settingsPath(), JSON.stringify({ version: 1, settings }))
+  }
+  /** Behind the open prompt: A Stopped and the autostart shell not started. */
+  const heldBehind = async (): Promise<void> => {
+    await expect(prompt()).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(status('A')).toHaveText('Stopped')
+    expect(await autoRunning()).not.toBe('true')
+  }
+
+  await launch()
+  await createWorkspace('Proj')
+  const folder = join(root, 'Proj')
+  writeFileSync(join(folder, 'a.ts'), 'export const a = 1\n')
+  await showShells(page)
+  await page.getByTestId('shell-add').click()
+  await page.getByTestId('shell-name').fill('Auto')
+  await page.getByTestId('shell-command').fill('exec sleep 100')
+  await page.getByTestId('shell-autostart').check()
+  await page.getByTestId('shell-submit').click()
+  await expect(page.getByTestId('shell-dialog')).toHaveCount(0)
+  expect(await autoRunning()).not.toBe('true')
+  await runningCard('A')
+  await page.getByTestId('side-panel-tab-files').click()
+  await page.getByTestId('side-panel').getByTestId('files-refresh').click()
+  await page
+    .getByTestId('side-panel')
+    .locator('[data-testid=files-row][data-path="a.ts"]')
+    .dblclick()
+  await expect(tabs()).toHaveCount(1)
+  await showShells(page)
+  await expect
+    .poll(() => (existsSync(sessionPath()) ? readFileSync(sessionPath(), 'utf8') : ''))
+    .toContain('a.ts')
+
+  // Run 1: Reopen (Enter) starts A, opens the tab and turns the setting on.
+  await quitAndLaunch(1)
+  await expect(prompt().getByText('Reopen what was open when Bikube quit?')).toBeVisible()
+  await expect(prompt().getByText('1 terminal and 1 file', { exact: true })).toBeVisible()
+  await heldBehind()
+  await page.keyboard.press('Enter')
+  await expect(prompt()).toHaveCount(0)
+  await expect(tabs()).toHaveCount(1)
+  await expect(tabs().first()).toContainText('a.ts')
+  // The editor view is back in front; A runs (its sidebar tree row).
+  await expect(treeTitles().getByText('A', { exact: true })).toHaveCount(1)
+  await expect.poll(autoRunning).toBe('true')
+  await expect.poll(savedSettings).toMatchObject({ reopenAtLaunch: true, reopenAsked: true })
+
+  // Run 2: Not now (Esc) leaves A Stopped, starts the autostart shell and asks again next time.
+  await expect.poll(() => recordedRunning()?.length ?? 0).toBe(2)
+  await app?.close()
+  neverAsked()
+  await launch()
+  await expect(prompt().getByText('2 terminals and 1 file', { exact: true })).toBeVisible()
+  await heldBehind()
+  await page.keyboard.press('Escape')
+  await expect(prompt()).toHaveCount(0)
+  await expect.poll(autoRunning).toBe('true')
+  await page.waitForTimeout(1500)
+  await expect(status('A')).toHaveText('Stopped')
+  expect(savedSettings()).not.toHaveProperty('reopenAsked')
+  expect(savedSettings()).not.toHaveProperty('reopenAtLaunch')
+  await quitAndLaunch(1)
+  await expect(prompt().getByText('1 terminal', { exact: true })).toBeVisible()
+
+  // A quit with the prompt still open keeps the record: it asks again.
+  await heldBehind()
+  await restart()
+  await expect(prompt().getByText('1 terminal', { exact: true })).toBeVisible()
+
+  // Run 3: Don't ask again leaves A Stopped, deletes the record and never asks again.
+  await heldBehind()
+  await prompt().getByTestId('reopen-prompt-never').click()
+  await expect(prompt()).toHaveCount(0)
+  await expect.poll(() => existsSync(sessionPath())).toBe(false)
+  await expect.poll(() => savedSettings()['reopenAsked']).toBe(true)
+  expect(savedSettings()).not.toHaveProperty('reopenAtLaunch')
+  await expect.poll(autoRunning).toBe('true')
+  await expect(status('A')).toHaveText('Stopped')
+  await restart()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(prompt()).toHaveCount(0)
+  expect(existsSync(sessionPath())).toBe(false)
+})

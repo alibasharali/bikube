@@ -6,6 +6,7 @@ import { boundedWait } from '../core/bounded-wait'
 import { killAtQuit, quitHold } from '../core/quit-hold'
 import { longCommandMsArg } from '../core/long-commands'
 import { NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
+import { NO_REOPEN_PROMPT_ARG } from '../core/reopen-prompt'
 import { hostNameArg } from '../core/shell-marks'
 import { KILL_GRACE_MS } from '../core/session-manager'
 import { IPC } from '../shared/api'
@@ -72,6 +73,13 @@ const longCommandMs = app.isPackaged ? undefined : process.env['BIKUBE_LONG_COMM
  */
 const noViewPrompt = !app.isPackaged && process.env['BIKUBE_E2E_NO_VIEW_PROMPT'] === '1'
 
+/**
+ * Smoke tests restart with Reopen at launch off and never asked, so its one-time prompt (#84 D8)
+ * would cover them; `e2e/launch.ts` sets `BIKUBE_E2E_NO_REOPEN_PROMPT=1` unless a test asks for
+ * it. Development build only.
+ */
+const noReopenPrompt = !app.isPackaged && process.env['BIKUBE_E2E_NO_REOPEN_PROMPT'] === '1'
+
 /** The app icon for the development build, which has no bundle of its own (Linux reads it per window). */
 const devIcon = join(app.getAppPath(), 'build', 'icon.png')
 
@@ -108,7 +116,8 @@ function createWindow(settings: MainSettings): void {
         hostNameArg(hostname()),
         appThemeArg(settings.appTheme()),
         ...(longCommandMs ? [longCommandMsArg(longCommandMs)] : []),
-        ...(noViewPrompt ? [NO_VIEW_PROMPT_ARG] : [])
+        ...(noViewPrompt ? [NO_VIEW_PROMPT_ARG] : []),
+        ...(noReopenPrompt ? [NO_REOPEN_PROMPT_ARG] : [])
       ]
     }
   })

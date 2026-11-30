@@ -19,6 +19,19 @@ import type { WorkspaceState } from '../core/workspace-store'
 import { IPC } from '../shared/api'
 import { appWindow } from './card-windows'
 
+/** How often the boards are cleaned while the app runs (D12), besides at each due removal. */
+const CLEANUP_MS = 10 * 60_000
+
+/**
+ * The tests' shortened expiry (#85 D12, AC14), `BIKUBE_MESSAGES_EXPIRY_MS` in milliseconds; only
+ * the development build honours it, a packaged app always keeps 72 h.
+ */
+function testExpiryMs(): number | undefined {
+  if (app.isPackaged) return undefined
+  const value = Number(process.env['BIKUBE_MESSAGES_EXPIRY_MS'])
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
 /** The most workspaces one `messages:list` takes. */
 const MAX_LISTED = 10_000
 
@@ -50,7 +63,8 @@ export function registerMessageBoards(savedState: () => WorkspaceState): {
       readFileSync,
       rmSync,
       readdirSync
-    }
+    },
+    expiryMs: testExpiryMs()
   })
 
   const fromMainWindow = (event: IpcMainEvent | IpcMainInvokeEvent): boolean => {
@@ -67,10 +81,32 @@ export function registerMessageBoards(savedState: () => WorkspaceState): {
   }
 
   store.onChange((workspaceId, board) => {
+    scheduleCleanup()
     const window = appWindow()
     if (!window || window.webContents.isDestroyed()) return
     window.webContents.send(IPC.messagesChanged, workspaceId, board)
   })
+
+  // D12: at launch, on every change (the store expires as it changes a board), every 10 minutes,
+  // and when the next removal is due, so a short test expiry needs no 10 minutes.
+  let cleanup: ReturnType<typeof setTimeout> | null = null
+  const workspaceIds = (): string[] => savedState().workspaces.map((w) => w.id)
+  function scheduleCleanup(): void {
+    if (cleanup) clearTimeout(cleanup)
+    const due = store.nextExpiry()
+    const wait = due === undefined ? CLEANUP_MS : Math.min(CLEANUP_MS, due - Date.now())
+    cleanup = setTimeout(
+      () => {
+        cleanup = null
+        store.expire(workspaceIds())
+        scheduleCleanup()
+      },
+      Math.max(0, wait)
+    )
+    cleanup.unref?.()
+  }
+  store.expire(workspaceIds())
+  scheduleCleanup()
 
   ipcMain.handle(IPC.messagesList, (event, ids: unknown): Record<string, MessageBoard> => {
     if (!fromMainWindow(event)) refuse(IPC.messagesList)
@@ -116,6 +152,15 @@ export function registerMessageBoards(savedState: () => WorkspaceState): {
   ipcMain.on(IPC.messagesSeen, (event, workspaceId: unknown) => {
     if (fromMainWindow(event)) store.seen(workspaceId as string)
   })
+  // An author's clock (D11), for a workspace on the saved board; the store checks the change.
+  ipcMain.on(
+    IPC.messagesClock,
+    (event, workspaceId: unknown, authorId: unknown, change: unknown) => {
+      if (!fromMainWindow(event)) return
+      if (!savedState().workspaces.some((w) => w.id === workspaceId)) return
+      store.setClock(workspaceId as string, authorId as string, change)
+    }
+  )
   if (!app.isPackaged) {
     Object.assign(globalThis, {
       [COMMENT_HOOK]: (

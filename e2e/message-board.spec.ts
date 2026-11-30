@@ -752,6 +752,43 @@ test('AC11: a post appears in its group within 1 s while the view shows', async 
   await expect(badge()).toHaveCount(0)
 })
 
+test('AC14: a card dragged to Done loses its message once the expiry has passed', async () => {
+  await launch({ ...(process.env as Record<string, string>), BIKUBE_MESSAGES_EXPIRY_MS: '2000' })
+  await createWorkspace('P')
+  await postFrom('A', "'a note'")
+  await postFrom('B', "'b note'")
+  await openMessageBoard()
+  await expect(groups().getByTestId('message-group-title')).toHaveText(['B', 'A'])
+  await back()
+
+  // Every column on screen, so the drag doesn't scroll the board.
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1800, 800))
+  const done = page
+    .getByTestId('column')
+    .filter({ has: page.getByRole('heading', { name: 'Done', exact: true }) })
+  await expect
+    .poll(() => done.evaluate((el) => el.getBoundingClientRect().right))
+    .toBeLessThan(1700)
+  const from = await card('A').getByTestId('card-open').boundingBox()
+  const to = await done.boundingBox()
+  if (!from || !to) throw new Error('nothing to drag')
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 5, from.y + from.height / 2 + 5, { steps: 3 })
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
+  await page.mouse.up()
+  await expect(done.getByTestId('card-title')).toHaveText(['A'])
+
+  await openMessageBoard()
+  await expect(groups().getByTestId('message-group-title')).toHaveText(['B'], { timeout: 15_000 })
+  await back()
+  await openCard('B')
+  const all = await board('board messages --all')
+  expect(all.code).toBe(0)
+  expect(all.stdout).toContain('b note')
+  expect(all.stdout).not.toContain('a note')
+})
+
 test('AC12: a listed file inside the folder opens in the file editor; one outside is plain text', async () => {
   mkdirSync(join(repo, 'src'))
   writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 1\n')

@@ -12,6 +12,7 @@ import { startInstalledAgents } from './installed-agents'
 import { startInstalledEditors } from './installed-editors'
 import { listenForBoardRequests } from './board-requests'
 import { startMessageBoards } from './message-boards'
+import { startMessageClocks } from './message-clocks'
 import { startTranscriptBackups } from './transcript-backups'
 import { startEditorDrafts } from './editor-drafts'
 import { loadGhosttyConfig } from './ghostty'
@@ -42,6 +43,7 @@ void Promise.all([
   followAppFont()
   listenForBoardRequests()
   startMessageBoards()
+  startMessageClocks()
   startTranscriptBackups()
   startEditorDrafts()
   listenForSyncBoards()

@@ -16,15 +16,20 @@ import {
   deleteAuthorMessages,
   deleteMessage,
   emptyMessageBoard,
+  expireBoard,
   filesMessageOf,
   markRead,
   markSeen,
+  MESSAGES_EXPIRY_MS,
   newMessage,
+  nextExpiry,
   nextStamp,
+  parseAuthorClockChange,
   parseMessageBoard,
   parseFilesDraft,
   parseMessageDraft,
   rollFilesMessage,
+  setAuthorClock,
   userComment,
   type BoardMessage,
   type MessageBoard,
@@ -54,6 +59,8 @@ export interface MessageBoardStoreOptions {
   log?: (message: string) => void
   /** How long after the last change a board is written (D14: 200 ms). */
   writeDelayMs?: number
+  /** How long done and gone authors' messages stay (D12: 72 h; shorter in the tests). */
+  expiryMs?: number
   setTimer?: (run: () => void, ms: number) => unknown
   clearTimer?: (timer: unknown) => void
 }
@@ -175,6 +182,36 @@ export class MessageBoardStore {
     return { board, ...(marked.since !== undefined && { since: marked.since }) }
   }
 
+  /**
+   * An author's clock as the renderer saw it change (D11): done or not any more, or gone. A
+   * malformed change or id changes nothing.
+   */
+  setClock(workspaceId: string, authorId: string, change: unknown): void {
+    const checked = parseAuthorClockChange(change)
+    if (!isBoardId(workspaceId) || !isBoardId(authorId) || !checked) return
+    this.change(workspaceId, (board) => setAuthorClock(board, authorId, checked, this.now()))
+  }
+
+  /**
+   * Removes what is due from the boards of `workspaceIds` and every board read so far (D12: at
+   * launch and by main's cleanup timer).
+   */
+  expire(workspaceIds: Iterable<string> = []): void {
+    const ids = new Set([...this.boards.keys(), ...[...workspaceIds].filter(isBoardId)])
+    for (const id of ids) this.change(id, (board) => board)
+  }
+
+  /** The next time something on a board read so far is due to go; undefined for none. */
+  nextExpiry(): number | undefined {
+    const now = this.now()
+    let next: number | undefined
+    for (const board of this.boards.values()) {
+      const due = nextExpiry(board, now, this.expiryMs())
+      if (due !== undefined && (next === undefined || due < next)) next = due
+    }
+    return next
+  }
+
   /** Delete on one message in the view (D13): it and its replies, each id kept as a tombstone. */
   deleteMessage(workspaceId: string, messageId: string): void {
     if (!isBoardId(workspaceId) || !isBoardId(messageId)) return
@@ -239,11 +276,21 @@ export class MessageBoardStore {
   /** Applies `edit` to the workspace's board, saving and telling listeners when it changed it. */
   private change(workspaceId: string, edit: (board: MessageBoard) => MessageBoard): void {
     const board = this.get(workspaceId)
-    const next = edit(board)
-    if (next !== board) this.set(workspaceId, next)
+    const next = this.expired(edit(board))
+    if (next !== board) this.set(workspaceId, next, false)
   }
 
-  private set(workspaceId: string, board: MessageBoard): void {
+  /** `board` without what is due to go now (D12: on every change). */
+  private expired(board: MessageBoard): MessageBoard {
+    return expireBoard(board, this.now(), this.expiryMs())
+  }
+
+  private expiryMs(): number {
+    return this.options.expiryMs ?? MESSAGES_EXPIRY_MS
+  }
+
+  private set(workspaceId: string, changed: MessageBoard, expire = true): void {
+    const board = expire ? this.expired(changed) : changed
     this.boards.set(workspaceId, board)
     this.unsaved.add(workspaceId)
     this.schedule()

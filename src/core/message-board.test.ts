@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMessage,
+  expireBoard,
+  nextExpiry,
+  parseAuthorClockChange,
+  setAuthorClock,
   clearMessages,
   deleteAuthorMessages,
   deleteMessage,
@@ -537,5 +541,95 @@ describe('lastSeen and the badge (D16)', () => {
     expect(markSeen(board, 100).lastSeen).toBe(500)
     expect(markSeen(board, 900).lastSeen).toBe(900)
     expect(unseenCount(markSeen(board, 100))).toBe(0)
+  })
+})
+
+describe('expiry (D11, D12, AC13)', () => {
+  const H = 3_600_000
+  const T = 1_000_000_000
+  const shell = (id: string): MessageAuthor => ({ kind: 'shell', id, title: 'Terminal 1' })
+  const ids = (board: MessageBoard): string[] => board.messages.map((m) => m.id).sort()
+  const twoByA = (): MessageBoard =>
+    boardWith(
+      message({ id: 'a1', postedAt: T - 5 * H }),
+      message({ id: 'a2', kind: 'plan', postedAt: T - 4 * H })
+    )
+
+  it("removes a card's messages 72 h after it is moved to the last column", () => {
+    const done = setAuthorClock(twoByA(), 'a', { done: true }, T)
+    expect(done.authors['a']).toEqual({ doneAt: T, at: T })
+    expect(ids(expireBoard(done, T + 71 * H))).toEqual(['a1', 'a2'])
+    expect(ids(expireBoard(done, T + 72 * H))).toEqual(['a1', 'a2'])
+    expect(ids(expireBoard(done, T + 72 * H + 1))).toEqual([])
+  })
+
+  it('stops the clock when the card is moved back out of the last column', () => {
+    const done = setAuthorClock(twoByA(), 'a', { done: true }, T)
+    const out = setAuthorClock(done, 'a', { done: false }, T + 10 * H)
+    expect(out.authors['a']).toEqual({ at: T + 10 * H })
+    expect(ids(expireBoard(out, T + 100 * H))).toEqual(['a1', 'a2'])
+  })
+
+  it('keeps a merged worktree card done when it leaves the last column', () => {
+    // The renderer keeps a merged card done whatever its column, so nothing clears it.
+    const merged = setAuthorClock(twoByA(), 'a', { done: true }, T)
+    expect(setAuthorClock(merged, 'a', { done: true }, T + 5 * H)).toBe(merged)
+    expect(ids(expireBoard(merged, T + 72 * H + 1))).toEqual([])
+  })
+
+  it("removes a deleted card's messages 72 h after its deletion, and its read mark", () => {
+    const read = { ...twoByA(), readMarks: { a: T, b: T } }
+    const gone = setAuthorClock(read, 'a', { gone: true }, T)
+    expect(gone.authors['a']).toEqual({ goneAt: T, at: T })
+    expect(setAuthorClock(gone, 'a', { gone: true }, T + H)).toBe(gone)
+    expect(ids(expireBoard(gone, T + 72 * H))).toEqual(['a1', 'a2'])
+    const later = expireBoard(gone, T + 72 * H + 1)
+    expect(ids(later)).toEqual([])
+    expect(later.readMarks).toEqual({ b: T })
+    expect(later.authors).toEqual({})
+  })
+
+  it('removes a Terminal 1 message 72 h after its updatedAt, with no clock', () => {
+    const board = boardWith(message({ id: 's1', author: shell('t1'), postedAt: T }))
+    expect(ids(expireBoard(board, T + 72 * H))).toEqual(['s1'])
+    expect(ids(expireBoard(board, T + 72 * H + 1))).toEqual([])
+  })
+
+  it('removes a reply with its parent, and comments by their target or their posting', () => {
+    const board = setAuthorClock(
+      boardWith(
+        message({ id: 'a1', postedAt: T - H }),
+        message({ id: 'r1', author: you, kind: 'comment', replyTo: 'a1', postedAt: T + 80 * H }),
+        message({ id: 'c1', author: you, kind: 'comment', to: 'a', postedAt: T - 2 * H }),
+        message({ id: 'c2', author: you, kind: 'comment', to: 'b', postedAt: T - 2 * H }),
+        message({ id: 'c3', author: you, kind: 'comment', postedAt: T + 10 * H })
+      ),
+      'a',
+      { done: true },
+      T
+    )
+    expect(ids(expireBoard(board, T + 72 * H + 1))).toEqual(['c2', 'c3'])
+    expect(ids(expireBoard(board, T + 82 * H + 1))).toEqual(['c2'])
+  })
+
+  it('drops tombstones over 72 h old, and changes nothing when nothing is due', () => {
+    const board = { ...twoByA(), tombstones: { x: T, y: T + H } }
+    expect(expireBoard(board, T + 72 * H + 1).tombstones).toEqual({ y: T + H })
+    expect(expireBoard(board, T + 72 * H)).toBe(board)
+  })
+
+  it('takes a shorter expiry and tells when the next removal is due', () => {
+    const done = setAuthorClock(twoByA(), 'a', { done: true }, T)
+    expect(nextExpiry(done, T, 2000)).toBe(T + 2001)
+    expect(ids(expireBoard(done, T + 2001, 2000))).toEqual([])
+    expect(nextExpiry(twoByA(), T)).toBeUndefined()
+  })
+
+  it('reads only a done or a gone change', () => {
+    expect(parseAuthorClockChange({ done: false })).toEqual({ done: false })
+    expect(parseAuthorClockChange({ gone: true })).toEqual({ gone: true })
+    for (const bad of [{ gone: false }, { done: 1 }, { done: true, gone: true }, null, 'x']) {
+      expect(parseAuthorClockChange(bad)).toBeNull()
+    }
   })
 })

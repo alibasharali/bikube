@@ -41,6 +41,15 @@ export function startMessageBoards(): () => void {
   }
 }
 
+/** Calls `listener` after any board changes or is first read; returns an unsubscribe. */
+export function subscribeMessageBoards(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** Whether the workspace's board was read from main yet. */
+export const messageBoardRead = (workspaceId: string): boolean => boards.has(workspaceId)
+
 /** The workspace's board as last known: empty until read. */
 export function messageBoard(workspaceId: string): MessageBoard {
   return boards.get(workspaceId) ?? EMPTY

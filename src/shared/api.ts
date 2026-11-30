@@ -17,6 +17,7 @@ import type { AgentChoice } from '../core/installed-agents'
 import type { NamedEditor } from '../core/editor-candidates'
 import type { KeptOutput } from '../core/kept-output'
 import type {
+  AuthorClockChange,
   CommentDraft,
   FilesDraft,
   MessageBoard,
@@ -131,6 +132,7 @@ export const IPC = {
   messagesDeleteAuthor: 'messages:deleteAuthor',
   messagesClear: 'messages:clear',
   messagesSeen: 'messages:seen',
+  messagesClock: 'messages:clock',
   messagesChanged: 'messages:changed',
   agentTabSummary: 'agentTab:summary',
   agentTabSessionSummary: 'agentTab:sessionSummary',
@@ -537,6 +539,11 @@ export interface MessagesApi {
   clear(workspaceId: string): void
   /** The view shows the board (D16): its `lastSeen` set to now. */
   seen(workspaceId: string): void
+  /**
+   * An author's clock changed as the renderer saw it (D11): a card done (in the last column or its
+   * PR merged) or not any more, or a card or shell gone; main's store applies it and expires.
+   */
+  clock(workspaceId: string, authorId: string, change: AuthorClockChange): void
   /** Called with a workspace and its board after every change; returns an unsubscribe. */
   onChanged(listener: (workspaceId: string, board: MessageBoard) => void): () => void
 }

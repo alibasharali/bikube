@@ -177,6 +177,8 @@ const api: BikubeApi = {
       ipcRenderer.send(IPC.messagesDeleteAuthor, workspaceId, authorKey),
     clear: (workspaceId) => ipcRenderer.send(IPC.messagesClear, workspaceId),
     seen: (workspaceId) => ipcRenderer.send(IPC.messagesSeen, workspaceId),
+    clock: (workspaceId, authorId, change) =>
+      ipcRenderer.send(IPC.messagesClock, workspaceId, authorId, change),
     onChanged: (listener) => {
       const handler = (_: unknown, workspaceId: string, board: MessageBoard): void =>
         listener(workspaceId, board)

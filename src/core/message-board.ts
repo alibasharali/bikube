@@ -693,3 +693,130 @@ export function parseMessageBoard(value: unknown): MessageBoard | null {
     ...(isTime(value.lastSeen) && { lastSeen: value.lastSeen })
   }
 }
+
+/** How long a done or gone author's messages, and a shell's, stay on the board (D12: 72 h). */
+export const MESSAGES_EXPIRY_MS = 72 * 3_600_000
+
+/** A change to an author's clock (D11): done or not any more, or gone (deleted or removed). */
+export type AuthorClockChange = { done: boolean } | { gone: true }
+
+/** A clock change as the renderer sent it; null for anything else. */
+export function parseAuthorClockChange(value: unknown): AuthorClockChange | null {
+  if (!isRecord(value)) return null
+  const keys = Object.keys(value)
+  if (keys.length !== 1) return null
+  if (typeof value.done === 'boolean') return { done: value.done }
+  if (value.gone === true) return { gone: true }
+  return null
+}
+
+/**
+ * `board` with `authorId`'s clock changed at `now` (D11): `doneAt` set when it becomes done (kept
+ * while it stays done), cleared when it stops being done; `goneAt` set once; `at` the time of the
+ * last change. `board` itself when nothing changes (a clock not done stays absent on `done: false`).
+ */
+export function setAuthorClock(
+  board: MessageBoard,
+  authorId: string,
+  change: AuthorClockChange,
+  now: number
+): MessageBoard {
+  const clock = board.authors[authorId]
+  let next: AuthorClock
+  if ('gone' in change) {
+    if (clock?.goneAt !== undefined) return board
+    next = { ...clock, goneAt: now, at: now }
+  } else if (change.done) {
+    if (clock?.doneAt !== undefined) return board
+    next = { ...clock, doneAt: now, at: now }
+  } else {
+    if (clock?.doneAt === undefined) return board
+    next = { ...clock, at: now }
+    delete next.doneAt
+  }
+  return { ...board, authors: { ...board.authors, [authorId]: next } }
+}
+
+/** When `clock` makes its author's messages go: `doneAt` or `goneAt`, the earlier; none without. */
+function clockStart(clock: AuthorClock | undefined): number | undefined {
+  const times = [clock?.doneAt, clock?.goneAt].filter((t): t is number => t !== undefined)
+  return times.length > 0 ? Math.min(...times) : undefined
+}
+
+/**
+ * When a top-level message's 72 h start (D12): a card's at its author's clock, a comment to a
+ * terminal at that terminal's clock, a shell's, a temporary shell's and the Orchestrator's at its
+ * `updatedAt`, a comment to everyone at its posting; undefined while its clock isn't running.
+ */
+function expiryStart(board: MessageBoard, m: BoardMessage): number | undefined {
+  if (m.author.kind === 'card') return clockStart(board.authors[m.author.id ?? ''])
+  if (m.author.kind === 'user') {
+    return m.to !== undefined ? clockStart(board.authors[m.to]) : m.postedAt
+  }
+  return m.updatedAt
+}
+
+/**
+ * `board` with what is over `expiryMs` old removed at `now` (D8, D12, D13): messages whose clock
+ * started more than `expiryMs` ago, with their replies; tombstones older than that; and the
+ * clocks and read marks of terminals gone longer than that. `board` itself when nothing goes.
+ * Expired messages leave no tombstone: every machine expires them from the same clocks.
+ */
+export function expireBoard(
+  board: MessageBoard,
+  now: number,
+  expiryMs: number = MESSAGES_EXPIRY_MS
+): MessageBoard {
+  const over = (start: number | undefined): boolean => start !== undefined && now - start > expiryMs
+  const gone = new Set(
+    board.messages
+      .filter((m) => m.replyTo === undefined && over(expiryStart(board, m)))
+      .map((m) => m.id)
+  )
+  const messages = board.messages.filter(
+    (m) => !gone.has(m.id) && !(m.replyTo !== undefined && gone.has(m.replyTo))
+  )
+  const keep = <T>(
+    record: Record<string, T>,
+    drop: (key: string, value: T) => boolean
+  ): Record<string, T> => {
+    const kept = Object.entries(record).filter(([key, value]) => !drop(key, value))
+    return kept.length === Object.keys(record).length ? record : Object.fromEntries(kept)
+  }
+  const goneLong = (id: string): boolean => over(board.authors[id]?.goneAt)
+  const tombstones = keep(board.tombstones, (_, at) => over(at))
+  const readMarks = keep(board.readMarks, (id) => goneLong(id))
+  const authors = keep(board.authors, (id) => goneLong(id))
+  if (
+    messages.length === board.messages.length &&
+    tombstones === board.tombstones &&
+    readMarks === board.readMarks &&
+    authors === board.authors
+  ) {
+    return board
+  }
+  return { ...board, messages, tombstones, readMarks, authors }
+}
+
+/**
+ * The next time after `now` at which `expireBoard` would remove something from `board`, for a
+ * cleanup timer; undefined when nothing on it is counting down.
+ */
+export function nextExpiry(
+  board: MessageBoard,
+  now: number,
+  expiryMs: number = MESSAGES_EXPIRY_MS
+): number | undefined {
+  const starts: number[] = []
+  for (const m of board.messages) {
+    if (m.replyTo !== undefined) continue
+    const start = expiryStart(board, m)
+    if (start !== undefined) starts.push(start)
+  }
+  starts.push(...Object.values(board.tombstones))
+  for (const clock of Object.values(board.authors)) {
+    if (clock.goneAt !== undefined) starts.push(clock.goneAt)
+  }
+  const times = starts.map((start) => start + expiryMs + 1).filter((t) => t > now)
+  return times.length > 0 ? Math.min(...times) : undefined
+}

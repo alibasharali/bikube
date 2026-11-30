@@ -170,6 +170,54 @@ describe('MessageBoardStore (#85 D14)', () => {
     expect(store.get('w1')).toEqual(emptyMessageBoard())
   })
 
+  describe('expiry (#85 D11, D12)', () => {
+    const H = 3_600_000
+
+    it("sets an author's clock, telling listeners, and removes its messages once due", () => {
+      store.post('w1', draft())
+      changes = []
+      store.setClock('w1', 'a', { done: true })
+      expect(store.get('w1').authors).toEqual({ a: { doneAt: 1000, at: 1000 } })
+      expect(changes).toEqual(['w1'])
+      store.setClock('w1', 'a', { done: true })
+      expect(changes).toEqual(['w1'])
+      expect(store.nextExpiry()).toBe(1000 + 72 * H + 1)
+      clock = 1000 + 72 * H
+      store.expire(['w1'])
+      expect(store.get('w1').messages).toHaveLength(1)
+      clock += 1
+      store.expire(['w1'])
+      expect(store.get('w1').messages).toEqual([])
+      expect(changes).toEqual(['w1', 'w1'])
+      expect(store.nextExpiry()).toBeUndefined()
+    })
+
+    it('expires on every change, with a shorter expiry when given one', () => {
+      const short = new MessageBoardStore({
+        dir,
+        fs,
+        now: () => clock,
+        newId: () => `s-${clock}`,
+        expiryMs: 2000,
+        log: () => {},
+        setTimer: () => 0,
+        clearTimer: () => {}
+      })
+      short.post('w1', draft())
+      short.setClock('w1', 'a', { done: true })
+      clock = 4000
+      short.post('w1', draft({ author: { kind: 'card', id: 'b', title: 'B' } }))
+      expect(short.get('w1').messages.map((m) => m.author.id)).toEqual(['b'])
+    })
+
+    it('refuses a malformed clock change or id', () => {
+      store.setClock('w1', 'a', { done: 'yes' })
+      store.setClock('w1', '', { gone: true })
+      expect(store.get('w1').authors).toEqual({})
+      expect(changes).toEqual([])
+    })
+  })
+
   describe('one rolling files message per author (#85 D6, AC7)', () => {
     const files = (list: string[], more = 0, id = 'c'): unknown => ({
       files: list,

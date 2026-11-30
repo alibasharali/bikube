@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { PullRequestStatus } from '../../core/pr-status'
+import type { PullRequestRead, PullRequestStatus } from '../../core/pr-status'
 import { anyWindowFocused, onAnyWindowFocus } from './window-focus'
 
 /**
@@ -35,6 +35,33 @@ const notify = (): void => {
   for (const listener of [...listeners]) listener()
 }
 
+/** Told of every PR read that answered (#85 D11: a merged PR makes its card done). */
+const readListeners = new Set<(dir: string, read: PullRequestRead) => void>()
+
+/** Calls `listener` with each worktree folder's PR read as it answers; returns an unsubscribe. */
+export function onPullRequestRead(
+  listener: (dir: string, read: PullRequestRead) => void
+): () => void {
+  readListeners.add(listener)
+  return () => readListeners.delete(listener)
+}
+
+const told = (dir: string, result: PullRequestRead | null): void => {
+  if (result === null) return
+  for (const listener of [...readListeners]) listener(dir, result)
+}
+
+/**
+ * Reads `dir`'s PR once for `onPullRequestRead`'s listeners only, whether a card shows it or not
+ * (#85 D11's hourly and launch check of worktree cards with messages).
+ */
+export function checkPullRequest(dir: string): void {
+  void window.bikube.git
+    .pullRequest(dir)
+    .catch(() => null)
+    .then((result) => told(dir, result))
+}
+
 function read(dir: string): void {
   if (!watched.get(dir)?.branch) return
   if (reading.has(dir)) {
@@ -47,6 +74,7 @@ function read(dir: string): void {
     .catch(() => null)
     .then((result) => {
       reading.delete(dir)
+      told(dir, result)
       const live = watched.get(dir)?.branch
       // Kept only for the branch the card is still on (D9); a read for another one is dropped.
       if (result !== null && live === result.branch) {

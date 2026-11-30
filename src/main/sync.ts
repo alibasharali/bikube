@@ -35,6 +35,22 @@ export interface MainSync {
    * whichever comes first (#26 D4); the window's first `state:load` waits for it.
    */
   launched: Promise<void>
+  /** Runs `operation` on the sync folder's queue (#26 D2); never rejects. */
+  queue<T>(operation: () => Promise<T>, fallback: T): Promise<T>
+  /** The folder in use, or null while sync is off. */
+  folderPath(): string | null
+  /**
+   * The message boards' file (#85 D15): synced whenever the folder is read (its watch, the retry,
+   * a window's focus, a folder set, the launch read), flushed first at quit and counted in `busy`.
+   */
+  attachMessages(messages: SyncedMessages): void
+}
+
+/** What `MainSync` drives of the message boards' file (#85 D15, `MessageSync`). */
+export interface SyncedMessages {
+  sync(): Promise<void>
+  flush(): Promise<void>
+  busy(): boolean
 }
 
 /**
@@ -104,8 +120,10 @@ export function registerSync(state: MainState, settings: MainSettings): MainSync
         if (incoming !== null) apply(incoming)
       })
       .catch((err: unknown) => console.error(`sync board not applied: ${String(err)}`))
+  let messages: SyncedMessages | null = null
   const readNow = (): void => {
     void applyWhenRead(sync.read())
+    void messages?.sync()
   }
   const unwatch = (): void => {
     watcher?.close()
@@ -159,6 +177,7 @@ export function registerSync(state: MainState, settings: MainSettings): MainSync
   // A launch read that finishes after `SYNC_LAUNCH_WAIT_MS` still applies its board (#26 D4).
   const launchApplied = applyWhenRead(sync.start(settings.syncFolder(), state.load())).then(() => {
     if (watcher === null) watchFolder(sync.folderPath())
+    void messages?.sync()
   })
   app.on('browser-window-focus', readNow)
 
@@ -175,6 +194,7 @@ export function registerSync(state: MainState, settings: MainSettings): MainSync
     settings.setSyncFolder(folder)
     watchFolder(sync.folderPath())
     if (joined !== null && !sender.isDestroyed()) sender.send(IPC.syncBoard, joined)
+    void messages?.sync()
   }
 
   const setFolder = async (path: unknown, sender: WebContents): Promise<SyncFolderResult> => {
@@ -217,9 +237,16 @@ export function registerSync(state: MainState, settings: MainSettings): MainSync
       stopped = true
       stopRetry()
       unwatch()
+      // The message boards' pending change is queued first, so the folder's flush waits for it.
+      void messages?.flush()
       return sync.flush()
     },
-    busy: () => sync.busy(),
-    launched: boundedWait(launchApplied, SYNC_LAUNCH_WAIT_MS)
+    busy: () => sync.busy() || (messages?.busy() ?? false),
+    launched: boundedWait(launchApplied, SYNC_LAUNCH_WAIT_MS),
+    queue: (operation, fallback) => sync.queue(operation, fallback),
+    folderPath: () => sync.folderPath(),
+    attachMessages: (attached) => {
+      messages = attached
+    }
   }
 }

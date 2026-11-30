@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { emptyMessageBoard, type MessageDraft } from './message-board'
+import { emptyMessageBoard, MESSAGES_EXPIRY_MS, type MessageDraft } from './message-board'
 import { boardFileName, MessageBoardStore } from './message-board-store'
 
 // Main's message boards on this machine (#85 D14) on real temporary folders.
@@ -330,6 +330,64 @@ describe('MessageBoardStore (#85 D14)', () => {
       store.clear('')
       store.seen('')
       expect(changes).toEqual([])
+    })
+  })
+
+  describe('a synced copy (D15)', () => {
+    it('merges it in, telling and saving, keeping read marks and lastSeen', () => {
+      const posted = store.post('w1', draft())
+      if (!posted.ok) throw new Error('not posted')
+      store.read('w1', 'a')
+      store.seen('w1')
+      changes = []
+      const theirs = { ...posted.message, id: 'other', text: 'from B' }
+      store.applySynced('w1', { messages: [theirs], tombstones: {}, authors: {} })
+      expect(changes).toEqual(['w1'])
+      const board = store.get('w1')
+      expect(board.messages.map((m) => m.text)).toEqual(['Add login', 'from B'])
+      expect(board.readMarks).toHaveProperty('a')
+      expect(board.lastSeen).toBeDefined()
+      store.flush()
+      expect(makeStore().get('w1').messages).toHaveLength(2)
+    })
+
+    it('changes nothing for a copy it already holds', () => {
+      const posted = store.post('w1', draft())
+      if (!posted.ok) throw new Error('not posted')
+      changes = []
+      store.applySynced('w1', { messages: [posted.message], tombstones: {}, authors: {} })
+      expect(changes).toEqual([])
+    })
+
+    it('never brings back a message that expired here from a stale copy with the same clock', () => {
+      const posted = store.post('w1', draft())
+      if (!posted.ok) throw new Error('not posted')
+      store.setClock('w1', 'a', { gone: true })
+      const clock0 = store.get('w1').authors['a']!
+      clock += MESSAGES_EXPIRY_MS + 1
+      store.expire(['w1'])
+      expect(store.get('w1').messages).toEqual([])
+      expect(store.get('w1').authors).toEqual({})
+      changes = []
+      store.applySynced('w1', {
+        messages: [posted.message],
+        tombstones: {},
+        authors: { a: clock0 }
+      })
+      expect(store.get('w1').messages).toEqual([])
+      expect(changes).toEqual([])
+    })
+
+    it('removes what the copy tombstoned', () => {
+      const posted = store.post('w1', draft())
+      if (!posted.ok) throw new Error('not posted')
+      store.applySynced('w1', {
+        messages: [],
+        tombstones: { [posted.message.id]: clock },
+        authors: {}
+      })
+      expect(store.get('w1').messages).toEqual([])
+      expect(store.get('w1').tombstones).toEqual({ [posted.message.id]: clock })
     })
   })
 })

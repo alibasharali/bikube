@@ -11,13 +11,16 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { open, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { COMMENT_INVALID, type MessageBoard, type PostResult } from '../core/message-board'
 import { isBoardId, MessageBoardStore } from '../core/message-board-store'
 import { commentTargets } from '../core/message-board-view'
+import { MessageSync } from '../core/message-sync'
 import type { WorkspaceState } from '../core/workspace-store'
 import { IPC } from '../shared/api'
 import { appWindow } from './card-windows'
+import type { MainSync } from './sync'
 
 /** How often the boards are cleaned while the app runs (D12), besides at each due removal. */
 const CLEANUP_MS = 10 * 60_000
@@ -45,9 +48,14 @@ const COMMENT_HOOK = '__bikubeMessageComment'
 /**
  * Workspaces' message boards (#85 D14) in `<userData>/message-boards`: only the main window's main
  * frame may list, post, read, delete or mark them seen, and every change is pushed to it as
- * `messages:changed`. `flush` at quit writes what the 200 ms delay still holds.
+ * `messages:changed`. `flush` at quit writes what the 200 ms delay still holds. With a Sync folder,
+ * `bikube-messages.json` there (D15) is synced on its queue (`MessageSync`): written 200 ms after a
+ * change, merged in whenever the folder is read.
  */
-export function registerMessageBoards(savedState: () => WorkspaceState): {
+export function registerMessageBoards(
+  savedState: () => WorkspaceState,
+  sync: MainSync
+): {
   store: MessageBoardStore
 } {
   const store = new MessageBoardStore({
@@ -80,7 +88,20 @@ export function registerMessageBoards(savedState: () => WorkspaceState): {
     throw new Error(`${channel} rejected: untrusted sender`)
   }
 
+  // D15: the synced board's workspaces are main's saved ones once a sync read has applied it.
+  const messageSync = new MessageSync({
+    // #26 D1: async fs, so a stalled folder never blocks main.
+    fs: { readFile, stat, open, rename },
+    folder: () => sync.folderPath(),
+    enqueue: (operation, fallback) => sync.queue(operation, fallback),
+    workspaceIds: () => savedState().workspaces.map((w) => w.id),
+    boards: store,
+    expiryMs: testExpiryMs()
+  })
+  sync.attachMessages(messageSync)
+
   store.onChange((workspaceId, board) => {
+    messageSync.noteChange()
     scheduleCleanup()
     const window = appWindow()
     if (!window || window.webContents.isDestroyed()) return

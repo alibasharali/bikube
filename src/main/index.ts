@@ -198,7 +198,7 @@ function startApp(): void {
   const drafts = registerDrafts()
   void sync.launched.then(() => drafts.store.prune(workspaceIds(localBoard, state.load())))
   // Message boards of workspaces on neither board go (#85 D14).
-  const messages = registerMessageBoards(() => state.load())
+  const messages = registerMessageBoards(() => state.load(), sync)
   void sync.launched.then(() => messages.store.prune(workspaceIds(localBoard, state.load())))
   registerAgentTab()
   registerClaudeRetention()

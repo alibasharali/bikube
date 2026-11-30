@@ -35,6 +35,7 @@ import {
   type MessageBoard,
   type PostResult
 } from './message-board'
+import { mergeSynced, sameSynced, syncedPart, type SyncedBoard } from './message-sync-file'
 
 /** The synchronous fs calls the store needs (a subset of `node:fs`). */
 export interface MessageBoardFs {
@@ -234,6 +235,20 @@ export class MessageBoardStore {
   seen(workspaceId: string): void {
     if (!isBoardId(workspaceId)) return
     this.change(workspaceId, (board) => markSeen(board, this.now()))
+  }
+
+  /**
+   * The Sync folder's copy of the workspace's board merged into this machine's (D15), saved and
+   * told as any change when it changes the messages, tombstones or clocks; the read marks and
+   * `lastSeen` stay this machine's. What has run out is removed again, so a stale file brings
+   * nothing expired back.
+   */
+  applySynced(workspaceId: string, synced: SyncedBoard): void {
+    if (!isBoardId(workspaceId)) return
+    const board = this.get(workspaceId)
+    const merged = mergeSynced(syncedPart(board), synced, this.now(), this.expiryMs())
+    if (sameSynced(merged, board)) return
+    this.set(workspaceId, { ...board, ...merged })
   }
 
   /** Deletes the workspace's board and its file (D13: deleting a workspace deletes its board). */

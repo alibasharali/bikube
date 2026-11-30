@@ -4,6 +4,7 @@ import type { SyncStatus } from '../../core/sync-status'
 import type { Workspace } from '../../core/workspace-store'
 import { disposeCard } from './card-actions'
 import { cardTerminals } from './card-terminals'
+import { deleteMessageBoard } from './message-boards'
 import { workspaceStore } from './store'
 
 /** Main's sync status in the renderer (#13 D13), kept current from `sync.onStatus`. */
@@ -33,7 +34,7 @@ export async function loadSyncStatus(): Promise<void> {
  * Applies a board main hands over (#13 D7, D9, D14) to the store, which saves it as any change:
  * cards running here stay (D8) and local cards keep this machine's `claudeStarted` (D6) and
  * `startedAgents` (#21 D7). Nothing is stopped; a card that is gone had no process, and its stale
- * screen is freed.
+ * screen is freed. A workspace the board no longer holds takes its message board with it (#85 D13).
  */
 function applyBoard(incoming: Workspace[]): void {
   const terminals = cardTerminals()
@@ -42,6 +43,8 @@ function applyBoard(incoming: Workspace[]): void {
   workspaceStore.replaceBoard(applySyncBoard(incoming, before, isRunning))
   const now = new Set(workspaceStore.getState().workspaces.flatMap((w) => w.cards.map((c) => c.id)))
   for (const w of before) for (const c of w.cards) if (!now.has(c.id)) disposeCard(c.id)
+  const workspaces = new Set(workspaceStore.getState().workspaces.map((w) => w.id))
+  for (const w of before) if (!workspaces.has(w.id)) deleteMessageBoard(w.id)
 }
 
 /** A board that arrived before the store was loaded, applied once it is. */

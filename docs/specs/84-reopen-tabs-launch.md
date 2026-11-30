@@ -2,7 +2,7 @@
 item: 84
 type: feature
 title: ReOpen tabs on launch
-status: draft
+status: approved
 branch: claude/84-reopen-tabs-launch
 ---
 

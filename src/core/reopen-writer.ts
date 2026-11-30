@@ -48,6 +48,12 @@ export interface ReopenWriterStart {
    * only once this run has something to offer, so a quit right after still asks at the next launch.
    */
   keepUntilContent?: boolean
+  /**
+   * A launch reopen (D9) is under way: nothing is saved, on a change or at quit, until `release()`,
+   * so the last run's record stays as it is while its terminals start one at a time (D3) and a
+   * quit or crash meanwhile loses none of those still waiting their turn.
+   */
+  held?: boolean
 }
 
 export class ReopenWriter {
@@ -58,6 +64,8 @@ export class ReopenWriter {
   private lastKey: string | null = null
   /** Saves of a record with nothing to offer are skipped until one with something is saved. */
   private keeping = false
+  /** Saves wait for `release()` while a launch reopen runs. */
+  private held = false
 
   constructor(private readonly options: ReopenWriterOptions) {}
 
@@ -66,13 +74,14 @@ export class ReopenWriter {
     if (this.started) return
     this.started = true
     this.keeping = options.keepUntilContent === true
+    this.held = options.held === true
     if (this.options.mode() === 'delete') this.options.remove()
     else this.check()
   }
 
   /** Something the record holds may have changed: a write 1 s after the last change. */
   check(): void {
-    if (!this.started || this.quitting || this.options.mode() !== 'write') return
+    if (!this.started || this.held || this.quitting || this.options.mode() !== 'write') return
     const key = contentKey(this.options.build())
     if (key === this.lastKey) return
     this.lastKey = key
@@ -91,8 +100,17 @@ export class ReopenWriter {
   quit(): void {
     if (this.quitting) return
     this.cancel()
-    if (this.started && this.options.mode() === 'write') this.save(this.options.build())
+    if (this.started && !this.held && this.options.mode() === 'write') {
+      this.save(this.options.build())
+    }
     this.quitting = true
+  }
+
+  /** The launch reopen settled (views, tabs and every start done or skipped): a check at once. */
+  release(): void {
+    if (!this.held) return
+    this.held = false
+    this.check()
   }
 
   /** The settings changed: turned off and asked deletes the record and stops writing (D7). */

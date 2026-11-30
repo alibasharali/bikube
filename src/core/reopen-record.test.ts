@@ -328,6 +328,22 @@ describe('planReopen (#84 D2, D3, D9)', () => {
     expect(plan.starts).toEqual([])
   })
 
+  it("starts an SSH workspace's temporary shell in its own folder, never a recorded one", () => {
+    const plan = planReopen(
+      {
+        version: 1,
+        savedAt: 1,
+        workspaces: {
+          s: { running: [{ id: 't', kind: 'temporary', name: 'Terminal 1', directory: '/local' }] }
+        }
+      },
+      { activeWorkspaceId: null, workspaces: [{ id: 's', host: 'box', cards: [], shells: [] }] }
+    )
+    expect(plan.starts).toEqual([
+      { workspaceId: 's', entry: { id: 't', kind: 'temporary', name: 'Terminal 1' } }
+    ])
+  })
+
   it("keeps a temporary shell's view, the file editor and Agent setup (D1.5)", () => {
     const plan = planReopen(
       {

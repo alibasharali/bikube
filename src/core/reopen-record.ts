@@ -384,9 +384,18 @@ export function planReopen(record: ReopenRecord, board: ReopenBoard): ReopenPlan
           return true
       }
     }
+    // An SSH workspace's temporary shell starts in the workspace's remote folder: a recorded
+    // directory is a local path (checked on local disk), never handed to the remote side.
+    const remoteSafe = (entry: ReopenRunning): ReopenRunning => {
+      if (workspace.host === undefined || entry.kind !== 'temporary') return entry
+      if (entry.directory === undefined) return entry
+      const rest = { ...entry }
+      delete rest.directory
+      return rest
+    }
     const starts = saved.running
       .filter(keeps)
-      .map((entry): ReopenStart => ({ workspaceId: workspace.id, entry }))
+      .map((entry): ReopenStart => ({ workspaceId: workspace.id, entry: remoteSafe(entry) }))
     startsOf.set(workspace.id, starts)
     const plan: ReopenWorkspacePlan = {
       workspaceId: workspace.id,

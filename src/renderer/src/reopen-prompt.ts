@@ -51,8 +51,8 @@ export function answerReopenPrompt(answer: ReopenAnswer): void {
   pending = null
   if (answer === 'reopen') {
     settingsStore.update({ reopenAtLaunch: true, reopenAsked: true })
-    startReopenWriter()
-    void reopenFromLaunchRecord()
+    // The writer keeps the launch record as it is until the reopen settles (D6).
+    startReopenWriter({ until: reopenFromLaunchRecord() })
   } else if (answer === 'notNow') {
     dropLaunchRecord()
     startReopenWriter({ keepUntilContent: true })

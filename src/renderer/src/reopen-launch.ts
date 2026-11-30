@@ -81,12 +81,12 @@ const workspaceExists = (workspaceId: string): boolean =>
  * view at once and a file editor view once its tabs are back (after the drafts, which win, D11).
  * A card view waits for its terminal's start (`afterStart`), since a Stopped card's view closes.
  */
-function showWorkspaces(workspaces: readonly ReopenWorkspacePlan[]): void {
+function showWorkspaces(workspaces: readonly ReopenWorkspacePlan[]): Promise<void> {
   for (const { workspaceId, agentSetupOpen, view } of workspaces) {
     if (agentSetupOpen) showReopenedView({ kind: 'agentSetupRow', workspaceId })
     if (view?.kind === 'agentSetup') showReopenedView({ kind: 'view', workspaceId, view })
   }
-  void draftsRestored().then(async () => {
+  return draftsRestored().then(async () => {
     for (const { workspaceId, tabs, view } of workspaces) {
       if (!tabs || !workspaceExists(workspaceId)) continue
       try {
@@ -129,7 +129,8 @@ async function restorePanes(workspaceId: string, id: string, layout: ReopenLayou
  * then its card view and extra panes, D1.4), as `board start` waits (cards as an open from the
  * board starts them, D1.1; named shells and the Orchestrator, D1.2; temporary shells by name and
  * folder, D1.3). A card that was in its own window comes back on the board (D2). Resolves with
- * the temporary shells' new ids by their old.
+ * the temporary shells' new ids by their old, once the tabs are back and every start is done,
+ * skipped or cancelled (the writer saves nothing until then, D6).
  */
 export async function reopenFromLaunchRecord(): Promise<Map<string, string>> {
   const plan = launchPlan()
@@ -141,12 +142,14 @@ export async function reopenFromLaunchRecord(): Promise<Map<string, string>> {
       quitting = true
     })
   }
-  showWorkspaces(plan.workspaces)
+  const tabs = showWorkspaces(plan.workspaces).catch((err: unknown) => {
+    console.error('views not reopened:', err)
+  })
   const cardViews = new Map<string, string>()
   for (const { workspaceId, view } of plan.workspaces) {
     if (view?.kind === 'card') cardViews.set(workspaceId, view.cardId)
   }
-  return runReopenStarts(plan.starts, {
+  const starts = runReopenStarts(plan.starts, {
     cancelled: () => quitting,
     isRunning,
     isDirectory: (path) => window.bikube.fs.isDirectory(path).catch(() => false),
@@ -156,10 +159,15 @@ export async function reopenFromLaunchRecord(): Promise<Map<string, string>> {
     startTemporary,
     afterStart: (workspaceId, entry, id) => afterStart(workspaceId, entry, id, cardViews)
   })
+  const [temporaryIds] = await Promise.all([starts, tabs])
+  return temporaryIds
 }
 
-/** At launch: reopens what was open while Reopen at launch is on (D9); otherwise nothing yet. */
-export function reopenAtLaunch(): void {
-  if (!settingsStore.get().reopenAtLaunch) return
-  void reopenFromLaunchRecord()
+/**
+ * At launch: reopens what was open while Reopen at launch is on (D9); otherwise nothing yet.
+ * Returns the reopen while one runs, settling once it is over, for the writer to wait on (D6).
+ */
+export function reopenAtLaunch(): Promise<unknown> | undefined {
+  if (!settingsStore.get().reopenAtLaunch) return undefined
+  return reopenFromLaunchRecord()
 }

@@ -131,4 +131,30 @@ describe('ReopenWriter (#84 D6)', () => {
     vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS)
     expect(saved).toEqual([record(['a']), record([])])
   })
+  it("while a launch reopen runs keeps the last run's record, at quit too (#84 D6, D9)", () => {
+    running = ['a']
+    writer.start({ held: true })
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS * 2)
+    running = ['a', 'b']
+    writer.check()
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS * 2)
+    writer.quit()
+    writer.release()
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS * 2)
+    expect(saved).toEqual([])
+  })
+
+  it('once the launch reopen settled checks at once and writes as before', () => {
+    running = ['a']
+    writer.start({ held: true })
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS * 2)
+    running = ['a', 'b']
+    writer.release()
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS)
+    expect(saved).toEqual([record(['a', 'b'])])
+    running = ['a', 'b', 'c']
+    writer.check()
+    writer.quit()
+    expect(saved).toEqual([record(['a', 'b']), record(['a', 'b', 'c'])])
+  })
 })

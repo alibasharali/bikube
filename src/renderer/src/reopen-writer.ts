@@ -67,7 +67,15 @@ export function noteReopenViews(next: ViewMemory, setups: readonly string[]): vo
  * was answered. Call once the board and settings have loaded, after the launch read the record,
  * and only once the one-time prompt (D8) is answered when it shows.
  */
-export function startReopenWriter(options: ReopenWriterStart = {}): void {
+export function startReopenWriter(
+  options: Omit<ReopenWriterStart, 'held'> & {
+    /**
+     * The launch reopen (D9), when one runs: nothing is saved, on a change or at quit, until it
+     * settles, so the last run's record survives a quit or crash while its terminals still start.
+     */
+    until?: Promise<unknown>
+  } = {}
+): void {
   if (writer) return
   const mode = (): ReopenWriteMode => reopenWriteMode(settingsStore.get())
   const keeper = new ReopenWriter({
@@ -91,5 +99,10 @@ export function startReopenWriter(options: ReopenWriterStart = {}): void {
     clearInterval(interval)
     keeper.quit()
   })
-  keeper.start(options)
+  const { until, ...start } = options
+  keeper.start({ ...start, held: until !== undefined })
+  if (until) {
+    const release = (): void => keeper.release()
+    until.then(release, release)
+  }
 }

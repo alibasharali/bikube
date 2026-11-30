@@ -53,14 +53,15 @@ void Promise.all([
   startInstalledEditors()
   startAutoMoves()
   startTemporaryShells()
-  // Reopen at launch's record (#84 D6), kept from here on, or once its one-time prompt (D8) is
-  // answered: until then the record from the last run stays as it is.
-  if (!askReopenAtLaunch()) startReopenWriter()
+  const asking = askReopenAtLaunch()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>
   )
   // What was open when Bikube last ran starts again, one terminal at a time (#84 D3, D9).
-  reopenAtLaunch()
+  const reopening = reopenAtLaunch()
+  // Reopen at launch's record (#84 D6), kept from here on (once a launch reopen settled), or once
+  // its one-time prompt (D8) is answered: until then the record from the last run stays as it is.
+  if (!asking) startReopenWriter({ until: reopening })
 })

@@ -6,7 +6,7 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 | Slice | Status | Commits | Review | Interfaces for later slices |
 |---|---|---|---|---|
-| S1 Store, post and read | todo | | | |
+| S1 Store, post and read | done (ruling pending) | `0123103..5f77383` | HUMAN: AC18 wording, `--new --json` empty | `message-board.ts` (checkPost, parseMessageDraft, addMessage, nextStamp, markRead, selectMessages, formatMessages, parseMessageBoard, userComment); `MessageBoardStore` (get, post, comment, read, deleteBoard, prune, flush, onChange); IPC `window.bikube.messages` list/post/read/deleteBoard + push `messages:changed`; renderer `useMessageBoard`, `messageBoard`, `deleteMessageBoard`, `branchOf(dir)`; dev hook `globalThis.__bikubeMessageComment(workspaceId, text, {to, replyTo})` |
 | S2 Hooks and instruction | todo | | | |
 | S3 The view | todo | | | |
 | S4 Comments and replies | todo | | | |
@@ -14,6 +14,8 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 | S6 Sync | todo | | | |
 
 ## Rulings
+
+- Pending (ask before ship): AC18 — SSH card's own `board post x` prints SSH usage, exit 2 (remote client unchanged per Out of scope); `invalid request` exit 1 only through the forwarded socket. Recommend amending AC18. Also `board messages --new --json` with nothing new prints `{"messages":[]}` (recommend keep).
 
 ## Verification
 

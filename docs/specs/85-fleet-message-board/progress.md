@@ -25,3 +25,9 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 - S1–S6: done (ALL PASS). S7: done (ALL PASS: AC1, AC6, AC9, AC18, AC20–AC22)
 - UX review S7: done (CLEAN). Polish: dialog switch track 36×20 (label clickable); pre-existing: workspace dialogs' View control cut at 320.
 - UX review: done (CLEAN). Polish: icon-only button at 1100 between labelled ones, badge over icon corner at 320; header title truncates at 320; Files message with 50 path buttons is long, targets < 24 px; Kind chips have no label; Author select width varies. Pre-existing: confirm dialog wider than a 377 px window.
+
+## Ship
+
+- Branch review (fresh context): 11 findings; fixed in `b2a6ce6..ea036ff` and `9831325..` (sync keeps other workspaces, absent authors gone, synced text cleaned, worktree file folders, failed gh read, IPC guards, deleted boards, done cards keep read marks, clock merge respects clears, empty Files refused); spec D2/D8/D12 amended to match. Trade-offs left: cross-machine stamps vs read marks, full transcript re-read per turn, stale-machine one-time 72 h restart, stale workspace in sync file, renderer sweep untested.
+- Merged main (#84): reopen record keeps the `messages` view and row.
+- Retro: the developer's opt-in request arrived after build (one-off, now D19–D21); slice reviews missed multi-machine sync cases the whole-branch review caught (one-off: S6 was reviewed alone, before S5's clocks met sync).

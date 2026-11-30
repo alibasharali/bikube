@@ -17,4 +17,4 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 ## Verification
 
 - done (ALL PASS, 2026-11-30)
-- UX review: running
+- UX review: done (CLEAN; polish: prompt buttons wrap at 320 px; pre-existing .modal 338 px at 320 px)

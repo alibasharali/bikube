@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { boardKnows, doneChanges, goneTerminals, worktreeCardsWithMessages } from './message-clocks'
-import { emptyMessageBoard } from './message-board'
+import {
+  absentAuthorChanges,
+  boardKnows,
+  doneChanges,
+  goneTerminals,
+  notePullRequestRead,
+  worktreeCardsWithMessages
+} from './message-clocks'
+import { emptyMessageBoard, type BoardMessage, type MessageBoard } from './message-board'
 import type { Card, Workspace, WorkspaceState } from './workspace-store'
 
 // Which authors' clocks change as the board changes (#85 D11).
@@ -107,5 +114,87 @@ describe('worktreeCardsWithMessages (D11)', () => {
       }))
     }
     expect(worktreeCardsWithMessages(w, board).map((c) => c.id)).toEqual(['a'])
+  })
+})
+
+const posted = (id: string, over: Partial<BoardMessage> = {}): BoardMessage => ({
+  id: `m-${id}`,
+  workspaceId: 'w',
+  kind: 'plan',
+  text: 'x',
+  author: { kind: 'card', id, title: id },
+  postedAt: 1,
+  updatedAt: 1,
+  ...over
+})
+
+describe('absentAuthorChanges (D11, #85 review)', () => {
+  it('takes a card the board names and the workspace no longer holds as gone', () => {
+    const board: MessageBoard = {
+      ...emptyMessageBoard(),
+      messages: [
+        posted('a'),
+        posted('x'),
+        posted('c1', { author: { kind: 'user', title: 'You' }, kind: 'comment', to: 'y' }),
+        posted('t', { author: { kind: 'shell', id: 't', title: 'Terminal 1' } }),
+        posted('o', { author: { kind: 'card', id: 's1', title: 'S1' } })
+      ],
+      authors: { z: { goneAt: 5, at: 5 } }
+    }
+    const w = workspace('w', [card('a', 'todo')], ['s1'])
+    expect(absentAuthorChanges(w, board)).toEqual([
+      { workspaceId: 'w', authorId: 'x', change: { gone: true } },
+      { workspaceId: 'w', authorId: 'y', change: { gone: true } }
+    ])
+  })
+
+  it('takes a card held again after it was taken as gone as returned', () => {
+    const board: MessageBoard = {
+      ...emptyMessageBoard(),
+      messages: [posted('a')],
+      authors: { a: { goneAt: 5, at: 5 }, s1: { goneAt: 5, at: 5 }, b: { doneAt: 5, at: 5 } }
+    }
+    const w = workspace('w', [card('a', 'todo'), card('b', 'done')], ['s1'])
+    expect(absentAuthorChanges(w, board)).toEqual([
+      { workspaceId: 'w', authorId: 'a', change: { returned: true } },
+      { workspaceId: 'w', authorId: 's1', change: { returned: true } }
+    ])
+  })
+
+  it("never takes a comment to a shell or the workspace's Orchestrator as a gone card", () => {
+    const board: MessageBoard = {
+      ...emptyMessageBoard(),
+      messages: [
+        posted('c1', {
+          author: { kind: 'user', title: 'You' },
+          kind: 'comment',
+          to: 'gone-shell',
+          toShell: true
+        }),
+        posted('orchestrator:w')
+      ]
+    }
+    expect(absentAuthorChanges(workspace('w', []), board)).toEqual([])
+  })
+})
+
+describe('notePullRequestRead (D11, #85 review)', () => {
+  it('lets only a read with a PR decide: a failed or empty read changes nothing', () => {
+    const merged = new Set<string>()
+    const prRead = new Set<string>()
+    notePullRequestRead('a', { pr: null }, merged, prRead)
+    expect([...prRead]).toEqual([])
+    const s = state(workspace('w', [card('a', 'todo', true)]))
+    const sent = new Map([['a', true]])
+    // A card done from a merged PR at an earlier launch stays done.
+    expect(doneChanges(s, merged, prRead, new Map())).toEqual([])
+    notePullRequestRead('a', { pr: { state: 'merged' } }, merged, prRead)
+    expect([...merged]).toEqual(['a'])
+    expect([...prRead]).toEqual(['a'])
+    notePullRequestRead('a', { pr: null }, merged, prRead)
+    expect(doneChanges(s, merged, prRead, sent)).toEqual([])
+    const open = new Set<string>()
+    notePullRequestRead('b', { pr: { state: 'open' } }, new Set(), open)
+    expect([...open]).toEqual(['b'])
   })
 })

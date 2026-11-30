@@ -13,7 +13,13 @@ import {
 } from 'node:fs'
 import { open, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { COMMENT_INVALID, type MessageBoard, type PostResult } from '../core/message-board'
+import { INVALID_REQUEST } from '../core/board-protocol'
+import {
+  COMMENT_INVALID,
+  emptyMessageBoard,
+  type MessageBoard,
+  type PostResult
+} from '../core/message-board'
 import { isBoardId, MessageBoardStore } from '../core/message-board-store'
 import { commentTargets } from '../core/message-board-view'
 import { MessageSync } from '../core/message-sync'
@@ -136,16 +142,25 @@ export function registerMessageBoards(
     for (const id of ids) if (isBoardId(id)) boards[id] = store.get(id)
     return boards
   })
-  ipcMain.handle(IPC.messagesPost, (event, workspaceId: unknown, draft: unknown) => {
+  // Posts and reads only for a workspace on the saved board, as comments and clocks (D14).
+  const saved = (workspaceId: unknown): boolean =>
+    savedState().workspaces.some((w) => w.id === workspaceId)
+  ipcMain.handle(IPC.messagesPost, (event, workspaceId: unknown, draft: unknown): PostResult => {
     if (!fromMainWindow(event)) refuse(IPC.messagesPost)
+    if (!saved(workspaceId)) return { ok: false, error: INVALID_REQUEST }
     return store.post(workspaceId as string, draft)
   })
-  ipcMain.handle(IPC.messagesPostFiles, (event, workspaceId: unknown, draft: unknown) => {
-    if (!fromMainWindow(event)) refuse(IPC.messagesPostFiles)
-    return store.postFiles(workspaceId as string, draft)
-  })
+  ipcMain.handle(
+    IPC.messagesPostFiles,
+    (event, workspaceId: unknown, draft: unknown): PostResult => {
+      if (!fromMainWindow(event)) refuse(IPC.messagesPostFiles)
+      if (!saved(workspaceId)) return { ok: false, error: INVALID_REQUEST }
+      return store.postFiles(workspaceId as string, draft)
+    }
+  )
   ipcMain.handle(IPC.messagesRead, (event, workspaceId: unknown, terminalId: unknown) => {
     if (!fromMainWindow(event)) refuse(IPC.messagesRead)
+    if (!saved(workspaceId)) return { board: emptyMessageBoard() }
     return store.read(workspaceId as string, terminalId as string)
   })
   // The view's comment or reply (D10): only for a workspace on the saved board, `to` one of its
@@ -155,7 +170,8 @@ export function registerMessageBoards(
     const workspace = savedState().workspaces.find((w) => w.id === workspaceId)
     if (!workspace) return { ok: false, error: COMMENT_INVALID }
     const targets = commentTargets(workspace).map((t) => t.id)
-    return store.postComment(workspace.id, draft, targets)
+    const shells = workspace.shells.filter((s) => !s.temporary).map((s) => s.id)
+    return store.postComment(workspace.id, draft, targets, shells)
   })
   ipcMain.on(IPC.messagesDeleteBoard, (event, workspaceId: unknown) => {
     if (fromMainWindow(event)) store.deleteBoard(workspaceId as string)
@@ -177,8 +193,7 @@ export function registerMessageBoards(
   ipcMain.on(
     IPC.messagesClock,
     (event, workspaceId: unknown, authorId: unknown, change: unknown) => {
-      if (!fromMainWindow(event)) return
-      if (!savedState().workspaces.some((w) => w.id === workspaceId)) return
+      if (!fromMainWindow(event) || !saved(workspaceId)) return
       store.setClock(workspaceId as string, authorId as string, change)
     }
   )

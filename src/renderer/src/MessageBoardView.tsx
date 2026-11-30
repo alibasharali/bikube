@@ -29,6 +29,7 @@ import {
   messageBoardOffHeading,
   messageCountLabel,
   messageFileTarget,
+  messageFilesFolder,
   NO_MATCH_TEXT,
   type AuthorGroup,
   type KindFilter,
@@ -553,11 +554,13 @@ function MessageFiles({
   workspace: Workspace
   local: boolean
 }): React.JSX.Element {
+  // Relative to where its author runs now (a worktree's own copy), as `board files` made them.
+  const folder = messageFilesFolder(workspace, message.author)
   return (
     <ul className="message-files" aria-label="Files">
       {(message.files ?? []).map((path) => {
         // The file editor reads this machine's files: none for an SSH workspace.
-        const target = local ? messageFileTarget(workspace.directory, path) : null
+        const target = local ? messageFileTarget(folder, path) : null
         return (
           <li key={path}>
             {target !== null ? (
@@ -569,7 +572,7 @@ function MessageFiles({
                 onClick={() =>
                   void editorFiles.open(workspace.id, {
                     kind: 'folder',
-                    folder: workspace.directory,
+                    folder,
                     path: target
                   })
                 }

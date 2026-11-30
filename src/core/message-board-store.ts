@@ -87,6 +87,11 @@ export function boardFileName(workspaceId: string): string {
 export class MessageBoardStore {
   private readonly boards = new Map<string, MessageBoard>()
   private readonly unsaved = new Set<string>()
+  /**
+   * Workspaces whose board was deleted this run (D13): main may not have saved the state without
+   * them yet, so nothing (a sync read above all) may bring their board back.
+   */
+  private readonly deletedIds = new Set<string>()
   private readonly listeners = new Set<(workspaceId: string, board: MessageBoard) => void>()
   private timer: unknown = null
 
@@ -140,7 +145,7 @@ export class MessageBoardStore {
   comment(
     workspaceId: string,
     text: string,
-    options: { to?: string; replyTo?: string } = {}
+    options: { to?: string; toShell?: boolean; replyTo?: string } = {}
   ): BoardMessage | null {
     if (!isBoardId(workspaceId)) return null
     const board = this.get(workspaceId)
@@ -158,14 +163,21 @@ export class MessageBoardStore {
 
   /**
    * The view's comment or reply (D10), checked by `checkComment` against the board and `targets`,
-   * the workspace's cards and named shells; a refused one changes nothing.
+   * the workspace's cards and named shells; a refused one changes nothing. A comment to one of
+   * `shells` is marked so, as it goes 72 h after it is posted (D12).
    */
-  postComment(workspaceId: string, value: unknown, targets: readonly string[]): PostResult {
+  postComment(
+    workspaceId: string,
+    value: unknown,
+    targets: readonly string[],
+    shells: readonly string[] = []
+  ): PostResult {
     if (!isBoardId(workspaceId)) return { ok: false, error: COMMENT_INVALID }
     const checked = checkComment(this.get(workspaceId), value, targets)
     if (!checked.ok) return checked
     const { text, ...options } = checked.draft
-    const message = this.comment(workspaceId, text, options)
+    const toShell = options.to !== undefined && shells.includes(options.to)
+    const message = this.comment(workspaceId, text, { ...options, toShell })
     return message ? { ok: true, message } : { ok: false, error: COMMENT_INVALID }
   }
 
@@ -244,7 +256,7 @@ export class MessageBoardStore {
    * nothing expired back.
    */
   applySynced(workspaceId: string, synced: SyncedBoard): void {
-    if (!isBoardId(workspaceId)) return
+    if (!isBoardId(workspaceId) || this.deletedIds.has(workspaceId)) return
     const board = this.get(workspaceId)
     const merged = mergeSynced(syncedPart(board), synced, this.now(), this.expiryMs())
     if (sameSynced(merged, board)) return
@@ -254,10 +266,16 @@ export class MessageBoardStore {
   /** Deletes the workspace's board and its file (D13: deleting a workspace deletes its board). */
   deleteBoard(workspaceId: string): void {
     if (!isBoardId(workspaceId)) return
+    this.deletedIds.add(workspaceId)
     this.boards.delete(workspaceId)
     this.unsaved.delete(workspaceId)
     this.remove(join(this.options.dir, boardFileName(workspaceId)))
     this.notify(workspaceId, emptyMessageBoard())
+  }
+
+  /** Whether the workspace's board was deleted this run, so it is never written again. */
+  deleted(workspaceId: string): boolean {
+    return this.deletedIds.has(workspaceId)
   }
 
   /**
@@ -305,6 +323,7 @@ export class MessageBoardStore {
   }
 
   private set(workspaceId: string, changed: MessageBoard, expire = true): void {
+    if (this.deletedIds.has(workspaceId)) return
     const board = expire ? this.expired(changed) : changed
     this.boards.set(workspaceId, board)
     this.unsaved.add(workspaceId)

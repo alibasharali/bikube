@@ -51,6 +51,8 @@ export interface BoardMessage {
   branch?: string
   /** A user comment's addressed card or shell id (D10). */
   to?: string
+  /** A comment's `to` is a shell, whose comments go 72 h after their `updatedAt` (D12). */
+  toShell?: true
   /** A user reply's parent message id (D10). */
   replyTo?: string
   postedAt: number
@@ -112,6 +114,16 @@ const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g
 export function cleanMessageText(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(CONTROL, '').trim()
 }
+
+// Every C0 and C1 control character, tab and newline too: names print on one line.
+// eslint-disable-next-line no-control-regex
+const ANY_CONTROL = /[\u0000-\u001F\u007F-\u009F]/g
+
+/** A title or branch without any control character, so it prints on its line and nothing more. */
+const cleanName = (name: string): string => name.replace(ANY_CONTROL, '')
+
+/** Whether `name` holds a control character (an id with one is malformed). */
+const hasControl = (name: string): boolean => cleanName(name) !== name
 
 const length = (text: string): number => Array.from(text).length
 
@@ -175,10 +187,11 @@ const isTime = (value: unknown): value is number =>
 
 function parseAuthor(value: unknown): MessageAuthor | null {
   if (!isRecord(value)) return null
-  const { kind, id, title } = value
+  const { kind, id } = value
+  const title = typeof value.title === 'string' ? cleanName(value.title) : undefined
   if (!AUTHOR_KINDS.includes(kind as AuthorKind) || !isName(title)) return null
   if (kind === 'user') return id === undefined ? { kind, title } : null
-  return isName(id) ? { kind: kind as AuthorKind, id, title } : null
+  return isName(id) && !hasControl(id) ? { kind: kind as AuthorKind, id, title } : null
 }
 
 /**
@@ -321,7 +334,7 @@ export function userComment(
   id: string,
   at: number,
   text: string,
-  options: { to?: string; replyTo?: string } = {}
+  options: { to?: string; toShell?: boolean; replyTo?: string } = {}
 ): BoardMessage | null {
   const cleaned = cleanMessageText(text)
   if (!cleaned || length(cleaned) > MAX_MESSAGE_TEXT) return null
@@ -332,6 +345,7 @@ export function userComment(
     text: cleaned,
     author: { kind: 'user', title: 'You' },
     ...(options.to !== undefined && { to: options.to }),
+    ...(options.to !== undefined && options.toShell === true && { toShell: true as const }),
     ...(options.replyTo !== undefined && { replyTo: options.replyTo }),
     postedAt: at,
     updatedAt: at
@@ -567,22 +581,27 @@ const indented = (text: string, indent: string): string =>
 
 /** One message's block (D7), without a trailing newline. */
 function formatThread(thread: MessageThread, stamp: (ms: number) => string): string {
+  // Cleaned again as printed (D2): what reaches a terminal or Claude's context holds no escapes.
+  const text = (value: string): string => value.replace(/\r\n/g, '\n').replace(CONTROL, '')
   const { author } = thread
   const about = [
-    [author.kind, author.id].filter((part) => part !== undefined).join(' '),
-    ...(thread.branch !== undefined ? [`branch ${thread.branch}`] : [])
+    [author.kind, author.id]
+      .filter((part) => part !== undefined)
+      .map(cleanName)
+      .join(' '),
+    ...(thread.branch !== undefined ? [`branch ${cleanName(thread.branch)}`] : [])
   ].join(', ')
   const lines = [
-    `[${stamp(thread.updatedAt)}] ${KIND_LABELS[thread.kind]} · ${author.title} (${about})`
+    `[${stamp(thread.updatedAt)}] ${KIND_LABELS[thread.kind]} · ${cleanName(author.title)} (${about})`
   ]
-  if (thread.text) lines.push(indented(thread.text, '  '))
+  if (thread.text) lines.push(indented(text(thread.text), '  '))
   if (thread.files?.length) {
     const more = thread.filesMore ? ` (+${thread.filesMore} more)` : ''
-    lines.push(`  Files: ${thread.files.join(', ')}${more}`)
+    lines.push(`  Files: ${thread.files.map(cleanName).join(', ')}${more}`)
   }
   for (const reply of thread.replies) {
-    const [first, ...rest] = reply.text.split('\n')
-    lines.push(`  ↳ ${reply.author.title} (${stamp(reply.postedAt)}): ${first}`)
+    const [first, ...rest] = text(reply.text).split('\n')
+    lines.push(`  ↳ ${cleanName(reply.author.title)} (${stamp(reply.postedAt)}): ${first}`)
     for (const line of rest) lines.push(`    ${line}`)
   }
   return lines.join('\n')
@@ -607,43 +626,49 @@ export function formatMessages(selection: MessageSelection, options: FormatOptio
   return parts.join('').replace(/\n\n$/, '\n')
 }
 
-/** A saved or sent message checked for shape (D2); null for anything else. */
+/**
+ * A saved, sent or synced message checked for shape (D2), its text, files, author's title and
+ * branch cleaned of control characters as a post's are (a file in the Sync folder is anyone's);
+ * null for anything else, ids holding a control character included.
+ */
 export function parseBoardMessage(value: unknown): BoardMessage | null {
   if (!isRecord(value)) return null
-  const {
-    id,
-    workspaceId,
-    kind,
-    text,
-    files,
-    filesMore,
-    branch,
-    to,
-    replyTo,
-    postedAt,
-    updatedAt
-  } = value
+  const { id, workspaceId, kind, files, filesMore, to, toShell, replyTo, postedAt, updatedAt } =
+    value
   const author = parseAuthor(value.author)
   if (!isName(id) || !isName(workspaceId) || !author) return null
-  if (!MESSAGE_KINDS.includes(kind as MessageKind) || typeof text !== 'string') return null
+  if (hasControl(id) || hasControl(workspaceId)) return null
+  if (!MESSAGE_KINDS.includes(kind as MessageKind) || typeof value.text !== 'string') return null
+  const text = cleanMessageText(value.text)
   if (length(text) > MAX_MESSAGE_TEXT || (!text && kind !== 'files')) return null
   if (!isTime(postedAt) || !isTime(updatedAt)) return null
+  let cleanedFiles: string[] | undefined
   if (files !== undefined) {
     if (!Array.isArray(files) || files.length === 0 || files.length > MAX_MESSAGE_FILES) return null
-    if (!files.every((f) => typeof f === 'string' && f && length(f) <= MAX_FILE_PATH)) return null
+    if (!files.every((f) => typeof f === 'string')) return null
+    const cleaned = cleanFilePaths(files as string[])
+    if (!cleaned) return null
+    if (cleaned.length > 0) cleanedFiles = cleaned
   }
   if (filesMore !== undefined && (kind !== 'files' || !isTime(filesMore))) return null
+  const branch = typeof value.branch === 'string' ? cleanName(value.branch) : value.branch
   for (const name of [branch, to, replyTo]) if (name !== undefined && !isName(name)) return null
+  for (const name of [to, replyTo])
+    if (name !== undefined && hasControl(name as string)) return null
+  if (toShell !== undefined && (toShell !== true || to === undefined || kind !== 'comment')) {
+    return null
+  }
   return {
     id,
     workspaceId,
     kind: kind as MessageKind,
     text,
-    ...(files !== undefined && { files: files as string[] }),
+    ...(cleanedFiles !== undefined && { files: cleanedFiles }),
     ...(filesMore !== undefined && { filesMore }),
     author,
     ...(branch !== undefined && { branch: branch as string }),
     ...(to !== undefined && { to: to as string }),
+    ...(toShell === true && { toShell: true as const }),
     ...(replyTo !== undefined && { replyTo: replyTo as string }),
     postedAt,
     updatedAt
@@ -697,8 +722,12 @@ export function parseMessageBoard(value: unknown): MessageBoard | null {
 /** How long a done or gone author's messages, and a shell's, stay on the board (D12: 72 h). */
 export const MESSAGES_EXPIRY_MS = 72 * 3_600_000
 
-/** A change to an author's clock (D11): done or not any more, or gone (deleted or removed). */
-export type AuthorClockChange = { done: boolean } | { gone: true }
+/**
+ * A change to an author's clock (D11): done or not any more, gone (deleted or removed), or
+ * returned: a card or shell its workspace holds again after it was taken as gone (a synced
+ * message arrived before the card it came from, #85 D15).
+ */
+export type AuthorClockChange = { done: boolean } | { gone: true } | { returned: true }
 
 /** A clock change as the renderer sent it; null for anything else. */
 export function parseAuthorClockChange(value: unknown): AuthorClockChange | null {
@@ -707,6 +736,7 @@ export function parseAuthorClockChange(value: unknown): AuthorClockChange | null
   if (keys.length !== 1) return null
   if (typeof value.done === 'boolean') return { done: value.done }
   if (value.gone === true) return { gone: true }
+  if (value.returned === true) return { returned: true }
   return null
 }
 
@@ -726,6 +756,10 @@ export function setAuthorClock(
   if ('gone' in change) {
     if (clock?.goneAt !== undefined) return board
     next = { ...clock, goneAt: now, at: now }
+  } else if ('returned' in change) {
+    if (clock?.goneAt === undefined) return board
+    next = { ...clock, at: now }
+    delete next.goneAt
   } else if (change.done) {
     if (clock?.doneAt !== undefined) return board
     next = { ...clock, doneAt: now, at: now }
@@ -751,7 +785,8 @@ function clockStart(clock: AuthorClock | undefined): number | undefined {
 function expiryStart(board: MessageBoard, m: BoardMessage): number | undefined {
   if (m.author.kind === 'card') return clockStart(board.authors[m.author.id ?? ''])
   if (m.author.kind === 'user') {
-    return m.to !== undefined ? clockStart(board.authors[m.to]) : m.postedAt
+    if (m.to === undefined) return m.postedAt
+    return m.toShell ? m.updatedAt : clockStart(board.authors[m.to])
   }
   return m.updatedAt
 }
@@ -759,7 +794,8 @@ function expiryStart(board: MessageBoard, m: BoardMessage): number | undefined {
 /**
  * `board` with what is over `expiryMs` old removed at `now` (D8, D12, D13): messages whose clock
  * started more than `expiryMs` ago, with their replies; tombstones older than that; and the
- * clocks and read marks of terminals gone longer than that. `board` itself when nothing goes.
+ * clocks of terminals gone longer than that, and read marks with them or with a done card's
+ * messages. `board` itself when nothing goes.
  * Expired messages leave no tombstone: every machine expires them from the same clocks.
  */
 export function expireBoard(
@@ -785,7 +821,9 @@ export function expireBoard(
   }
   const goneLong = (id: string): boolean => over(board.authors[id]?.goneAt)
   const tombstones = keep(board.tombstones, (_, at) => over(at))
-  const readMarks = keep(board.readMarks, (id) => goneLong(id))
+  // D8: a read mark goes with its author's messages (a done card's too) or 72 h after it is gone;
+  // a done card's clock stays, so what it posts while still done goes too.
+  const readMarks = keep(board.readMarks, (id) => over(clockStart(board.authors[id])))
   const authors = keep(board.authors, (id) => goneLong(id))
   if (
     messages.length === board.messages.length &&

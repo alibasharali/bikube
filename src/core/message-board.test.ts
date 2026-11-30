@@ -633,3 +633,84 @@ describe('expiry (D11, D12, AC13)', () => {
     }
   })
 })
+
+describe('review fixes (#85 D2, D8, D11, D12)', () => {
+  const H = 3_600_000
+  const T = 1_000_000_000
+  const ids = (board: MessageBoard): string[] => board.messages.map((m) => m.id).sort()
+
+  it('cleans control characters out of a message read from a file (D2)', () => {
+    const esc = '\u001b]8;;http://x\u0007'
+    const parsed = parseMessageBoard({
+      version: 1,
+      messages: [
+        {
+          ...message({ id: 'm', kind: 'files', text: `a\u001b[31mred\u009b2J\nnext\tline` }),
+          files: [`src/${esc}a.ts`, '\u001b[2J', 'src/b.ts'],
+          author: { kind: 'card', id: 'a', title: `A\u001b[1m\nB` },
+          branch: `main\u001b[0m`
+        }
+      ],
+      tombstones: {},
+      authors: {},
+      readMarks: {}
+    })!
+    const [m] = parsed.messages
+    expect(m.text).toBe('a[31mred2J\nnext\tline')
+    expect(m.files).toEqual(['src/]8;;http://xa.ts', '[2J', 'src/b.ts'])
+    expect(m.author.title).toBe('A[1mB')
+    expect(m.branch).toBe('main[0m')
+  })
+
+  it('prints no control characters, whatever a message holds (D2, D7)', () => {
+    const raw = message({
+      text: 'x\u001b[2Jy\nz',
+      files: ['a\u001b.ts'],
+      author: { kind: 'card', id: 'a\u0007', title: 'T\u001b\nU' },
+      branch: 'b\u009b'
+    })
+    const reply = message({ author: you, kind: 'comment', text: 'r\u001bs', replyTo: raw.id })
+    const printed = formatMessages(selectMessages(boardWith(raw, reply), 'other', {}), {
+      format: 'text',
+      stamp
+    })
+    // eslint-disable-next-line no-control-regex
+    expect(printed).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/)
+    expect(printed).toContain('x[2Jy\n  z')
+    expect(printed).toContain('TU (card a, branch b)')
+  })
+
+  it("drops a done card's read mark with its expired messages, keeping its clock (D8)", () => {
+    const board = setAuthorClock(
+      { ...boardWith(message({ id: 'a1', postedAt: T - H })), readMarks: { a: T, b: T } },
+      'a',
+      { done: true },
+      T
+    )
+    const later = expireBoard(board, T + 72 * H + 1)
+    expect(ids(later)).toEqual([])
+    expect(later.readMarks).toEqual({ b: T })
+    expect(later.authors['a']).toEqual({ doneAt: T, at: T })
+  })
+
+  it('expires a comment to a shell 72 h after its updatedAt (D12)', () => {
+    const board = boardWith(
+      message({ id: 'c1', author: you, kind: 'comment', to: 's', toShell: true, postedAt: T })
+    )
+    expect(ids(expireBoard(board, T + 72 * H))).toEqual(['c1'])
+    expect(ids(expireBoard(board, T + 72 * H + 1))).toEqual([])
+    expect(parseMessageBoard(board)!.messages[0].toShell).toBe(true)
+    // Only a comment to someone carries it.
+    const bad = { ...board, messages: [{ ...board.messages[0], to: undefined }] }
+    expect(parseMessageBoard(bad)!.messages).toEqual([])
+  })
+
+  it('a returned author is no longer gone (D11)', () => {
+    const gone = setAuthorClock(boardWith(message({ id: 'a1' })), 'a', { gone: true }, T)
+    expect(parseAuthorClockChange({ returned: true })).toEqual({ returned: true })
+    const back = setAuthorClock(gone, 'a', { returned: true }, T + H)
+    expect(back.authors['a']).toEqual({ at: T + H })
+    expect(setAuthorClock(back, 'a', { returned: true }, T + 2 * H)).toBe(back)
+    expect(ids(expireBoard(back, T + 100 * H))).toEqual(['a1'])
+  })
+})

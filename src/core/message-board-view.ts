@@ -7,6 +7,7 @@
 import { normalizePath } from './agent-file-changes'
 import { pathInFolder } from './agent-outputs-view'
 import type { Workspace } from './workspace-store'
+import { shellWorktreeCard } from './workspace-shells'
 import {
   cleanMessageText,
   MAX_MESSAGE_TEXT,
@@ -151,7 +152,25 @@ export const clearBoardQuestion = (n: number, workspaceName: string): string =>
   `Delete all ${messages(n)} on ${workspaceName}'s message board?`
 
 /**
- * A listed file's path relative to the workspace folder when it is inside it (D18): a relative
+ * The folder a message's relative paths are resolved against (D18): where its author runs now, as
+ * `board files` makes them relative to it: a worktree card's worktree, a named shell's `runIn`
+ * worktree card's while that card has its worktree, else the workspace folder.
+ */
+export function messageFilesFolder(workspace: Workspace, author: MessageAuthor): string {
+  if (author.id === undefined) return workspace.directory
+  if (author.kind === 'card') {
+    return workspace.cards.find((c) => c.id === author.id)?.worktree?.path ?? workspace.directory
+  }
+  if (author.kind === 'shell') {
+    const shell = workspace.shells.find((s) => s.id === author.id)
+    const card = shell ? shellWorktreeCard(workspace, shell) : undefined
+    return card?.worktree?.path ?? workspace.directory
+  }
+  return workspace.directory
+}
+
+/**
+ * A listed file's path relative to `folder` (`messageFilesFolder`) when it is inside it (D18): a relative
  * path (as `board post` asks for) that stays inside, or an absolute one under the folder; null for
  * anything else, which shows as plain text.
  */

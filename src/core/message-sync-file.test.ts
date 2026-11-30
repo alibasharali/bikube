@@ -96,6 +96,25 @@ describe('mergeSynced', () => {
     })
   })
 
+  it('keeps the earlier doneAt and goneAt when both copies have one (#85 review)', () => {
+    // A stale machine taking a card in the last column as newly done mustn't restart its 72 h.
+    const early = { doneAt: NOW - 80 * HOUR, goneAt: NOW - 10 * HOUR, at: NOW - 10 * HOUR }
+    const fresh = { doneAt: NOW, goneAt: NOW, at: NOW }
+    const m = message({ id: 'x' })
+    for (const [x, y] of [
+      [early, fresh],
+      [fresh, early]
+    ]) {
+      const merged = mergeSynced(
+        board({ messages: [m], authors: { a: x } }),
+        board({ messages: [m], authors: { a: y } }),
+        NOW
+      )
+      expect(merged.authors['a']).toEqual({ ...early, at: NOW })
+      expect(merged.messages).toEqual([])
+    }
+  })
+
   it('never brings back a message whose author’s clock ran out', () => {
     const clock = { goneAt: NOW - 80 * HOUR, at: NOW - 80 * HOUR }
     const expired = message({ id: 'gone' })

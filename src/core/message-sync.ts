@@ -8,7 +8,10 @@
  * merge of the file and this machine's boards only when that adds something the file lacks, so a
  * merge that changes nothing writes nothing (no echo, #13 D4) and two machines whose clocks differ a
  * little never write each other's expiry back and forth. An unreadable file is never written over
- * (#13 D12); local posting goes on. Workspaces the synced board doesn't hold are left out.
+ * (#13 D12); local posting goes on. Workspaces the synced board doesn't hold are neither applied
+ * here nor written from here: the file's own copies of them are kept as they are (a workspace made
+ * on another machine that this one hasn't saved yet stays in the file), but a board deleted here
+ * this run is dropped from it, though the saved state may still hold its workspace for a moment.
  */
 import { join } from 'node:path'
 import { MESSAGES_EXPIRY_MS, type MessageBoard } from './message-board'
@@ -38,6 +41,8 @@ export interface MessageSyncOptions {
   boards: {
     get(workspaceId: string): MessageBoard
     applySynced(workspaceId: string, synced: SyncedBoard): void
+    /** Whether the workspace's board was deleted this run (D13): never synced again. */
+    deleted?(workspaceId: string): boolean
   }
   now?: () => number
   /** D12's 72 h, shorter in the tests, as the store's. */
@@ -62,6 +67,8 @@ export class MessageSync {
   private applying = false
   /** The last problem logged, so each is logged once. */
   private problem: string | null = null
+  /** The file's workspaces this machine doesn't sync, as last read, kept in what it writes. */
+  private others: SyncedBoards = {}
 
   constructor(private readonly options: MessageSyncOptions) {}
 
@@ -117,7 +124,7 @@ export class MessageSync {
     this.problem = null
     // The folder may have changed or sync gone off while the read ran.
     if (this.options.folder() !== folder) return
-    const ids = this.options.workspaceIds()
+    const ids = this.ids()
     this.applying = true
     try {
       for (const id of ids) {
@@ -136,17 +143,31 @@ export class MessageSync {
       next[id] = mergeSynced(theirs, syncedPart(this.options.boards.get(id)), now, expiryMs)
       file[id] = mergeSynced(theirs, EMPTY, now, expiryMs)
     }
-    const text = serializeMessagesFile(next)
+    const others: SyncedBoards = {}
+    for (const [id, theirs] of Object.entries(read.boards)) {
+      if (ids.includes(id)) continue
+      file[id] = mergeSynced(theirs, EMPTY, now, expiryMs)
+      if (!this.deleted(id)) others[id] = file[id]
+    }
+    this.others = others
+    const text = serializeMessagesFile({ ...others, ...next })
     this.last = text
     if (text !== serializeMessagesFile(file)) await this.write(folder, text)
   }
 
   private localText(): string {
     const boards: SyncedBoards = {}
-    for (const id of this.options.workspaceIds()) {
-      boards[id] = syncedPart(this.options.boards.get(id))
-    }
-    return serializeMessagesFile(boards)
+    for (const id of this.ids()) boards[id] = syncedPart(this.options.boards.get(id))
+    return serializeMessagesFile({ ...this.others, ...boards })
+  }
+
+  /** The synced board's workspaces but those deleted here this run. */
+  private ids(): string[] {
+    return this.options.workspaceIds().filter((id) => !this.deleted(id))
+  }
+
+  private deleted(id: string): boolean {
+    return this.options.boards.deleted?.(id) ?? false
   }
 
   private async readFile(folder: string): Promise<ReadResult> {

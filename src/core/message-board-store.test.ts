@@ -390,4 +390,30 @@ describe('MessageBoardStore (#85 D14)', () => {
       expect(store.get('w1').tombstones).toEqual({ [posted.message.id]: clock })
     })
   })
+
+  describe('review fixes', () => {
+    it('marks a comment to a named shell, which then goes 72 h after it (D12)', () => {
+      const posted = store.postComment('w1', { text: 'hi', to: 's' }, ['a', 's'], ['s'])
+      expect(posted.ok && posted.message.toShell).toBe(true)
+      const toCard = store.postComment('w1', { text: 'hi', to: 'a' }, ['a', 's'], ['s'])
+      expect(toCard.ok && toCard.message.toShell).toBeUndefined()
+      clock += MESSAGES_EXPIRY_MS + 1
+      store.expire(['w1'])
+      expect(store.get('w1').messages.map((m) => m.to)).toEqual(['a'])
+    })
+
+    it('never recreates a board deleted this run from a synced copy (D13)', () => {
+      const posted = store.post('w1', draft())
+      if (!posted.ok) throw new Error('not posted')
+      runTimers()
+      store.deleteBoard('w1')
+      changes = []
+      store.applySynced('w1', { messages: [posted.message], tombstones: {}, authors: {} })
+      runTimers()
+      expect(changes).toEqual([])
+      expect(store.get('w1').messages).toEqual([])
+      expect(store.deleted('w1')).toBe(true)
+      expect(fs.existsSync(fileOf('w1'))).toBe(false)
+    })
+  })
 })

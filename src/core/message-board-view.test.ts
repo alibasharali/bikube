@@ -16,6 +16,7 @@ import {
   deleteAuthorQuestion,
   messageCountLabel,
   messageFileTarget,
+  messageFilesFolder,
   type MessageFilter
 } from './message-board-view'
 
@@ -113,6 +114,47 @@ describe('messageFileTarget (D18)', () => {
       expect(messageFileTarget('/repo', path), path).toBeNull()
     }
     expect(messageFileTarget('relative', 'a.ts')).toBeNull()
+  })
+})
+
+describe('messageFilesFolder (D18, #85 review)', () => {
+  const ws = {
+    directory: '/repo',
+    cards: [
+      { id: 'wt', worktree: { path: '/data/worktrees/wt', branch: 'b', repo: '/repo' } },
+      { id: 'plain' }
+    ],
+    shells: [
+      { id: 'in-wt', name: 'S', runIn: 'wt' },
+      { id: 'in-gone', name: 'S2', runIn: 'plain' },
+      { id: 'here', name: 'S3' }
+    ]
+  } as unknown as Workspace
+  const by = (kind: MessageAuthor['kind'], id?: string): MessageAuthor =>
+    id === undefined ? { kind, title: 'T' } : { kind, id, title: 'T' }
+
+  it("resolves a worktree card's or its runIn shell's paths in that worktree", () => {
+    expect(messageFilesFolder(ws, by('card', 'wt'))).toBe('/data/worktrees/wt')
+    expect(messageFilesFolder(ws, by('shell', 'in-wt'))).toBe('/data/worktrees/wt')
+    const folder = messageFilesFolder(ws, by('card', 'wt'))
+    expect(messageFileTarget(folder, 'src/a.ts')).toBe('src/a.ts')
+    expect(messageFileTarget(folder, '/repo/src/a.ts')).toBeNull()
+  })
+
+  it('takes the workspace folder for anyone else', () => {
+    for (const author of [
+      by('card', 'plain'),
+      by('card', 'deleted'),
+      by('shell', 'in-gone'),
+      by('shell', 'here'),
+      by('orchestrator', 'orchestrator:w'),
+      by('user')
+    ]) {
+      expect(messageFilesFolder(ws, author)).toBe('/repo')
+    }
+    expect(messageFilesFolder({ ...ws, host: 'h' } as Workspace, by('shell', 'in-wt'))).toBe(
+      '/repo'
+    )
   })
 })
 

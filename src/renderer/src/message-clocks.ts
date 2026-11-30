@@ -1,7 +1,9 @@
 import {
+  absentAuthorChanges,
   boardKnows,
   doneChanges,
   goneTerminals,
+  notePullRequestRead,
   worktreeCardsWithMessages
 } from '../../core/message-clocks'
 import type { WorkspaceState } from '../../core/workspace-store'
@@ -17,6 +19,9 @@ const PR_CHECK_MS = 60 * 60_000
  * its workspace's last column or once its PR reads merged (whenever the PR chip reads it, and
  * hourly and at launch for worktree cards with messages), and a card or shell gone once removed
  * from its workspace (deleted, or a temporary shell's removal). Main applies them and expires.
+ * Whenever a workspace or its board changes, a card its board names that the workspace no longer
+ * holds is gone too (deleted on another machine, or while this one was closed), and one it holds
+ * again after that has returned (`absentAuthorChanges`).
  */
 export function startMessageClocks(): () => void {
   const sent = new Map<string, boolean>()
@@ -32,6 +37,21 @@ export function startMessageClocks(): () => void {
     }
   }
 
+  /** Each board read so far as last swept, so an unchanged board and workspace sends nothing. */
+  const swept = new Map<string, { workspace: unknown; board: unknown }>()
+  const sweep = (): void => {
+    for (const workspace of state.workspaces) {
+      if (!messageBoardRead(workspace.id)) continue
+      const board = messageBoard(workspace.id)
+      const last = swept.get(workspace.id)
+      if (last?.workspace === workspace && last.board === board) continue
+      swept.set(workspace.id, { workspace, board })
+      for (const { workspaceId, authorId, change } of absentAuthorChanges(workspace, board)) {
+        window.bikube.messages.clock(workspaceId, authorId, change)
+      }
+    }
+  }
+
   const onStore = (): void => {
     const next = workspaceStore.getState()
     if (next === state) return
@@ -43,14 +63,14 @@ export function startMessageClocks(): () => void {
     }
     state = next
     sendDone()
+    sweep()
   }
 
   const stopPrs = onPullRequestRead((dir, read) => {
     for (const workspace of state.workspaces) {
       for (const card of workspace.cards) {
         if (card.worktree?.path !== dir) continue
-        prRead.add(card.id)
-        if (read.pr?.state === 'merged') merged.add(card.id)
+        notePullRequestRead(card.id, read, merged, prRead)
       }
     }
     sendDone()
@@ -73,6 +93,7 @@ export function startMessageClocks(): () => void {
       .filter((id) => !checked.has(id) && messageBoardRead(id))
     ready.forEach((id) => checked.add(id))
     checkPrs(ready)
+    sweep()
   }
   const timer = setInterval(() => checkPrs(state.workspaces.map((w) => w.id)), PR_CHECK_MS)
 

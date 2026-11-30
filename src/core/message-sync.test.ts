@@ -246,4 +246,40 @@ describe('MessageSync (#85 D15)', () => {
     expect(fileTexts()).toEqual(['from A'])
     expect(a.sync.busy()).toBe(false)
   })
+
+  it("keeps the file's workspaces this machine hasn't saved yet when it writes (#85 review)", async () => {
+    const b = machine()
+    b.workspaces = ['w3']
+    b.store.post('w3', { ...draft('on w3') })
+    await settle()
+    const a = machine()
+    a.store.post('w1', draft('from A'))
+    await settle()
+    await a.sync.sync()
+    const parsed = parseMessagesFile(fs.files.get(FILE)!)
+    expect(parsed.ok && Object.keys(parsed.boards).sort()).toEqual(['w1', 'w3'])
+    expect(fileTexts()).toEqual(['from A'])
+    // A's own read mark is no change of the file: nothing to write.
+    const writes = fs.writes
+    a.store.read('w1', 'a')
+    await settle()
+    expect(fs.writes).toBe(writes)
+  })
+
+  it('never brings back nor writes a board deleted here before the state was saved', async () => {
+    const a = machine()
+    a.store.post('w1', draft('from A'))
+    await settle()
+    expect(fileTexts()).toEqual(['from A'])
+    a.store.deleteBoard('w1')
+    // The saved state still holds w1 for a moment.
+    await a.sync.sync()
+    expect(a.store.get('w1').messages).toEqual([])
+    a.store.post('w2', draft('w2'))
+    a.workspaces = ['w1', 'w2']
+    await settle()
+    await a.sync.sync()
+    const parsed = parseMessagesFile(fs.files.get(FILE)!)
+    expect(parsed.ok && Object.keys(parsed.boards)).toEqual(['w2'])
+  })
 })

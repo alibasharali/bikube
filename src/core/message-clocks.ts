@@ -5,6 +5,7 @@
  * the renderer runs it on each store change and sends the changes to main.
  */
 import type { AuthorClockChange, MessageBoard } from './message-board'
+import { isOrchestratorId } from './orchestrator'
 import type { Card, Workspace, WorkspaceState } from './workspace-store'
 
 export interface ClockUpdate {
@@ -71,3 +72,49 @@ export const worktreeCardsWithMessages = (workspace: Workspace, board: MessageBo
   workspace.cards.filter(
     (card) => card.worktree && board.messages.some((m) => m.author.id === card.id)
   )
+
+/**
+ * The clock changes `board` needs as `workspace` now stands (D11): every card the board names (an
+ * author of kind card, or a comment's addressee not marked a shell) that the workspace no longer
+ * holds and whose clock isn't gone is gone, so a machine that saw no deletion (it was closed, or
+ * its card's clock had already run out and been dropped) still expires its messages (D12); and a
+ * card or shell the workspace holds whose clock reads gone has returned (its messages synced in
+ * before the card itself, #85 D15). The Orchestrator and shells are never taken as gone here: a
+ * temporary shell lives on one machine only.
+ */
+export function absentAuthorChanges(workspace: Workspace, board: MessageBoard): ClockUpdate[] {
+  const held = new Set([...workspace.cards.map((c) => c.id), ...workspace.shells.map((s) => s.id)])
+  const cards = new Set<string>()
+  for (const m of board.messages) {
+    if (m.author.kind === 'card' && m.author.id !== undefined) cards.add(m.author.id)
+    if (m.author.kind === 'user' && m.to !== undefined && !m.toShell) cards.add(m.to)
+  }
+  const updates: ClockUpdate[] = []
+  const update = (authorId: string, change: AuthorClockChange): void => {
+    updates.push({ workspaceId: workspace.id, authorId, change })
+  }
+  for (const id of cards) {
+    if (held.has(id) || isOrchestratorId(id) || board.authors[id]?.goneAt !== undefined) continue
+    update(id, { gone: true })
+  }
+  for (const [id, clock] of Object.entries(board.authors)) {
+    if (held.has(id) && clock.goneAt !== undefined) update(id, { returned: true })
+  }
+  return updates
+}
+
+/**
+ * A worktree card's PR read noted for `doneChanges` (D11): merged keeps it done for the run, and
+ * only a read that found a PR counts as read; a read with none (no `gh`, an expired login, no PR)
+ * decides nothing, so a merged PR read at an earlier launch stays done.
+ */
+export function notePullRequestRead(
+  cardId: string,
+  read: { pr: { state: string } | null },
+  merged: Set<string>,
+  prRead: Set<string>
+): void {
+  if (read.pr === null) return
+  prRead.add(cardId)
+  if (read.pr.state === 'merged') merged.add(cardId)
+}

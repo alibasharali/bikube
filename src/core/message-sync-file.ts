@@ -110,6 +110,22 @@ function newer<T>(a: T, b: T, time: (v: T) => number): T {
 }
 
 /**
+ * One author's two clocks (D15): the newer `at` wins, but when both are done (or both gone) the
+ * earlier `doneAt` (`goneAt`) is kept, so a stale machine seeing a card in the last column as newly
+ * done never restarts its 72 h and brings back what expired.
+ */
+function mergeClocks(a: AuthorClock, b: AuthorClock): AuthorClock {
+  const won = { ...newer(a, b, (c) => c.at) }
+  if (won.doneAt !== undefined && a.doneAt !== undefined && b.doneAt !== undefined) {
+    won.doneAt = Math.min(a.doneAt, b.doneAt)
+  }
+  if (won.goneAt !== undefined && a.goneAt !== undefined && b.goneAt !== undefined) {
+    won.goneAt = Math.min(a.goneAt, b.goneAt)
+  }
+  return won
+}
+
+/**
  * Two copies of a board merged (D15): messages by id (the newer `updatedAt` wins), tombstones
  * unioned (a tombstoned id and its replies removed), author clocks per author by the newer `at`;
  * then everything over `expiryMs` old at `now` dropped as `expireBoard` drops it (old tombstones,
@@ -129,7 +145,7 @@ export function mergeSynced(
   const authors = { ...a.authors }
   for (const [id, clock] of Object.entries(b.authors)) {
     const mine = authors[id]
-    authors[id] = mine ? newer(mine, clock, (c) => c.at) : clock
+    authors[id] = mine ? mergeClocks(mine, clock) : clock
   }
   const byMessage = new Map<string, BoardMessage>()
   for (const m of a.messages) byMessage.set(m.id, m)

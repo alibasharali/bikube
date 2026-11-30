@@ -22,5 +22,6 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 ## Verification
 
-- S1–S6: done (ALL PASS). S7: todo — re-verify AC6, AC18, AC20–AC22
+- S1–S6: done (ALL PASS). S7: done (ALL PASS: AC1, AC6, AC9, AC18, AC20–AC22)
+- UX review S7: done (CLEAN). Polish: dialog switch track 36×20 (label clickable); pre-existing: workspace dialogs' View control cut at 320.
 - UX review: done (CLEAN). Polish: icon-only button at 1100 between labelled ones, badge over icon corner at 320; header title truncates at 320; Files message with 50 path buttons is long, targets < 24 px; Kind chips have no label; Author select width varies. Pre-existing: confirm dialog wider than a 377 px window.

@@ -118,11 +118,17 @@ describe('messageFileTarget (D18)', () => {
 })
 
 describe('messageFilesFolder (D18, #85 review)', () => {
+  // A workspace in a repository's subfolder: a worktree card runs in the same subfolder of its
+  // worktree, where `board files` makes its paths relative.
   const ws = {
-    directory: '/repo',
+    directory: '/repo/app',
     cards: [
-      { id: 'wt', worktree: { path: '/data/worktrees/wt', branch: 'b', repo: '/repo' } },
-      { id: 'plain' }
+      {
+        id: 'wt',
+        directory: '/data/worktrees/wt/app',
+        worktree: { path: '/data/worktrees/wt', branch: 'b', repo: '/repo' }
+      },
+      { id: 'plain', directory: '/repo/app' }
     ],
     shells: [
       { id: 'in-wt', name: 'S', runIn: 'wt' },
@@ -133,12 +139,12 @@ describe('messageFilesFolder (D18, #85 review)', () => {
   const by = (kind: MessageAuthor['kind'], id?: string): MessageAuthor =>
     id === undefined ? { kind, title: 'T' } : { kind, id, title: 'T' }
 
-  it("resolves a worktree card's or its runIn shell's paths in that worktree", () => {
-    expect(messageFilesFolder(ws, by('card', 'wt'))).toBe('/data/worktrees/wt')
-    expect(messageFilesFolder(ws, by('shell', 'in-wt'))).toBe('/data/worktrees/wt')
+  it("resolves a worktree card's or its runIn shell's paths where it runs in that worktree", () => {
+    expect(messageFilesFolder(ws, by('card', 'wt'))).toBe('/data/worktrees/wt/app')
+    expect(messageFilesFolder(ws, by('shell', 'in-wt'))).toBe('/data/worktrees/wt/app')
     const folder = messageFilesFolder(ws, by('card', 'wt'))
     expect(messageFileTarget(folder, 'src/a.ts')).toBe('src/a.ts')
-    expect(messageFileTarget(folder, '/repo/src/a.ts')).toBeNull()
+    expect(messageFileTarget(folder, '/repo/app/src/a.ts')).toBeNull()
   })
 
   it('takes the workspace folder for anyone else', () => {
@@ -150,10 +156,10 @@ describe('messageFilesFolder (D18, #85 review)', () => {
       by('orchestrator', 'orchestrator:w'),
       by('user')
     ]) {
-      expect(messageFilesFolder(ws, author)).toBe('/repo')
+      expect(messageFilesFolder(ws, author)).toBe('/repo/app')
     }
     expect(messageFilesFolder({ ...ws, host: 'h' } as Workspace, by('shell', 'in-wt'))).toBe(
-      '/repo'
+      '/repo/app'
     )
   })
 })

@@ -650,6 +650,8 @@ export function parseBoardMessage(value: unknown): BoardMessage | null {
     if (!cleaned) return null
     if (cleaned.length > 0) cleanedFiles = cleaned
   }
+  // A Files message is its files: one left with none after cleaning says nothing (D6).
+  if (kind === 'files' && cleanedFiles === undefined) return null
   if (filesMore !== undefined && (kind !== 'files' || !isTime(filesMore))) return null
   const branch = typeof value.branch === 'string' ? cleanName(value.branch) : value.branch
   for (const name of [branch, to, replyTo]) if (name !== undefined && !isName(name)) return null
@@ -794,8 +796,7 @@ function expiryStart(board: MessageBoard, m: BoardMessage): number | undefined {
 /**
  * `board` with what is over `expiryMs` old removed at `now` (D8, D12, D13): messages whose clock
  * started more than `expiryMs` ago, with their replies; tombstones older than that; and the
- * clocks of terminals gone longer than that, and read marks with them or with a done card's
- * messages. `board` itself when nothing goes.
+ * clocks and read marks of terminals gone longer than that. `board` itself when nothing goes.
  * Expired messages leave no tombstone: every machine expires them from the same clocks.
  */
 export function expireBoard(
@@ -821,9 +822,9 @@ export function expireBoard(
   }
   const goneLong = (id: string): boolean => over(board.authors[id]?.goneAt)
   const tombstones = keep(board.tombstones, (_, at) => over(at))
-  // D8: a read mark goes with its author's messages (a done card's too) or 72 h after it is gone;
-  // a done card's clock stays, so what it posts while still done goes too.
-  const readMarks = keep(board.readMarks, (id) => over(clockStart(board.authors[id])))
+  // D8: a read mark goes 72 h after its terminal is gone; a done card keeps its own, so it never
+  // gets the whole board again.
+  const readMarks = keep(board.readMarks, (id) => goneLong(id))
   const authors = keep(board.authors, (id) => goneLong(id))
   if (
     messages.length === board.messages.length &&

@@ -4,7 +4,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { emptyMessageBoard, MESSAGES_EXPIRY_MS, type MessageDraft } from './message-board'
+import {
+  emptyMessageBoard,
+  formatMessages,
+  MESSAGES_EXPIRY_MS,
+  selectMessages,
+  type MessageDraft
+} from './message-board'
 import { boardFileName, MessageBoardStore } from './message-board-store'
 
 // Main's message boards on this machine (#85 D14) on real temporary folders.
@@ -400,6 +406,20 @@ describe('MessageBoardStore (#85 D14)', () => {
       clock += MESSAGES_EXPIRY_MS + 1
       store.expire(['w1'])
       expect(store.get('w1').messages.map((m) => m.to)).toEqual(['a'])
+    })
+
+    it('keeps the read mark of a card done over 72 h ago, so --new then prints nothing (D8)', () => {
+      store.post('w1', draft({ author: { kind: 'card', id: 'b', title: 'B' } }))
+      store.setClock('w1', 'a', { done: true })
+      clock += MESSAGES_EXPIRY_MS + 1
+      store.expire(['w1'])
+      const first = store.read('w1', 'a')
+      expect(first.since).toBeUndefined()
+      expect(store.get('w1').readMarks).toHaveProperty('a')
+      const second = store.read('w1', 'a')
+      expect(second.since).toBeDefined()
+      const shown = selectMessages(second.board, 'a', { since: second.since })
+      expect(formatMessages(shown, { format: 'text', newOnly: true })).toBe('')
     })
 
     it('never recreates a board deleted this run from a synced copy (D13)', () => {

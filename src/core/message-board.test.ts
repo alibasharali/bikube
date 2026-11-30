@@ -662,6 +662,13 @@ describe('review fixes (#85 D2, D8, D11, D12)', () => {
     expect(m.branch).toBe('main[0m')
   })
 
+  it('refuses a Files message whose files are all control characters (D2, D6)', () => {
+    const files = { ...message({ id: 'f', kind: 'files', text: '' }), files: ['\u001b', '\u0007'] }
+    const kept = { ...message({ id: 'g', kind: 'files', text: '' }), files: ['\u001b', 'a.ts'] }
+    const board = parseMessageBoard({ ...emptyMessageBoard(), messages: [files, kept] })!
+    expect(board.messages.map((m) => [m.id, m.files])).toEqual([['g', ['a.ts']]])
+  })
+
   it('prints no control characters, whatever a message holds (D2, D7)', () => {
     const raw = message({
       text: 'x\u001b[2Jy\nz',
@@ -678,19 +685,6 @@ describe('review fixes (#85 D2, D8, D11, D12)', () => {
     expect(printed).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/)
     expect(printed).toContain('x[2Jy\n  z')
     expect(printed).toContain('TU (card a, branch b)')
-  })
-
-  it("drops a done card's read mark with its expired messages, keeping its clock (D8)", () => {
-    const board = setAuthorClock(
-      { ...boardWith(message({ id: 'a1', postedAt: T - H })), readMarks: { a: T, b: T } },
-      'a',
-      { done: true },
-      T
-    )
-    const later = expireBoard(board, T + 72 * H + 1)
-    expect(ids(later)).toEqual([])
-    expect(later.readMarks).toEqual({ b: T })
-    expect(later.authors['a']).toEqual({ doneAt: T, at: T })
   })
 
   it('expires a comment to a shell 72 h after its updatedAt (D12)', () => {

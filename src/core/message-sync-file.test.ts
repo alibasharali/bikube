@@ -96,22 +96,42 @@ describe('mergeSynced', () => {
     })
   })
 
-  it('keeps the earlier doneAt and goneAt when both copies have one (#85 review)', () => {
-    // A stale machine taking a card in the last column as newly done mustn't restart its 72 h.
-    const early = { doneAt: NOW - 80 * HOUR, goneAt: NOW - 10 * HOUR, at: NOW - 10 * HOUR }
-    const fresh = { doneAt: NOW, goneAt: NOW, at: NOW }
+  it('keeps the earlier time when the newer clock was done since before the older changed (D12)', () => {
+    // The newer clock was done at T-80h and later gone; the older one, last changed at T-70h, says
+    // done since T-90h: no clear can have come between them, so the earlier start stands.
+    const older = { doneAt: NOW - 90 * HOUR, at: NOW - 70 * HOUR }
+    const newer = { doneAt: NOW - 80 * HOUR, goneAt: NOW - 10 * HOUR, at: NOW - 10 * HOUR }
     const m = message({ id: 'x' })
     for (const [x, y] of [
-      [early, fresh],
-      [fresh, early]
+      [older, newer],
+      [newer, older]
     ]) {
       const merged = mergeSynced(
         board({ messages: [m], authors: { a: x } }),
         board({ messages: [m], authors: { a: y } }),
         NOW
       )
-      expect(merged.authors['a']).toEqual({ ...early, at: NOW })
+      expect(merged.authors['a']).toEqual({ ...newer, doneAt: NOW - 90 * HOUR })
       expect(merged.messages).toEqual([])
+    }
+  })
+
+  it('keeps the newer clock when it was done again after the older one changed (D12)', () => {
+    // A: done at T1, moved out, done again at T3; B still has T1.
+    const stale = { doneAt: NOW - 80 * HOUR, at: NOW - 80 * HOUR }
+    const again = { doneAt: NOW - HOUR, at: NOW - HOUR }
+    const m = message({ id: 'x' })
+    for (const [x, y] of [
+      [stale, again],
+      [again, stale]
+    ]) {
+      const merged = mergeSynced(
+        board({ messages: [m], authors: { a: x } }),
+        board({ messages: [m], authors: { a: y } }),
+        NOW
+      )
+      expect(merged.authors['a']).toEqual(again)
+      expect(merged.messages).toEqual([m])
     }
   })
 

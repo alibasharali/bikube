@@ -110,19 +110,23 @@ function newer<T>(a: T, b: T, time: (v: T) => number): T {
 }
 
 /**
- * One author's two clocks (D15): the newer `at` wins, but when both are done (or both gone) the
- * earlier `doneAt` (`goneAt`) is kept, so a stale machine seeing a card in the last column as newly
- * done never restarts its 72 h and brings back what expired.
+ * One author's two clocks (D12, D15): the newer `at` wins, but when both are done (or both gone)
+ * and the newer one has been so since before the older one's last change (no clear can have come
+ * between them), the earlier `doneAt` (`goneAt`) is kept; a newer clock done again after the older
+ * one changed (moved out of the last column and back) keeps its own time.
  */
 function mergeClocks(a: AuthorClock, b: AuthorClock): AuthorClock {
-  const won = { ...newer(a, b, (c) => c.at) }
-  if (won.doneAt !== undefined && a.doneAt !== undefined && b.doneAt !== undefined) {
-    won.doneAt = Math.min(a.doneAt, b.doneAt)
+  const won = newer(a, b, (c) => c.at)
+  const lost = won === a ? b : a
+  const merged = { ...won }
+  for (const key of ['doneAt', 'goneAt'] as const) {
+    const mine = won[key]
+    const theirs = lost[key]
+    if (mine !== undefined && theirs !== undefined && mine <= lost.at) {
+      merged[key] = Math.min(mine, theirs)
+    }
   }
-  if (won.goneAt !== undefined && a.goneAt !== undefined && b.goneAt !== undefined) {
-    won.goneAt = Math.min(a.goneAt, b.goneAt)
-  }
-  return won
+  return merged
 }
 
 /**

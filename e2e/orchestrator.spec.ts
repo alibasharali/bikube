@@ -280,7 +280,8 @@ async function expectToolbarFits(width: number): Promise<void> {
         .map((b) => b.name)
     })
     .toEqual([])
-  expect((await toolbarBoxes()).buttons).toHaveLength(6)
+  // The Message board's button too (#85 D16).
+  expect((await toolbarBoxes()).buttons).toHaveLength(7)
   await expect(page.getByTestId('toolbar-orchestrator')).toHaveAccessibleName('Orchestrator')
   await expect(page.getByTestId('toolbar-agent-setup')).toHaveAccessibleName('Agent setup')
   // The chevron's menu opens inside the window, its label whole.

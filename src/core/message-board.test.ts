@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMessage,
+  clearMessages,
+  deleteAuthorMessages,
+  deleteMessage,
+  markSeen,
+  messageAuthorKey,
+  unseenCount,
   checkPost,
   cleanMessageText,
   emptyMessageBoard,
@@ -360,5 +366,61 @@ describe('parseMessageBoard (D14)', () => {
     })
     expect(parseMessageBoard({ version: 2 })).toBeNull()
     expect(parseMessageBoard('x')).toBeNull()
+  })
+})
+
+describe('deleting by hand (D13)', () => {
+  const a1 = message({ id: 'a1', author: card('a'), updatedAt: 10 })
+  const a2 = message({ id: 'a2', author: card('a'), updatedAt: 20 })
+  const b1 = message({ id: 'b1', author: card('b'), updatedAt: 30 })
+  const reply = message({ id: 'r1', author: you, kind: 'comment', replyTo: 'a1', updatedAt: 40 })
+  const comment = message({ id: 'c1', author: you, kind: 'comment', updatedAt: 50 })
+  const board = boardWith(a1, a2, b1, reply, comment)
+
+  it('deletes one message with its replies and remembers each id deleted', () => {
+    const next = deleteMessage(board, 'a1', 99)
+    expect(next.messages.map((m) => m.id)).toEqual(['a2', 'b1', 'c1'])
+    expect(next.tombstones).toEqual({ a1: 99, r1: 99 })
+  })
+
+  it('changes nothing for an id it does not hold', () => {
+    expect(deleteMessage(board, 'nope', 99)).toBe(board)
+  })
+
+  it("deletes an author's messages, the user's by the empty key, replies going with them", () => {
+    const next = deleteAuthorMessages(board, 'a', 99)
+    expect(next.messages.map((m) => m.id)).toEqual(['b1', 'c1'])
+    expect(next.tombstones).toEqual({ a1: 99, a2: 99, r1: 99 })
+    // The user's group holds comments, not replies (they show under their message).
+    const user = deleteAuthorMessages(board, messageAuthorKey(you), 99)
+    expect(user.messages.map((m) => m.id)).toEqual(['a1', 'a2', 'b1', 'r1'])
+    expect(deleteAuthorMessages(board, 'nobody', 99)).toBe(board)
+  })
+
+  it('clears the board, every id remembered', () => {
+    const next = clearMessages(board, 99)
+    expect(next.messages).toEqual([])
+    expect(Object.keys(next.tombstones).sort()).toEqual(['a1', 'a2', 'b1', 'c1', 'r1'])
+    expect(clearMessages(emptyMessageBoard(), 99)).toEqual(emptyMessageBoard())
+  })
+})
+
+describe('lastSeen and the badge (D16)', () => {
+  it('counts agents’ messages updated after lastSeen, never the user’s', () => {
+    const board = boardWith(
+      message({ updatedAt: 10 }),
+      message({ updatedAt: 20, author: card('b') }),
+      message({ updatedAt: 30, author: you, kind: 'comment' })
+    )
+    expect(unseenCount(board)).toBe(2)
+    expect(unseenCount({ ...board, lastSeen: 10 })).toBe(1)
+    expect(unseenCount({ ...board, lastSeen: 20 })).toBe(0)
+  })
+
+  it('marks it seen at now, or at its newest message when that is later', () => {
+    const board = boardWith(message({ updatedAt: 500 }))
+    expect(markSeen(board, 100).lastSeen).toBe(500)
+    expect(markSeen(board, 900).lastSeen).toBe(900)
+    expect(unseenCount(markSeen(board, 100))).toBe(0)
   })
 })

@@ -28,7 +28,7 @@ const COMMENT_HOOK = '__bikubeMessageComment'
 
 /**
  * Workspaces' message boards (#85 D14) in `<userData>/message-boards`: only the main window's main
- * frame may list, post, read or delete them, and every change is pushed to it as
+ * frame may list, post, read, delete or mark them seen, and every change is pushed to it as
  * `messages:changed`. `flush` at quit writes what the 200 ms delay still holds.
  */
 export function registerMessageBoards(): { store: MessageBoardStore } {
@@ -88,6 +88,19 @@ export function registerMessageBoards(): { store: MessageBoardStore } {
   })
   ipcMain.on(IPC.messagesDeleteBoard, (event, workspaceId: unknown) => {
     if (fromMainWindow(event)) store.deleteBoard(workspaceId as string)
+  })
+  // The view's deletes and its lastSeen (D13, D16); the store checks every id.
+  ipcMain.on(IPC.messagesDelete, (event, workspaceId: unknown, messageId: unknown) => {
+    if (fromMainWindow(event)) store.deleteMessage(workspaceId as string, messageId as string)
+  })
+  ipcMain.on(IPC.messagesDeleteAuthor, (event, workspaceId: unknown, authorKey: unknown) => {
+    if (fromMainWindow(event)) store.deleteAuthor(workspaceId as string, authorKey as string)
+  })
+  ipcMain.on(IPC.messagesClear, (event, workspaceId: unknown) => {
+    if (fromMainWindow(event)) store.clear(workspaceId as string)
+  })
+  ipcMain.on(IPC.messagesSeen, (event, workspaceId: unknown) => {
+    if (fromMainWindow(event)) store.seen(workspaceId as string)
   })
   if (!app.isPackaged) {
     Object.assign(globalThis, {

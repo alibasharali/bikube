@@ -474,3 +474,324 @@ test("AC7: board files posts the session's changed files as one rolling Files me
   expect(text.split('\n')[1]).toBe(`  Files: ${names} (+10 more)`)
   expect((await listed())[0].id).toBe(first[0].id)
 })
+
+// The view (#85 S3): the toolbar's Message board and its badge, the view's groups, filter and
+// deletes, live updates, opening a listed file in the file editor, and its looks.
+
+const PALETTE = process.platform === 'darwin' ? 'Meta+K' : 'Control+Shift+P'
+const messageBoardButton = (): Locator => page.getByTestId('toolbar-message-board')
+const badge = (): Locator => messageBoardButton().getByTestId('message-board-badge')
+const view = (): Locator => page.getByTestId('message-board')
+const groups = (): Locator => view().getByTestId('message-group')
+const group = (title: string): Locator =>
+  view().locator(`[data-testid=message-group][data-author="${title}"]`)
+const messageTexts = (where: Locator): Promise<string[]> =>
+  where.getByTestId('message-text').allTextContents()
+const sidebarRow = (): Locator => page.getByTestId('sidebar').getByTestId('workspace-message-board')
+const emptyLine = (): Locator => view().getByTestId('message-board-empty')
+const confirm = (): Locator => page.getByTestId('confirm-dialog')
+
+/** Opens the view from the toolbar. */
+async function openMessageBoard(): Promise<void> {
+  await messageBoardButton().click()
+  await expect(view()).toBeVisible()
+}
+
+/** Picks the palette's action row `label`. */
+async function pickAction(label: string): Promise<void> {
+  await page.keyboard.press(PALETTE)
+  const palette = page.getByTestId('command-palette')
+  await expect(palette).toBeVisible()
+  await page.keyboard.type(label)
+  await palette
+    .getByTestId('palette-row')
+    .filter({ has: page.getByTestId('palette-row-title').getByText(label, { exact: true }) })
+    .click()
+  await expect(palette).toHaveCount(0)
+}
+
+/** Posts each of `posts` (`board post`'s arguments) from new card `title`, then goes back. */
+async function postFrom(title: string, ...posts: string[]): Promise<void> {
+  await newCard(title)
+  for (const post of posts) expect((await board(`board post ${post}`)).code).toBe(0)
+  await back()
+}
+
+test('AC9: the badge counts agents’ posts; the view groups them; its sidebar row, Back, the palette and close', async () => {
+  await launch()
+  await createWorkspace('P')
+  await expect(messageBoardButton()).toHaveText('Message board')
+  await expect(badge()).toHaveCount(0)
+  await postFrom('B', "--kind done 'from b'")
+  await postFrom('A', "--kind plan 'first'", "'second'")
+  await expect(badge()).toHaveText('3')
+
+  await openMessageBoard()
+  await expect(view().getByTestId('message-board-title')).toHaveText('P › Message board')
+  await expect(view().getByTestId('message-board-count')).toHaveText('3 messages')
+  await expect(groups()).toHaveCount(2)
+  await expect(groups().getByTestId('message-group-title')).toHaveText(['A', 'B'])
+  // Newest first, each with its kind pill.
+  expect(await messageTexts(group('A'))).toEqual(['second', 'first'])
+  await expect(group('A').getByTestId('message-kind')).toHaveText(['Progress', 'Plan'])
+  await expect(group('A').getByTestId('message-time')).toHaveText(['now', 'now'])
+  await expect(group('A').getByTestId('message-group-branch')).toHaveText('main')
+  await expect(sidebarRow()).toHaveAttribute('aria-current', 'true')
+
+  // Back: the board, the badge gone, the row still there and no longer current.
+  await back()
+  await expect(view()).toHaveCount(0)
+  await expect(badge()).toHaveCount(0)
+  await expect(sidebarRow()).toBeVisible()
+  await expect(sidebarRow()).not.toHaveAttribute('aria-current', 'true')
+
+  // The sidebar row and the palette open it again.
+  await sidebarRow().click()
+  await expect(view()).toBeVisible()
+  await back()
+  await pickAction('Message board')
+  await expect(view()).toBeVisible()
+  await expect(sidebarRow()).toHaveAttribute('aria-current', 'true')
+
+  // Its close button: the board, and no row.
+  await view().getByTestId('message-board-close').click()
+  await expect(view()).toHaveCount(0)
+  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(sidebarRow()).toHaveCount(0)
+
+  // A post while the board shows counts again; the user's own comment never does.
+  await openCard('A')
+  expect((await board("board post 'third'")).code).toBe(0)
+  await back()
+  await app!.evaluate(
+    (_, [ws, text]) =>
+      (
+        globalThis as unknown as { __bikubeMessageComment: (w: string, t: string) => unknown }
+      ).__bikubeMessageComment(ws, text),
+    [workspaceId(), 'a note']
+  )
+  await expect(badge()).toHaveText('1')
+})
+
+test('AC10: the Kind and Author filter, Open, Delete, Delete all and Clear board', async () => {
+  await launch()
+  await createWorkspace('P')
+  await postFrom('B', "'b progress'")
+  await postFrom('A', "--kind plan 'a plan'", "'a progress'")
+  await openMessageBoard()
+
+  await view().getByTestId('message-board-kind-plan').click()
+  await expect(view().getByTestId('message-board-kind-plan')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(groups()).toHaveCount(1)
+  await expect(view().getByTestId('message-kind')).toHaveText(['Plan'])
+  await view().getByTestId('message-board-author').selectOption({ label: 'B' })
+  await expect(groups()).toHaveCount(0)
+  await expect(emptyLine()).toHaveText('No messages match the filter.')
+  await view().getByTestId('message-board-author').selectOption({ label: 'All' })
+  await view().getByTestId('message-board-kind-all').click()
+  await expect(groups()).toHaveCount(2)
+
+  // Open on A's group opens A at full size; the view stays in the sidebar.
+  await group('A').getByTestId('message-group-menu').click()
+  await page.getByTestId('message-group-open').click()
+  await expectCardOpen(page, 'A')
+  await back()
+  await sidebarRow().click()
+  await expect(view()).toBeVisible()
+
+  // Delete on one message: gone at once, no question.
+  await group('A')
+    .getByTestId('message')
+    .filter({ hasText: 'a progress' })
+    .getByTestId('message-delete')
+    .click()
+  expect(await messageTexts(group('A'))).toEqual(['a plan'])
+  await expect(confirm()).toHaveCount(0)
+
+  // Delete all on B asks first.
+  await group('B').getByTestId('message-group-menu').click()
+  await page.getByTestId('message-group-delete-all').click()
+  await expect(confirm()).toContainText('Delete 1 message from B?')
+  await page.getByTestId('confirm-delete').click()
+  await expect(group('B')).toHaveCount(0)
+  await expect(view().getByTestId('message-board-count')).toHaveText('1 message')
+
+  // Clear board asks, then leaves the empty line; each id is remembered (D13).
+  await view().getByTestId('message-board-clear').click()
+  await expect(confirm()).toContainText("Delete all 1 message on P's message board?")
+  await page.getByTestId('confirm-delete').click()
+  await expect(emptyLine()).toHaveText('No messages yet. Agents post here with board post.')
+  await expect(view().getByTestId('message-board-clear')).toBeDisabled()
+  const id = workspaceId()
+  await expect
+    .poll(() => Object.keys(JSON.parse(readText(boardFile(id)) || '{}').tombstones ?? {}).length)
+    .toBe(3)
+})
+
+test('AC11: a post appears in its group within 1 s while the view shows', async () => {
+  await launch()
+  await createWorkspace('P')
+  await newCard('A')
+  expect((await board("board post 'first'")).code).toBe(0)
+  // Posts once the test writes its trigger, from the background, while the view shows.
+  const trigger = join(outs, 'go')
+  await run(`(while [ ! -f ${trigger} ]; do sleep 0.05; done; board post 'live one') &`)
+  await back()
+  await openMessageBoard()
+  expect(await messageTexts(group('A'))).toEqual(['first'])
+
+  await view().evaluate((el) => {
+    ;(el as HTMLElement & { __marked?: boolean }).__marked = true
+  })
+  writeFileSync(trigger, '')
+  await expect(group('A').getByTestId('message-text').first()).toHaveText('live one', {
+    timeout: 1000
+  })
+  // The same view, with no click: it was redrawn, not reopened.
+  expect(await view().evaluate((el) => (el as HTMLElement & { __marked?: boolean }).__marked)).toBe(
+    true
+  )
+  await expect(badge()).toHaveCount(0)
+})
+
+test('AC12: a listed file inside the folder opens in the file editor; one outside is plain text', async () => {
+  mkdirSync(join(repo, 'src'))
+  writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 1\n')
+  await launch()
+  await createWorkspace('P')
+  await postFrom('A', "--file src/a.ts --file /etc/hosts --file ../out.ts 'Files'")
+  await openMessageBoard()
+  const files = group('A').getByTestId('message-file')
+  await expect(files).toHaveText(['src/a.ts', '/etc/hosts', '../out.ts'])
+  expect(await files.evaluateAll((els) => els.map((el) => el.tagName))).toEqual([
+    'BUTTON',
+    'SPAN',
+    'SPAN'
+  ])
+  await files.first().click()
+  const editor = page.getByTestId('file-editor')
+  await expect(editor).toBeVisible()
+  await expect(editor.getByTestId('file-editor-tab')).toHaveText(['a.ts'])
+  // The Message board stays in the sidebar beside the open file.
+  await expect(sidebarRow()).toBeVisible()
+})
+
+test('AC19: text, muted text and pills readable in Dark, Light and Nord; nothing sideways at 320 px', async () => {
+  await launch()
+  await page.emulateMedia({ colorScheme: null })
+  await createWorkspace('P')
+  await newCard('A')
+  for (const post of [
+    "--kind plan --file src/a.ts --file /outside/b.ts 'plan'",
+    "'progress'",
+    "--kind done 'done'",
+    `--kind warning '${'a-long-word-without-breaks'.repeat(12)}'`
+  ]) {
+    expect((await board(`board post ${post}`)).code).toBe(0)
+  }
+  const transcript = join(root, 'session.jsonl')
+  writeFileSync(transcript, changed(1, 'Write', join(repo, 'src/x.ts')))
+  expect((await board(`board files . '${transcript}'`)).code).toBe(0)
+  await back()
+  await app!.evaluate(
+    (_, [ws, text]) =>
+      (
+        globalThis as unknown as { __bikubeMessageComment: (w: string, t: string) => unknown }
+      ).__bikubeMessageComment(ws, text),
+    [workspaceId(), 'a comment']
+  )
+  await openMessageBoard()
+  await expect(view().getByTestId('message')).toHaveCount(6)
+
+  const selectors = [
+    '[data-testid=message-board-title]',
+    '.message-board-filter-label',
+    '[data-testid=message-group-title]',
+    '.message-group-kind',
+    '[data-testid=message-group-branch]',
+    '[data-testid=message-text]',
+    '[data-testid=message-time]',
+    'button[data-testid=message-file]',
+    'span[data-testid=message-file]',
+    ...['plan', 'progress', 'done', 'warning', 'files', 'comment'].map(
+      (kind) => `[data-testid=message][data-kind=${kind}] [data-testid=message-kind]`
+    )
+  ]
+  const body = (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  for (const [step, theme] of [
+    ['Theme: Dark', 'dark'],
+    ['Theme: Light', 'light'],
+    ['App theme: Nord', 'nord light'],
+    ['Theme: Dark', 'nord dark']
+  ] as const) {
+    const before = await body()
+    await pickAction(step)
+    await expect.poll(body).not.toBe(before)
+    for (const selector of selectors) {
+      expect(await textContrast(selector), `${theme} ${selector}`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+
+  // At a 320 px main area (panel hidden, sidebar collapsed) nothing scrolls sideways.
+  await pickAction('Toggle panel')
+  await expect(page.getByTestId('side-panel')).toHaveCount(0)
+  await page.getByTestId('sidebar-toggle').click()
+  await page.waitForTimeout(500)
+  const sidebar = await page
+    .getByTestId('sidebar')
+    .evaluate((el) => el.getBoundingClientRect().width)
+  await app!.evaluate(
+    ({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0]?.setSize(width, 700),
+    Math.ceil(320 + sidebar)
+  )
+  await expect
+    .poll(() => page.locator('main.main').evaluate((el) => Math.round(el.clientWidth)))
+    .toBeLessThanOrEqual(330)
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll(
+            'main.main, .message-board, .message-board-body, .message-group, .message'
+          )
+        ].every((el) => el.scrollWidth <= el.clientWidth)
+      )
+    )
+    .toBe(true)
+})
+
+/** The WCAG contrast of the first `selector`'s text in the view on what is under it. */
+function textContrast(selector: string): Promise<number> {
+  return view().evaluate((root, sel) => {
+    const el = root.querySelector(sel) as HTMLElement
+    const rgb = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number)
+    const lum = ([r, g, b]: number[]): number => {
+      const ch = (v: number): number => {
+        const s = v / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+    }
+    // The first opaque background from the element up, with any translucent ones over it.
+    const layers: number[][] = []
+    for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+      const bg = rgb(getComputedStyle(at).backgroundColor)
+      const alpha = bg.length > 3 ? bg[3] : 1
+      if (alpha === 0) continue
+      layers.push([...bg.slice(0, 3), alpha])
+      if (alpha === 1) break
+    }
+    let under = layers.pop()!.slice(0, 3)
+    for (const [r, g, b, a] of layers.reverse()) {
+      under = [r * a + under[0] * (1 - a), g * a + under[1] * (1 - a), b * a + under[2] * (1 - a)]
+    }
+    const fg = rgb(getComputedStyle(el).color).slice(0, 3)
+    const [hi, lo] = [lum(fg), lum(under)].sort((a, b) => b - a)
+    return (hi + 0.05) / (lo + 0.05)
+  }, selector)
+}

@@ -35,6 +35,8 @@ interface CommandPaletteProps {
   agentSetup?: boolean
   /** The workspace whose file editor is in front (#83 D15), or null. */
   editorFor?: string | null
+  /** Whether the active workspace shows its Message board (#85 D17). */
+  messageBoard?: boolean
   onClose: () => void
   /** Opens a card or shell row (D7); the palette is closed first. */
   onOpenTerminal: (row: TerminalRow) => void
@@ -99,6 +101,7 @@ function CommandPalette({
   open,
   agentSetup = false,
   editorFor = null,
+  messageBoard = false,
   onClose,
   onOpenTerminal,
   onOpenFile,
@@ -126,6 +129,7 @@ function CommandPalette({
             state,
             open,
             agentSetup,
+            messageBoard,
             editorFor,
             files,
             runState,
@@ -142,6 +146,7 @@ function CommandPalette({
       state,
       open,
       agentSetup,
+      messageBoard,
       editorFor,
       files,
       runState,

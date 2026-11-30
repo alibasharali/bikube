@@ -200,4 +200,56 @@ describe('MessageBoardStore (#85 D14)', () => {
       }
     })
   })
+  describe('deleting by hand and lastSeen (#85 D13, D16)', () => {
+    it('deletes a message, an author’s and all, recording tombstones and telling listeners', () => {
+      store.post('w1', draft())
+      store.post('w1', draft({ text: 'two' }))
+      store.post('w1', draft({ author: { kind: 'card', id: 'b', title: 'B' } }))
+      store.comment('w1', 'hi')
+      changes = []
+      clock = 9000
+      store.deleteMessage('w1', 'id-1')
+      expect(store.get('w1').tombstones).toEqual({ 'id-1': 9000 })
+      store.deleteAuthor('w1', 'b')
+      expect(store.get('w1').messages.map((m) => m.id)).toEqual(['id-2', 'id-4'])
+      store.deleteAuthor('w1', '')
+      expect(store.get('w1').messages.map((m) => m.id)).toEqual(['id-2'])
+      store.clear('w1')
+      expect(store.get('w1').messages).toEqual([])
+      expect(Object.keys(store.get('w1').tombstones).sort()).toEqual([
+        'id-1',
+        'id-2',
+        'id-3',
+        'id-4'
+      ])
+      expect(changes).toEqual(['w1', 'w1', 'w1', 'w1'])
+      // Nothing to delete changes nothing.
+      store.deleteMessage('w1', 'id-1')
+      store.clear('w1')
+      store.deleteAuthor('w1', 'nobody')
+      expect(changes).toHaveLength(4)
+      runTimers()
+      expect(JSON.parse(readFileSync(fileOf('w1'), 'utf8')).tombstones).toMatchObject({
+        'id-1': 9000
+      })
+    })
+
+    it('marks the board seen, saved across a restart', () => {
+      store.post('w1', draft())
+      clock = 4000
+      store.seen('w1')
+      expect(store.get('w1').lastSeen).toBe(4000)
+      store.flush()
+      expect(makeStore().get('w1').lastSeen).toBe(4000)
+    })
+
+    it('ignores malformed ids', () => {
+      store.deleteMessage('', 'x')
+      store.deleteMessage('w1', '')
+      store.deleteAuthor('w1', 'a\nb')
+      store.clear('')
+      store.seen('')
+      expect(changes).toEqual([])
+    })
+  })
 })

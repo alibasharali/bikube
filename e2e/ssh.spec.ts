@@ -924,6 +924,31 @@ test('#85 AC18: an SSH card can neither post nor read the message board', async 
   expect(await remoteRun(`${cli} messages`)).toEqual(refused('board: invalid request'))
 })
 
+test("#85 S3: an SSH workspace's Message board view opens and shows what is on it", async () => {
+  await launch()
+  await createSsh('me@devbox', REMOTE_DIR, 'remote')
+  await page.getByTestId('toolbar-message-board').click()
+  const view = page.getByTestId('message-board')
+  await expect(view.getByTestId('message-board-title')).toHaveText('remote › Message board')
+  await expect(view.getByTestId('message-board-empty')).toHaveText(
+    'No messages yet. Agents post here with board post.'
+  )
+  // Only the user's comments reach it (D17); the development build's hook stands in for S4's box.
+  await expect.poll(() => existsSync(stateFile())).toBe(true)
+  const id = (
+    JSON.parse(readFileSync(stateFile(), 'utf8')) as { state: { workspaces: { id: string }[] } }
+  ).state.workspaces[0].id
+  await app!.evaluate(
+    (_, [ws, text]) =>
+      (
+        globalThis as unknown as { __bikubeMessageComment: (w: string, t: string) => unknown }
+      ).__bikubeMessageComment(ws, text),
+    [id, 'from the user']
+  )
+  await expect(view.getByTestId('message-group-title')).toHaveText(['You'])
+  await expect(view.getByTestId('message-text')).toHaveText(['from the user'])
+})
+
 test('#25 AC4: an extra pane of an SSH card has board through its own forward', async () => {
   await launch()
   await createSsh('me@devbox', REMOTE_DIR, 'remote')

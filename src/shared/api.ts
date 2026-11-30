@@ -120,6 +120,10 @@ export const IPC = {
   messagesPostFiles: 'messages:postFiles',
   messagesRead: 'messages:read',
   messagesDeleteBoard: 'messages:deleteBoard',
+  messagesDelete: 'messages:delete',
+  messagesDeleteAuthor: 'messages:deleteAuthor',
+  messagesClear: 'messages:clear',
+  messagesSeen: 'messages:seen',
   messagesChanged: 'messages:changed',
   agentTabSummary: 'agentTab:summary',
   agentTabSessionSummary: 'agentTab:sessionSummary',
@@ -512,6 +516,14 @@ export interface MessagesApi {
   read(workspaceId: string, terminalId: string): Promise<{ board: MessageBoard; since?: number }>
   /** Deletes the workspace's board and its file (D13: the workspace was deleted). */
   deleteBoard(workspaceId: string): void
+  /** The view's Delete (D13): the message and its replies, each id kept as a tombstone. */
+  deleteMessage(workspaceId: string, messageId: string): void
+  /** Delete all on a group (D13): the author's messages, `authorKey` its id or '' for the user. */
+  deleteAuthor(workspaceId: string, authorKey: string): void
+  /** Clear board (D13): every message. */
+  clear(workspaceId: string): void
+  /** The view shows the board (D16): its `lastSeen` set to now. */
+  seen(workspaceId: string): void
   /** Called with a workspace and its board after every change; returns an unsubscribe. */
   onChanged(listener: (workspaceId: string, board: MessageBoard) => void): () => void
 }

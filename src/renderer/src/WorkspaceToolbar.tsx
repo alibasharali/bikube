@@ -2,26 +2,31 @@ import {
   Blocks,
   ChevronDown,
   MessageSquarePlus,
+  MessagesSquare,
   Pencil,
   SquareTerminal,
   Trash2
 } from 'lucide-react'
+import { unseenCount } from '../../core/message-board'
+import { badgeLabel } from '../../core/message-board-view'
 import { hasOrchestrator } from '../../core/orchestrator'
 import type { Workspace } from '../../core/workspace-store'
 import { ToolIcon } from './AgentLogo'
 import { ICON, SMALL_ICON } from './icons'
+import { useMessageBoard } from './message-boards'
 import MenuButton from './MenuButton'
 import { useOrchestratorStartup } from './orchestrator'
 import Tooltip from './Tooltip'
 
 /**
  * The workspace's own buttons above its board (Kanban or Grid), left of the side panel: its
- * Orchestrator with its menu (#81 D5), its Agent setup page (#68 D2), Edit and Delete (which the
- * sidebar doesn't show), and New terminal at the end.
+ * Orchestrator with its menu (#81 D5), its Agent setup page (#68 D2), its Message board (#85 D16),
+ * Edit and Delete (which the sidebar doesn't show), and New terminal at the end.
  */
 function WorkspaceToolbar({
   workspace,
   onAgentSetup,
+  onMessageBoard,
   onEdit,
   onDelete,
   onNewShell,
@@ -30,6 +35,8 @@ function WorkspaceToolbar({
 }: {
   workspace: Workspace
   onAgentSetup: () => void
+  /** Opens the workspace's Message board (#85 D16). */
+  onMessageBoard: () => void
   onEdit: () => void
   onDelete: () => void
   /** The New shell action (#66 D1), as its shortcut runs it. */
@@ -66,6 +73,7 @@ function WorkspaceToolbar({
           <span className="workspace-toolbar-label">Agent setup</span>
         </button>
       </Tooltip>
+      <MessageBoardButton workspaceId={workspace.id} onOpen={onMessageBoard} />
       <Tooltip label="Edit workspace" description="Its name, folder, cards' agent and rules">
         <button
           type="button"
@@ -111,6 +119,41 @@ function WorkspaceToolbar({
         </button>
       </Tooltip>
     </div>
+  )
+}
+
+/**
+ * Message board (#85 D16), with a badge counting agents' messages updated since the user last saw
+ * the board on this machine: none at 0, `99+` above 99.
+ */
+function MessageBoardButton({
+  workspaceId,
+  onOpen
+}: {
+  workspaceId: string
+  onOpen: () => void
+}): React.JSX.Element {
+  const unseen = unseenCount(useMessageBoard(workspaceId))
+  const badge = badgeLabel(unseen)
+  return (
+    <Tooltip label="Message board" description="What this workspace's agents plan, do and changed">
+      <button
+        type="button"
+        className="btn btn-small workspace-toolbar-btn workspace-toolbar-messages"
+        data-testid="toolbar-message-board"
+        aria-label={badge ? `Message board, ${unseen} new` : 'Message board'}
+        onClick={onOpen}
+      >
+        <MessagesSquare {...SMALL_ICON} />
+        {/* Shown only where the toolbar has room for it beside the others' labels. */}
+        <span className="workspace-toolbar-messages-label">Message board</span>
+        {badge && (
+          <span className="workspace-toolbar-badge" data-testid="message-board-badge" aria-hidden>
+            {badge}
+          </span>
+        )}
+      </button>
+    </Tooltip>
   )
 }
 

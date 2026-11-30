@@ -141,6 +141,8 @@ describe('contrast in every version (#64 D5, AC1)', () => {
       for (const bg of textBackgrounds) need(`${text} on ${bg}`, t[text], t[bg], 4.5)
     }
     need('text-muted on chip', t['text-muted'], t.chip, 4.5)
+    // The Message board's Progress and Comment pills (#85 AC19): body text on the chip.
+    need('text on chip', t.text, t.chip, 4.5)
     // Agent setup (#68 D7): a dimmed Overview card hovered, the selected section tab and its count
     // on the accent tint over the section list, and the amber warnings and chips on a row.
     need('text-muted on surface-hover', t['text-muted'], t['surface-hover'], 4.5)

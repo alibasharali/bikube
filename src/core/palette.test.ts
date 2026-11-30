@@ -199,6 +199,7 @@ describe('paletteItems actions (#40 D6)', () => {
     'Sidebar: Split',
     'New workspace',
     'Agent setup',
+    'Message board',
     'Open Settings',
     'Theme: Dark',
     'Theme: Light',
@@ -382,6 +383,25 @@ describe('paletteItems actions (#40 D6)', () => {
     expect(shown).not.toContain('Toggle panel')
     expect(shown[0]).toBe('Back to board')
     expect(labels(input({ workspaces: [], activeId: null }))).not.toContain('Agent setup')
+  })
+
+  it('offers the Message board from the board, an open card and Agent setup, Back while it shows (#85 D16, D17)', () => {
+    const rows = paletteItems(input(state)).actions
+    expect(rows.find((r) => r.label === 'Message board')).toEqual({
+      kind: 'action',
+      action: { id: 'messageBoard' },
+      label: 'Message board'
+    })
+    const at = labels(input(state)).indexOf('Message board')
+    expect(labels(input(state))[at - 1]).toBe('Agent setup')
+    expect(labels(input(state, { view: cardView }))).toContain('Message board')
+    expect(labels(input(state, { agentSetup: true }))).toContain('Message board')
+    // In front: Back goes to the board, the panel beside it still toggles.
+    const shown = labels(input(state, { messageBoard: true }))
+    expect(shown).not.toContain('Message board')
+    expect(shown.slice(0, 2)).toEqual(['Back to board', 'Toggle panel'])
+    expect(shown).toContain('Agent setup')
+    expect(labels(input({ workspaces: [], activeId: null }))).not.toContain('Message board')
   })
 
   it('offers only the app rows without workspaces, every theme but the current one', () => {

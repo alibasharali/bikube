@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import {
+  emptyMessageBoard,
+  type BoardMessage,
+  type MessageAuthor,
+  type MessageBoard
+} from './message-board'
+import {
+  authorOptions,
+  badgeLabel,
+  boardGroups,
+  clearBoardQuestion,
+  deleteAuthorQuestion,
+  messageCountLabel,
+  messageFileTarget,
+  type MessageFilter
+} from './message-board-view'
+
+// What the Message board view shows (#85 D16, D18) and its confirmations (D13).
+
+const card = (id: string, title = id.toUpperCase()): MessageAuthor => ({ kind: 'card', id, title })
+const you: MessageAuthor = { kind: 'user', title: 'You' }
+
+let n = 0
+function message(over: Partial<BoardMessage> = {}): BoardMessage {
+  const at = over.updatedAt ?? 1000
+  return {
+    id: `m${++n}`,
+    workspaceId: 'w',
+    kind: 'progress',
+    text: 'x',
+    author: card('a'),
+    postedAt: at,
+    updatedAt: at,
+    ...over
+  }
+}
+
+const board = (...messages: BoardMessage[]): MessageBoard => ({ ...emptyMessageBoard(), messages })
+const ALL: MessageFilter = { author: null, kind: 'all' }
+
+describe('boardGroups (D18)', () => {
+  const a1 = message({ id: 'a1', kind: 'plan', updatedAt: 10 })
+  const a2 = message({ id: 'a2', kind: 'progress', updatedAt: 40 })
+  const b1 = message({ id: 'b1', kind: 'plan', author: card('b'), updatedAt: 30, branch: 'main' })
+  const r1 = message({ id: 'r1', kind: 'comment', author: you, replyTo: 'a1', updatedAt: 60 })
+  const r0 = message({ id: 'r0', kind: 'comment', author: you, replyTo: 'a1', updatedAt: 50 })
+  const c1 = message({ id: 'c1', kind: 'comment', author: you, updatedAt: 20 })
+  const all = board(a1, a2, b1, r1, r0, c1)
+
+  it('groups by author, groups by their newest message, messages newest first, replies under theirs', () => {
+    const groups = boardGroups(all, ALL)
+    expect(groups.map((g) => g.key)).toEqual(['a', 'b', ''])
+    expect(groups[0].messages.map((m) => m.id)).toEqual(['a2', 'a1'])
+    expect(groups[0].messages[1].replies.map((m) => m.id)).toEqual(['r0', 'r1'])
+    expect(groups[0]).toMatchObject({ author: card('a'), total: 2 })
+    expect(groups[1]).toMatchObject({ branch: 'main', total: 1 })
+    expect(groups[2]).toMatchObject({ author: you, total: 1 })
+  })
+
+  it("titles a group by its newest message's author, as it was at posting", () => {
+    const renamed = message({ author: card('a', 'Renamed'), updatedAt: 99 })
+    expect(boardGroups(board(a1, renamed), ALL)[0].author.title).toBe('Renamed')
+  })
+
+  it('filters by kind and author, leaving out groups with nothing shown', () => {
+    const plans = boardGroups(all, { author: null, kind: 'plan' })
+    expect(plans.map((g) => g.messages.map((m) => m.id))).toEqual([['b1'], ['a1']])
+    expect(plans[1].total).toBe(2)
+    expect(boardGroups(all, { author: 'b', kind: 'progress' })).toEqual([])
+    expect(boardGroups(all, { author: '', kind: 'all' }).map((g) => g.key)).toEqual([''])
+  })
+
+  it('lists each author by title for the Author select', () => {
+    expect(authorOptions(all)).toEqual([
+      { key: 'a', title: 'A' },
+      { key: 'b', title: 'B' },
+      { key: '', title: 'You' }
+    ])
+  })
+})
+
+describe('the badge, the count and the questions (D13, D16, D18)', () => {
+  it('shows nothing at 0 and 99+ above 99', () => {
+    expect(badgeLabel(0)).toBeNull()
+    expect(badgeLabel(3)).toBe('3')
+    expect(badgeLabel(99)).toBe('99')
+    expect(badgeLabel(100)).toBe('99+')
+  })
+
+  it('says message for one', () => {
+    expect(messageCountLabel(1)).toBe('1 message')
+    expect(messageCountLabel(3)).toBe('3 messages')
+    expect(deleteAuthorQuestion(1, 'B')).toBe('Delete 1 message from B?')
+    expect(deleteAuthorQuestion(2, 'A')).toBe('Delete 2 messages from A?')
+    expect(clearBoardQuestion(4, 'P')).toBe("Delete all 4 messages on P's message board?")
+    expect(clearBoardQuestion(1, 'P')).toBe("Delete all 1 message on P's message board?")
+  })
+})
+
+describe('messageFileTarget (D18)', () => {
+  it('opens a relative path or an absolute one inside the folder', () => {
+    expect(messageFileTarget('/repo', 'src/a.ts')).toBe('src/a.ts')
+    expect(messageFileTarget('/repo', './src//a.ts')).toBe('src/a.ts')
+    expect(messageFileTarget('/repo/', '/repo/src/a.ts')).toBe('src/a.ts')
+  })
+
+  it('takes nothing outside it', () => {
+    for (const path of ['../x.ts', 'src/../../x', '/etc/passwd', '/repo2/a', '~/a', '.', '']) {
+      expect(messageFileTarget('/repo', path), path).toBeNull()
+    }
+    expect(messageFileTarget('relative', 'a.ts')).toBeNull()
+  })
+})

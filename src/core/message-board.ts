@@ -359,6 +359,68 @@ export function addMessage(board: MessageBoard, message: BoardMessage): MessageB
 }
 
 /**
+ * A message's group in the view (D18) and what Delete all takes (D13): its author's id, or '' for
+ * the user, who has none.
+ */
+export const messageAuthorKey = (author: MessageAuthor): string =>
+  author.kind === 'user' ? '' : (author.id ?? '')
+
+/**
+ * `board` without the messages `doomed` picks and their replies, each removed id remembered as a
+ * tombstone at `at` (D13); `board` itself when it picks none.
+ */
+function withoutMessages(
+  board: MessageBoard,
+  doomed: (m: BoardMessage) => boolean,
+  at: number
+): MessageBoard {
+  const gone = new Set(board.messages.filter(doomed).map((m) => m.id))
+  if (gone.size === 0) return board
+  for (const m of board.messages) if (m.replyTo !== undefined && gone.has(m.replyTo)) gone.add(m.id)
+  const tombstones = { ...board.tombstones }
+  for (const id of gone) tombstones[id] = at
+  return { ...board, messages: board.messages.filter((m) => !gone.has(m.id)), tombstones }
+}
+
+/** Delete on one message (D13): it and its replies. */
+export const deleteMessage = (board: MessageBoard, id: string, at: number): MessageBoard =>
+  withoutMessages(board, (m) => m.id === id, at)
+
+/**
+ * Delete all on an author's group (D13): its messages (for the user, `''`, its comments; its
+ * replies show under their message, not in its group) and their replies.
+ */
+export const deleteAuthorMessages = (
+  board: MessageBoard,
+  authorKey: string,
+  at: number
+): MessageBoard =>
+  withoutMessages(
+    board,
+    (m) => m.replyTo === undefined && messageAuthorKey(m.author) === authorKey,
+    at
+  )
+
+/** Clear board (D13): every message. */
+export const clearMessages = (board: MessageBoard, at: number): MessageBoard =>
+  withoutMessages(board, () => true, at)
+
+/**
+ * The user saw the view at `now` (D16): `lastSeen` at `now`, or at the newest message when a
+ * stamp put it later, so nothing shown counts as new.
+ */
+export function markSeen(board: MessageBoard, now: number): MessageBoard {
+  let seen = now
+  for (const m of board.messages) seen = Math.max(seen, m.updatedAt)
+  return { ...board, lastSeen: seen }
+}
+
+/** The toolbar badge's count (D16): agents' messages updated after `lastSeen`. */
+export const unseenCount = (board: MessageBoard): number =>
+  board.messages.filter((m) => m.author.kind !== 'user' && m.updatedAt > (board.lastSeen ?? 0))
+    .length
+
+/**
  * Marks `terminalId` as having read the whole board (D7, D8): its mark becomes the newest
  * `updatedAt` on it (0 on an empty board), never earlier than before. Answers with the mark it had.
  */

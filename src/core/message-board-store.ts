@@ -10,9 +10,13 @@ import { join } from 'node:path'
 import { INVALID_REQUEST } from './board-protocol'
 import {
   addMessage,
+  clearMessages,
+  deleteAuthorMessages,
+  deleteMessage,
   emptyMessageBoard,
   filesMessageOf,
   markRead,
+  markSeen,
   newMessage,
   nextStamp,
   parseMessageBoard,
@@ -61,6 +65,9 @@ export const isBoardId = (id: unknown): id is string =>
   id.length <= MAX_ID_LENGTH &&
   !id.includes('\n') &&
   !id.includes('\0')
+
+/** An author's key as Delete all names it: an author's id, or '' for the user (D13). */
+const isAuthorKey = (key: unknown): key is string => key === '' || isBoardId(key)
 
 /** A board file's name: the sha256 of its workspace id, hex, with `.json`. */
 export function boardFileName(workspaceId: string): string {
@@ -153,6 +160,30 @@ export class MessageBoardStore {
     return { board, ...(marked.since !== undefined && { since: marked.since }) }
   }
 
+  /** Delete on one message in the view (D13): it and its replies, each id kept as a tombstone. */
+  deleteMessage(workspaceId: string, messageId: string): void {
+    if (!isBoardId(workspaceId) || !isBoardId(messageId)) return
+    this.change(workspaceId, (board) => deleteMessage(board, messageId, this.now()))
+  }
+
+  /** Delete all on an author's group (D13): `authorKey` an author's id, '' for the user. */
+  deleteAuthor(workspaceId: string, authorKey: string): void {
+    if (!isBoardId(workspaceId) || !isAuthorKey(authorKey)) return
+    this.change(workspaceId, (board) => deleteAuthorMessages(board, authorKey, this.now()))
+  }
+
+  /** Clear board (D13): every message, each id kept as a tombstone. */
+  clear(workspaceId: string): void {
+    if (!isBoardId(workspaceId)) return
+    this.change(workspaceId, (board) => clearMessages(board, this.now()))
+  }
+
+  /** The view shows the board on this machine (D16): `lastSeen` now. */
+  seen(workspaceId: string): void {
+    if (!isBoardId(workspaceId)) return
+    this.change(workspaceId, (board) => markSeen(board, this.now()))
+  }
+
   /** Deletes the workspace's board and its file (D13: deleting a workspace deletes its board). */
   deleteBoard(workspaceId: string): void {
     if (!isBoardId(workspaceId)) return
@@ -188,6 +219,13 @@ export class MessageBoardStore {
       const board = this.boards.get(id)
       if (board) this.write(id, board)
     }
+  }
+
+  /** Applies `edit` to the workspace's board, saving and telling listeners when it changed it. */
+  private change(workspaceId: string, edit: (board: MessageBoard) => MessageBoard): void {
+    const board = this.get(workspaceId)
+    const next = edit(board)
+    if (next !== board) this.set(workspaceId, next)
   }
 
   private set(workspaceId: string, board: MessageBoard): void {

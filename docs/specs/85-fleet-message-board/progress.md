@@ -22,4 +22,4 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 ## Verification
 
 - done (ALL PASS; AC18 wording ruling pending)
-- UX review: running
+- UX review: done (CLEAN). Polish: icon-only button at 1100 between labelled ones, badge over icon corner at 320; header title truncates at 320; Files message with 50 path buttons is long, targets < 24 px; Kind chips have no label; Author select width varies. Pre-existing: confirm dialog wider than a 377 px window.

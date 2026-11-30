@@ -2,7 +2,7 @@
 item: 85
 type: feature
 title: Fleet functionality
-status: draft
+status: approved
 branch: claude/85-fleet-message-board
 ---
 

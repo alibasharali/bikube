@@ -154,7 +154,8 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
     writeFileSync(join(bin, CLAUDE_INSTRUCTION_FILE), `${CLAUDE_INSTRUCTION}\n`)
   })
 
-  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+  // A hook's backgrounded `board` may still be writing a log when a test ends: retry the removal.
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
 
   const logged = (): string[] => {
     try {
@@ -482,6 +483,10 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
           stdout: '',
           stderr: ''
         })
+        // Its backgrounded files, activity and usage runs finish before the folder is removed.
+        expect(boardLines(2)).toEqual(['files . /tmp/x y/t.jsonl', 'files . /tmp/x y/t.jsonl'])
+        expect(loggedLines(2)).toEqual(['activity . waiting', 'activity . waiting'])
+        expect(usageLines(2)).toHaveLength(2)
       })
     }
 

@@ -144,7 +144,8 @@ function commandOf(request: BoardRequest): BoardCommand {
         format: request.format,
         ...(request.all && { all: true as const }),
         ...(request.allTime && { allTime: true as const }),
-        ...(request.new && { new: true as const })
+        ...(request.new && { new: true as const }),
+        ...(request.guide && { guide: true as const })
       }
   }
 }

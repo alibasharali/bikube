@@ -38,9 +38,11 @@ export const SSH_CLAUDE_INSTRUCTION = `${CLAUDE_INSTRUCTION} ${DESCRIPTION_INSTR
 
 /**
  * The local terminals' message board (#85 D9): read it before starting and before each task, post
- * a plan, progress, done and warnings. SSH cards' `board` has no message board.
+ * a plan, progress, done and warnings. SSH cards' `board` has no message board. Printed by the
+ * hidden `board messages --guide` only while the workspace's board is on (D21), never shipped in
+ * `claude-instruction.txt`.
  */
-const MESSAGE_BOARD_INSTRUCTION =
+export const MESSAGE_BOARD_INSTRUCTION =
   'This workspace has a message board where its cards share what they plan, do and changed. ' +
   'Before starting work, run "$BIKUBE_BIN/board" messages to see what other cards in this ' +
   'workspace plan and which files they changed. Before you start, post your plan with ' +
@@ -53,7 +55,8 @@ const MESSAGE_BOARD_INSTRUCTION =
 
 /**
  * The local cards' instruction: their `board` also reads the board and creates cards, and ports
- * work to another workspace (#69 D14); and the message board (#85 D9).
+ * work to another workspace (#69 D14). The message board's comes from `board messages --guide`
+ * (#85 D21).
  */
 export const LOCAL_CLAUDE_INSTRUCTION =
   `${SSH_CLAUDE_INSTRUCTION} ` +
@@ -63,7 +66,6 @@ export const LOCAL_CLAUDE_INSTRUCTION =
   'then write a task description from what the user asks for and pipe it to ' +
   '"$BIKUBE_BIN/board" create --workspace <workspace> --description-file - <column> <title> ' +
   '(add --worktree when the user asks for its own worktree). ' +
-  `${MESSAGE_BOARD_INSTRUCTION} ` +
   `"$BIKUBE_BIN/board" help lists every command.`
 
 /** Every hook: a silent `board` call that never fails (D15). */
@@ -107,13 +109,15 @@ const reportUsage = (missing = ''): string =>
  * Reports the usage (every source: startup, resume, clear, compact; #50 D6) and prints the instruction,
  * which Claude adds to its context, unless the card was started with `BIKUBE_CLAUDE_STATUS=0` (the
  * Claude Code status updates setting off). In the Orchestrator (`BIKUBE_ORCHESTRATOR` set, #81 D15)
- * it prints `board guide`'s output instead. A `/resume` reports the
+ * it prints `board guide`'s output instead; elsewhere the instruction is followed by
+ * `board messages --guide`, the message board's instruction while the workspace's board is on and
+ * nothing while off (#85 D21; an SSH card's `board` refuses it unseen). A `/resume` reports the
  * resumed session, so the card resumes it next time.
  */
 const SESSION_START =
   `s=$(cat); ${reportUsage('[ -e "$t" ] || t=/dev/null; ')}; case $s in *'"source":"resume"'*|*'"source": "resume"'*) ${REPORT_SESSION};; esac; ` +
   `[ "$BIKUBE_CLAUDE_STATUS" = 0 ] || if [ -n "$BIKUBE_ORCHESTRATOR" ]; then "$BIKUBE_BIN/board" guide </dev/null 2>/dev/null; ` +
-  `else cat "$BIKUBE_BIN/${CLAUDE_INSTRUCTION_FILE}" 2>/dev/null; fi; ` +
+  `else cat "$BIKUBE_BIN/${CLAUDE_INSTRUCTION_FILE}" 2>/dev/null; "$BIKUBE_BIN/board" messages --guide </dev/null 2>/dev/null; fi; ` +
   'exit 0'
 
 /**

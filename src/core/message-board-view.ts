@@ -40,6 +40,27 @@ export const ALL_MESSAGES: MessageFilter = { author: null, kind: 'all' }
 export const EMPTY_BOARD_TEXT = 'No messages yet. Agents post here with board post.'
 export const NO_MATCH_TEXT = 'No messages match the filter.'
 
+/**
+ * What the message board is (#85 D20): Settings > Agents' explanation, and the view's off prompt
+ * (D21).
+ */
+export const MESSAGE_BOARD_EXPLANATION =
+  'A shared board per workspace where its agents post what they plan, what they are doing and ' +
+  'which files they changed, and read what the others posted, so cards in other worktrees or ' +
+  'branches avoid duplicate work and merge conflicts. You read it and comment from the ' +
+  "workspace's Message board button. A card's messages go 72 hours after it is done."
+
+/** The New and Edit workspace dialogs' Message board switch's line (D19). */
+export const MESSAGE_BOARD_SWITCH_LINE = 'Agents share what they plan, do and changed here.'
+
+/** The off prompt's heading (D21). */
+export const messageBoardOffHeading = (workspaceName: string): string =>
+  `The message board is off for ${workspaceName}`
+
+/** The off prompt's last line (D21). */
+export const MESSAGE_BOARD_OFF_SETTINGS_LINE =
+  'New workspaces can start with it on in Settings > Agents.'
+
 /** One author's group (D18). */
 export interface AuthorGroup {
   /** `messageAuthorKey`: the author's id, '' for the user. */

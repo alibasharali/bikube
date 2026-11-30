@@ -1,3 +1,4 @@
+import { MESSAGE_BOARD_EXPLANATION } from '../../core/message-board-view'
 import {
   Bot,
   ChevronRight,
@@ -1233,6 +1234,14 @@ function AgentsSection(): React.JSX.Element {
         testId="settings-offer-claude-retention"
         checked={settings.offerClaudeRetention}
         onChange={(offerClaudeRetention) => settingsStore.update({ offerClaudeRetention })}
+      />
+      {/* Sets only the New workspace dialog's switch, never an existing workspace (#85 D20). */}
+      <SwitchRow
+        label="Message board for new workspaces"
+        hint={MESSAGE_BOARD_EXPLANATION}
+        testId="settings-message-board-default"
+        checked={settings.messageBoardDefault}
+        onChange={(messageBoardDefault) => settingsStore.update({ messageBoardDefault })}
       />
     </>
   )

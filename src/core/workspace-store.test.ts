@@ -1539,6 +1539,20 @@ describe('workspace views and card open times', () => {
     expect(s.updateWorkspace(w.id, { sort: 'oldest' as never })).toMatchObject({ ok: false })
   })
 
+  it('turns a message board on at create or edit, with no key while off (#85 D19)', () => {
+    const s = make()
+    const w = create(s, 'alpha')
+    expect('messageBoard' in w).toBe(false)
+    expect(ok(s.updateWorkspace(w.id, { messageBoard: true })).messageBoard).toBe(true)
+    // Other patches keep it.
+    expect(ok(s.updateWorkspace(w.id, { name: 'beta' })).messageBoard).toBe(true)
+    expect('messageBoard' in ok(s.updateWorkspace(w.id, { messageBoard: false }))).toBe(false)
+    const on = ok(s.createWorkspace({ name: 'gamma', directory: '/tmp/g', messageBoard: true }))
+    expect(on.messageBoard).toBe(true)
+    const off = ok(s.createWorkspace({ name: 'delta', directory: '/tmp/d', messageBoard: false }))
+    expect('messageBoard' in off).toBe(false)
+  })
+
   it("stamps a new card's creation with the store's clock, and none without one", () => {
     const plain = make()
     expect('createdAt' in card(plain, create(plain, 'x'), 'api')).toBe(false)

@@ -11,7 +11,12 @@ import {
   type MessageBoard,
   type MessageDraft
 } from './message-board'
-import { authorBranchSource, type MessageBoardAnswers } from './message-board-answer'
+import { MESSAGE_BOARD_INSTRUCTION } from './claude-hooks'
+import {
+  authorBranchSource,
+  MESSAGE_BOARD_OFF,
+  type MessageBoardAnswers
+} from './message-board-answer'
 import { InMemoryWorkspaceStore, type Card, type Workspace } from './workspace-store'
 
 // `board post` and `board messages` answered by the renderer (#85 D4, D5, D7, D8, D14).
@@ -51,6 +56,8 @@ function setup(): InMemoryWorkspaceStore {
     initialState: {
       workspaces: [
         workspace('p', [card('a', 'A'), card('b', 'B'), worktreeCard], {
+          // Its message board is on (#85 D19); `off` below has it off.
+          messageBoard: true,
           shells: [
             {
               id: 's1',
@@ -63,7 +70,8 @@ function setup(): InMemoryWorkspaceStore {
             { id: 's2', name: 'Dev', command: '', autostart: false, type: 'shell', runIn: 'w' }
           ]
         }),
-        workspace('ssh', [card('r', 'R', { host: 'me@box' })], { host: 'me@box' })
+        workspace('ssh', [card('r', 'R', { host: 'me@box' })], { host: 'me@box' }),
+        workspace('off', [card('o', 'O')])
       ],
       activeId: 'p'
     }
@@ -309,5 +317,46 @@ describe('board files (#85 D6, AC7)', () => {
       await ask(store, 'r', { command: 'files', card: '.', files: ['/repo/x'], more: 0 }, main)
     ).toEqual({ ok: false, error: INVALID_REQUEST })
     expect(main.reports).toEqual([])
+  })
+})
+
+describe('a message board turned off (#85 D21, AC20)', () => {
+  it('refuses post and messages, and prints nothing for --new and files, which post nothing', async () => {
+    const store = setup()
+    const main = { ...fakeMain(), postFiles: async () => ({ ok: false as const, error: 'posted' }) }
+    expect(MESSAGE_BOARD_OFF).toBe('board: the message board is off for this workspace')
+    for (const command of [
+      { command: 'post', text: 'x' },
+      { command: 'messages', format: 'text' },
+      { command: 'messages', format: 'json', all: true }
+    ] as BoardCommand[]) {
+      expect(await ask(store, 'o', command, main)).toEqual({ ok: false, error: MESSAGE_BOARD_OFF })
+    }
+    expect(await ask(store, 'o', { command: 'messages', format: 'text', new: true }, main)).toEqual(
+      { ok: true, output: '' }
+    )
+    expect(
+      await ask(store, 'o', { command: 'files', card: '.', files: ['/repo/a'], more: 0 }, main)
+    ).toEqual({ ok: true })
+    expect(main.drafts).toEqual([])
+    expect(main.boards.size).toBe(0)
+  })
+
+  it('prints the guide only while the board is on, reading nothing', async () => {
+    const store = setup()
+    const main = fakeMain()
+    const guide: BoardCommand = { command: 'messages', format: 'text', guide: true }
+    expect(await ask(store, 'o', guide, main)).toEqual({ ok: true, output: '' })
+    expect(await ask(store, 'a', guide, main)).toEqual({
+      ok: true,
+      output: `${MESSAGE_BOARD_INSTRUCTION}\n`
+    })
+    expect(main.boards.size).toBe(0)
+    // Turned on, the same workspace answers as any other.
+    store.updateWorkspace('off', { messageBoard: true })
+    expect(await ask(store, 'o', { command: 'post', text: 'x' }, main)).toEqual({
+      ok: true,
+      output: 'm1\n'
+    })
   })
 })

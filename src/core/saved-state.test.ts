@@ -588,6 +588,22 @@ describe('workspace views and card open times in the saved state', () => {
       })
   })
 
+  it('saves a message board turned on and reads anything else as off (#85 D19, AC22)', () => {
+    const s = new InMemoryWorkspaceStore({ initialState: fullState() })
+    ok(s.updateWorkspace(s.getState().workspaces[0].id, { messageBoard: true }))
+    const text = serializeSavedState(s.getState())
+    const [first, second] = JSON.parse(text).state.workspaces
+    expect(first.messageBoard).toBe(true)
+    expect('messageBoard' in second).toBe(false)
+    expect(parseSavedState(text)).toEqual({ ok: true, value: s.getState() })
+    // A file from before #85 has none; a value but true is off, dropping only the key.
+    for (const bad of ['yes', false, 1, null, {}])
+      expect(parseSavedState(fileWith((f) => (f.workspaces[0].messageBoard = bad)))).toEqual({
+        ok: true,
+        value: fullState()
+      })
+  })
+
   it('rejects a view that is not a string', () => {
     expectRejected(fileWith((s) => (s.workspaces[0].view = 1)))
   })

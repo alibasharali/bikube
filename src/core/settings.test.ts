@@ -935,6 +935,25 @@ describe('the Offer to keep Claude Code conversations preference (#80 D6)', () =
   })
 })
 
+describe('the Message board for new workspaces preference (#85 D20, AC21)', () => {
+  const file = (settings: unknown): string => JSON.stringify({ version: 1, settings })
+  const base: Settings = { theme: 'dark', fontSize: 13, fontFamily: 'Menlo', ...NEW_FIELDS }
+
+  it('defaults to off, writing no key for it', () => {
+    expect(parseSettingsFile(file({ theme: 'dark' }), 'linux').settings.messageBoardDefault).toBe(
+      false
+    )
+    expect(JSON.parse(serializeSettings(base)).settings).not.toHaveProperty('messageBoardDefault')
+  })
+
+  it('writes on and reads it back; drops a non-boolean', () => {
+    const text = serializeSettings({ ...base, messageBoardDefault: true })
+    expect(JSON.parse(text).settings.messageBoardDefault).toBe(true)
+    expect(parseSettingsFile(text, 'linux').settings.messageBoardDefault).toBe(true)
+    expect(validateSettings({ ...base, messageBoardDefault: 'yes' }, 'linux')).toBeNull()
+  })
+})
+
 describe('the Orchestrator agent in the settings file (#81 D7, AC5)', () => {
   const file = (settings: unknown): string => JSON.stringify({ version: 1, settings })
   const base: Settings = { theme: 'dark', fontSize: 13, fontFamily: 'Menlo', ...NEW_FIELDS }

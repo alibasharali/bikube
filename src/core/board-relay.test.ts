@@ -265,6 +265,14 @@ describe('BoardRelay: the message board (#85 D5, D7)', () => {
   })
 })
 
+describe('BoardRelay: messages --guide (#85 D21)', () => {
+  it('forwards the guide flag', () => {
+    const command: BoardCommand = { command: 'messages', format: 'text', guide: true }
+    void relay.handle({ v: 1, cardId: 'c1', ...command })
+    expect(sent.map((s) => s.command)).toEqual([command])
+  })
+})
+
 describe('BoardRelay: per-command timeouts (#81 D17, D20)', () => {
   it('waits for each request as long as its command needs, by default', async () => {
     const perCommand = new BoardRelay<Win>(

@@ -513,6 +513,20 @@ describe('post and messages (#85 D5, D7)', () => {
     }
   })
 
+  it('parses the hidden messages --guide, alone, and keeps it out of the usage (#85 D21)', () => {
+    expect(parseBoardArgs(['messages', '--guide'])).toEqual({
+      kind: 'command',
+      command: { command: 'messages', format: 'text', guide: true }
+    })
+    for (const argv of [
+      ['messages', '--guide', '--guide'],
+      ['post', '--guide', 'x']
+    ]) {
+      expect(parseBoardArgs(argv).kind).toBe('usage')
+    }
+    expect(BOARD_USAGE).not.toContain('--guide')
+  })
+
   it('lists them in the usage text', () => {
     const synopsis = BOARD_USAGE.split('\n\n')[0]!
     expect(synopsis).toContain(

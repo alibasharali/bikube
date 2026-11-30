@@ -924,12 +924,17 @@ test('#85 AC18: an SSH card can neither post nor read the message board', async 
   expect(await remoteRun(`${cli} messages`)).toEqual(refused('board: invalid request'))
 })
 
-test("#85 S3, AC18: an SSH workspace's Message board view opens and posts a user comment", async () => {
+test("#85 S3, AC18: an SSH workspace's Message board view opens, turns on and posts a user comment", async () => {
   await launch()
   await createSsh('me@devbox', REMOTE_DIR, 'remote')
   await page.getByTestId('toolbar-message-board').click()
   const view = page.getByTestId('message-board')
   await expect(view.getByTestId('message-board-title')).toHaveText('remote › Message board')
+  // Off until turned on (#85 D19, D21).
+  await expect(view.getByTestId('message-board-off-heading')).toHaveText(
+    'The message board is off for remote'
+  )
+  await view.getByTestId('message-board-turn-on').click()
   await expect(view.getByTestId('message-board-empty')).toHaveText(
     'No messages yet. Agents post here with board post.'
   )

@@ -5,6 +5,7 @@
  */
 import type { BoardCommand } from './board-args'
 import { callingTerminal, type CallingKind } from './board-commands'
+import { MESSAGE_BOARD_INSTRUCTION } from './claude-hooks'
 import type { BoardReply } from './board-protocol'
 import { boardFilePaths } from './changed-files'
 import {
@@ -48,6 +49,13 @@ export const isMessageBoardCommand = (command: BoardCommand): command is Message
 
 /** `board files` names anything but the calling terminal (D6). */
 export const FILES_ONLY_CALLER = 'board: files reports only . (the calling terminal)'
+
+/** `board post` and `board messages` in a workspace whose board is off (#85 D21). */
+export const MESSAGE_BOARD_OFF = 'board: the message board is off for this workspace'
+
+/** Whether the workspace's message board is on (#85 D19): only while `messageBoard` is true. */
+export const messageBoardOn = (workspace: Pick<Workspace, 'messageBoard'>): boolean =>
+  workspace.messageBoard === true
 
 const NOT_AVAILABLE: BoardReply = { ok: false, error: 'board: the message board is not available' }
 
@@ -118,7 +126,9 @@ async function answerFiles(
  * A local terminal's `post`, `messages` or `files` in its own workspace `workspace` (no
  * `--workspace`, D5). `post` checks the post again, adds it with its author and branch and prints its id;
  * `messages` prints D7's selection for the caller (with `new`, only what is newer than its read
- * mark, D8) and marks it as having read the board.
+ * mark, D8) and marks it as having read the board. While the workspace's board is off (D21),
+ * `post` and `messages` are refused, and `messages --new` and `files` (the hooks') do nothing;
+ * the hidden `messages --guide` prints the board's instruction while it is on, nothing while off.
  */
 export async function answerMessageBoard(
   workspace: Workspace,
@@ -126,6 +136,15 @@ export async function answerMessageBoard(
   command: MessageBoardCommand,
   answers: MessageBoardAnswers
 ): Promise<BoardReply> {
+  const on = messageBoardOn(workspace)
+  if (command.command === 'messages' && command.guide) {
+    return { ok: true, output: on ? `${MESSAGE_BOARD_INSTRUCTION}\n` : '' }
+  }
+  if (!on) {
+    if (command.command === 'files') return { ok: true }
+    if (command.command === 'messages' && command.new) return { ok: true, output: '' }
+    return { ok: false, error: MESSAGE_BOARD_OFF }
+  }
   if (command.command === 'files') return answerFiles(workspace, terminalId, command, answers)
   if (command.command === 'post') {
     const checked = checkPost(command)

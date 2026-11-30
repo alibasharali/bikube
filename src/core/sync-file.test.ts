@@ -467,6 +467,21 @@ describe('workspace views and card times in the sync file', () => {
     expect(read.ok && read.workspaces[1]!).not.toHaveProperty('sort')
   })
 
+  it('writes and reads a message board turned on like the view (#85 D19, AC22)', () => {
+    const state: WorkspaceState = {
+      activeId: 'w',
+      workspaces: [workspace('w', 'alpha', { messageBoard: true }), workspace('v', 'beta')]
+    }
+    const board = toSyncBoard(state, HOME)
+    expect(board.workspaces[0]!.messageBoard).toBe(true)
+    expect(board.workspaces[1]!).not.toHaveProperty('messageBoard')
+    const file = JSON.parse(serializeSyncFile(board, new Date(0)))
+    file.board.workspaces[1].messageBoard = 'yes'
+    const read = parseSyncFile(JSON.stringify(file), '/tmp/hb')
+    expect(read.ok && read.workspaces[0]!.messageBoard).toBe(true)
+    expect(read.ok && read.workspaces[1]!).not.toHaveProperty('messageBoard')
+  })
+
   it("never writes or reads a card's last status and usage", () => {
     const usage = {
       input: 1,

@@ -584,6 +584,19 @@ describe('post and messages (#85 D5, D7)', () => {
   })
 })
 
+describe('messages --guide (#85 D21)', () => {
+  it('round-trips the guide flag, refusing anything but true', () => {
+    const guide: BoardCommand = { command: 'messages', format: 'text', guide: true }
+    expect(parseRequestLine(serializeRequest('c', guide))).toEqual({
+      ok: true,
+      request: { v: 1, cardId: 'c', ...guide }
+    })
+    expect(
+      parseRequestLine(line({ v: 1, cardId: 'c', command: 'messages', format: 'text', guide: 1 }))
+    ).toEqual({ ok: false, error: INVALID_REQUEST })
+  })
+})
+
 describe('files (#85 D6)', () => {
   it('round-trips the changed files and their count, refusing a bad shape', () => {
     const files: BoardCommand = { command: 'files', card: '.', files: ['/r/a', '/r/b'], more: 3 }

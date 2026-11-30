@@ -200,6 +200,11 @@ export interface Preferences {
   orchestratorInstructions: string
   /** The file editor's lines wrap at its width (#83 D8), its header's Wrap toggle. */
   editorWrap: boolean
+  /**
+   * The New workspace dialog's Message board switch starts on (#85 D20); it never changes an
+   * existing workspace.
+   */
+  messageBoardDefault: boolean
 }
 
 export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
@@ -241,7 +246,8 @@ export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
   columnCardLimit: COLUMN_CARD_LIMIT,
   sidebarLayout: 'nested',
   orchestratorInstructions: '',
-  editorWrap: false
+  editorWrap: false,
+  messageBoardDefault: false
 })
 
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
@@ -312,7 +318,8 @@ const PREFERENCE_CHECKS: { [K in keyof Preferences]: (v: unknown) => v is Prefer
   sidebarLayout: oneOf(SIDEBAR_LAYOUTS),
   orchestratorInstructions: (v): v is string =>
     typeof v === 'string' && v.length <= MAX_ORCHESTRATOR_INSTRUCTIONS && v === v.trimEnd(),
-  editorWrap: isBoolean
+  editorWrap: isBoolean,
+  messageBoardDefault: isBoolean
 }
 
 export const PREFERENCE_KEYS = Object.keys(PREFERENCE_CHECKS) as (keyof Preferences)[]

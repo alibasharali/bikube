@@ -145,6 +145,8 @@ function readWorkspace(raw: unknown): Workspace | string {
     ...(isWorkspaceView(raw.view) && { view: raw.view }),
     // Missing is the manual order; anything but `recent` is too, dropping only the key (#69 D12).
     ...(raw.sort === 'recent' && { sort: 'recent' as const }),
+    // Missing, as in files from before #85, is off; so is anything but true (D19).
+    ...(raw.messageBoard === true && { messageBoard: true as const }),
     // Missing until its first start; a bad one is dropped, as if it had none (#81 D8).
     ...readOrchestrator(raw.orchestrator)
   }

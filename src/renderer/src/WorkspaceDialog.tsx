@@ -14,6 +14,7 @@ import {
 import { CLAUDE_STARTUP, checkCardStartup } from '../../core/startup-command'
 import { keepKnownRules, type AutoMove, type AutoMoveTrigger } from '../../core/auto-move'
 import { draftStartup, startupDraft, type StartupDraft } from '../../core/startup-form'
+import { MESSAGE_BOARD_SWITCH_LINE } from '../../core/message-board-view'
 import { WORKSPACE_LOGOS, type WorkspaceLogoId } from '../../core/workspace-logos'
 import {
   checkWorktreeSetup,
@@ -91,7 +92,11 @@ function WorkspaceDialog({
   const [view, setView] = useState<WorkspaceViewChoice>(() =>
     workspace ? workspaceViewChoice(workspace) : 'default'
   )
-  const { defaultView } = useSettings()
+  const { defaultView, messageBoardDefault } = useSettings()
+  // Its message board (#85 D19): a new workspace's starts at Settings' default (D20).
+  const [messageBoard, setMessageBoard] = useState<boolean>(() =>
+    workspace ? workspace.messageBoard === true : messageBoardDefault
+  )
   const defaultLabel = VIEWS.find(([v]) => v === defaultView)?.[1] ?? ''
   // How its Kanban columns order their cards (#69 D12): edited here, stored only on Save.
   const [sort, setSort] = useState<WorkspaceSort>(workspace?.sort ?? 'manual')
@@ -137,6 +142,7 @@ function WorkspaceDialog({
         ...(checkedSetup && { worktreeSetup: checkedSetup.value }),
         logo,
         view,
+        messageBoard,
         // A rule whose column went while the dialog was open is off (#42 D2).
         ...(workspace && {
           sort,
@@ -368,6 +374,26 @@ function WorkspaceDialog({
             ))}
           </div>
         </fieldset>
+        <div className="field">
+          <div className="field-switch">
+            <label htmlFor={`${id}-message-board`}>Message board</label>
+            <span className="switch">
+              <input
+                id={`${id}-message-board`}
+                type="checkbox"
+                role="switch"
+                data-testid="workspace-message-board-switch"
+                checked={messageBoard}
+                aria-describedby={`${id}-message-board-hint`}
+                onChange={(e) => setMessageBoard(e.target.checked)}
+              />
+              <span className="switch-track" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="field-hint" id={`${id}-message-board-hint`}>
+            {MESSAGE_BOARD_SWITCH_LINE}
+          </p>
+        </div>
         <StartupField
           draft={startup}
           onChange={(next) => {

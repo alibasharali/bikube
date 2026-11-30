@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   CLAUDE_INSTRUCTION,
   LOCAL_CLAUDE_INSTRUCTION,
+  MESSAGE_BOARD_INSTRUCTION,
   SSH_CLAUDE_INSTRUCTION,
   CLAUDE_INSTRUCTION_FILE,
   CLAUDE_SETTINGS_FILE,
@@ -71,7 +72,7 @@ describe('the Claude settings file (#31 D15)', () => {
     expect(LOCAL_CLAUDE_INSTRUCTION).toContain('"$BIKUBE_BIN/board" create <column> <title>')
   })
 
-  it('tells local cards, and only them, to read and post to the message board (#85 D9, AC6)', () => {
+  it('keeps the message board out of every shipped instruction, for board messages --guide (#85 D9, D21, AC6)', () => {
     for (const text of [
       '"$BIKUBE_BIN/board" messages',
       '"$BIKUBE_BIN/board" post --kind plan',
@@ -80,16 +81,21 @@ describe('the Claude settings file (#31 D15)', () => {
       '--kind done',
       '--kind warning'
     ]) {
-      expect(LOCAL_CLAUDE_INSTRUCTION).toContain(text)
+      expect(MESSAGE_BOARD_INSTRUCTION).toContain(text)
     }
     const shipped = readFileSync(
       join(__dirname, '..', '..', 'resources', 'bin', CLAUDE_INSTRUCTION_FILE),
       'utf8'
     )
-    expect(shipped).toContain('board" messages')
-    expect(shipped).toContain('board" post --kind plan')
-    expect(SSH_CLAUDE_INSTRUCTION).not.toContain('board" messages')
-    expect(SSH_CLAUDE_INSTRUCTION).not.toContain('board" post')
+    for (const text of [shipped, LOCAL_CLAUDE_INSTRUCTION, SSH_CLAUDE_INSTRUCTION]) {
+      expect(text).not.toContain('board" post')
+      expect(text).not.toContain('board" messages')
+    }
+    expect(MESSAGE_BOARD_INSTRUCTION).not.toContain('\\')
+    // The SessionStart hook asks for it, outside the Orchestrator.
+    expect(command('SessionStart')).toContain(
+      '"$BIKUBE_BIN/board" messages --guide </dev/null 2>/dev/null'
+    )
   })
 
   it('tells every card it may have a task description to read (#69 D14)', () => {
@@ -144,7 +150,9 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
     boardLog = join(dir, 'messages.log')
     writeFileSync(
       join(bin, 'board'),
-      `#!/bin/sh\nsleep "\${FAKE_BOARD_SLEEP:-0}"\n` +
+      // A slow board stands in for the backgrounded calls; `messages` (the prompt's news and the
+      // session start's guide, #85 D21) is what Claude waits for, so it answers at once.
+      `#!/bin/sh\n[ "$1" = messages ] || sleep "\${FAKE_BOARD_SLEEP:-0}"\n` +
         `case $1 in files|messages) echo "$*" >> '${boardLog}'; ` +
         `[ "$1" = messages ] && printf '%s' "$FAKE_BOARD_MESSAGES"; echo oops >&2; exit "\${FAKE_BOARD_EXIT:-0}";; esac\n` +
         `case $1 in usage) echo "$*" >> '${usageLog}';; *) echo "$*" >> '${log}';; esac\n` +
@@ -172,6 +180,22 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
     }
     return logged()
+  }
+
+  /** The `files` and `messages` log once it has `count` lines (`files` runs in the background). */
+  const boardLines = (count: number): string[] => {
+    const read = (): string[] => {
+      try {
+        return readFileSync(boardLog, 'utf8').split('\n').slice(0, -1)
+      } catch {
+        return []
+      }
+    }
+    const until = Date.now() + 5000
+    while (read().length < count && Date.now() < until) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+    return read()
   }
 
   /** Runs `event`'s command with `input` on stdin, like Claude Code does. */
@@ -275,6 +299,27 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
         stdout: '',
         stderr: ''
       })
+    })
+
+    it(`prints the message board's guide after the instruction, only from board (${shell}, #85 D21)`, () => {
+      const input = { ...base, hook_event_name: 'SessionStart', source: 'startup' }
+      expect(
+        run(shell, 'SessionStart', input, { FAKE_BOARD_MESSAGES: 'the board guide\n' })
+      ).toEqual({
+        status: 0,
+        stdout: `${CLAUDE_INSTRUCTION}\nthe board guide\n`,
+        stderr: ''
+      })
+      expect(boardLines(1)).toEqual(['messages --guide'])
+      // Off (board prints nothing) or failing: the instruction alone, exit 0.
+      expect(run(shell, 'SessionStart', input, { FAKE_BOARD_EXIT: '1' })).toEqual({
+        status: 0,
+        stdout: `${CLAUDE_INSTRUCTION}\n`,
+        stderr: ''
+      })
+      // Not in the Orchestrator, whose guide lists the commands.
+      run(shell, 'SessionStart', input, { BIKUBE_ORCHESTRATOR: '1' })
+      expect(boardLines(2)).toEqual(['messages --guide', 'messages --guide'])
     })
 
     it(`prints board guide's output in place of the instruction in the Orchestrator (${shell}, #81 D15)`, () => {
@@ -432,21 +477,6 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
   })
 
   describe('the message board (#85 D6, D8)', () => {
-    /** The `files` and `messages` log once it has `count` lines (`files` runs in the background). */
-    const boardLines = (count: number): string[] => {
-      const read = (): string[] => {
-        try {
-          return readFileSync(boardLog, 'utf8').split('\n').slice(0, -1)
-        } catch {
-          return []
-        }
-      }
-      const until = Date.now() + 5000
-      while (read().length < count && Date.now() < until) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
-      }
-      return read()
-    }
     const prompt = { ...base, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }
 
     for (const shell of ['/bin/sh', '/bin/bash']) {
@@ -496,7 +526,8 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
       expect(run('/bin/sh', 'SessionStart', start).status).toBe(0)
       expect(loggedLines(1)).toEqual(['activity . waiting'])
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
-      expect(boardLines(0)).toEqual([])
+      // SessionStart asks only for the message board's guide (#85 D21), never files.
+      expect(boardLines(0)).toEqual(['messages --guide'])
     })
 
     it('has no backslash in the prompt hook', () => {

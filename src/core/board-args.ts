@@ -163,6 +163,8 @@ export type BoardCommand =
       all?: true
       allTime?: true
       new?: true
+      /** The hidden `--guide` (#85 D21): the message board's instruction while it is on. */
+      guide?: true
     }
 
 /** `board wait`'s timeout in seconds (#81 D20): the default, and the range it takes. */
@@ -240,6 +242,7 @@ interface Options {
   all?: true
   allTime?: true
   new?: true
+  guide?: true
 }
 
 /**
@@ -262,8 +265,11 @@ function splitOptions(
   if (name === 'post') valued['--kind'] = 'kind'
   const takesJson = name === 'list' || name === 'workspaces' || name === 'messages'
   // `board messages`' flags (#85 D7, D8).
-  const flags: Record<string, 'all' | 'allTime' | 'new'> =
-    name === 'messages' ? { '--all': 'all', '--all-time': 'allTime', '--new': 'new' } : {}
+  // `--guide` is hidden: the SessionStart hook's (#85 D21), not in the usage text.
+  const flags: Record<string, 'all' | 'allTime' | 'new' | 'guide'> =
+    name === 'messages'
+      ? { '--all': 'all', '--all-time': 'allTime', '--new': 'new', '--guide': 'guide' }
+      : {}
   const options: Options = {}
   const operands: string[] = []
   for (let i = 0; i < args.length; i++) {
@@ -325,7 +331,8 @@ const KNOWN_OPTIONS = new Set([
   '--file',
   '--all',
   '--all-time',
-  '--new'
+  '--new',
+  '--guide'
 ])
 
 const USAGE: BoardArgs = { kind: 'usage', stderr: BOARD_USAGE, exitCode: 2 }
@@ -353,7 +360,8 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
       format,
       ...(options.all && { all: true as const }),
       ...(options.allTime && { allTime: true as const }),
-      ...(options.new && { new: true as const })
+      ...(options.new && { new: true as const }),
+      ...(options.guide && { guide: true as const })
     }
     return { kind: 'command', command }
   }

@@ -73,7 +73,11 @@ function WorkspaceToolbar({
           <span className="workspace-toolbar-label">Agent setup</span>
         </button>
       </Tooltip>
-      <MessageBoardButton workspaceId={workspace.id} onOpen={onMessageBoard} />
+      <MessageBoardButton
+        workspaceId={workspace.id}
+        on={workspace.messageBoard === true}
+        onOpen={onMessageBoard}
+      />
       <Tooltip label="Edit workspace" description="Its name, folder, cards' agent and rules">
         <button
           type="button"
@@ -124,16 +128,19 @@ function WorkspaceToolbar({
 
 /**
  * Message board (#85 D16), with a badge counting agents' messages updated since the user last saw
- * the board on this machine: none at 0, `99+` above 99.
+ * the board on this machine: none at 0, `99+` above 99, and none while the board is off (D21).
  */
 function MessageBoardButton({
   workspaceId,
+  on,
   onOpen
 }: {
   workspaceId: string
+  on: boolean
   onOpen: () => void
 }): React.JSX.Element {
-  const unseen = unseenCount(useMessageBoard(workspaceId))
+  const board = useMessageBoard(workspaceId)
+  const unseen = on ? unseenCount(board) : 0
   const badge = badgeLabel(unseen)
   return (
     <Tooltip label="Message board" description="What this workspace's agents plan, do and changed">

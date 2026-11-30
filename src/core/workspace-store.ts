@@ -223,6 +223,11 @@ export interface Workspace {
    */
   sort?: 'recent'
   /**
+   * Its message board is on (#85 D19); absent while off. Saved and synced like `view`; its
+   * messages are kept while off.
+   */
+  messageBoard?: true
+  /**
    * Its Orchestrator's conversation (#81 D8), absent until its first start: saved and synced like
    * a card's session fields. Local workspaces only use it (D10).
    */
@@ -333,6 +338,8 @@ export interface WorkspaceInput {
   logo?: WorkspaceLogoId | null
   /** Defaults to `default`, following Settings' Default view. */
   view?: WorkspaceViewChoice
+  /** Turns its message board on (#85 D19); off by default. */
+  messageBoard?: boolean
 }
 
 export interface WorkspacePatch {
@@ -355,6 +362,8 @@ export interface WorkspacePatch {
   view?: WorkspaceViewChoice
   /** How its Kanban columns order their cards (#69 D12); no card changes. */
   sort?: WorkspaceSort
+  /** Turns its message board on or off (#85 D19); its messages are kept either way. */
+  messageBoard?: boolean
 }
 
 export type MoveDirection = 'left' | 'right'
@@ -590,7 +599,8 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
       defaultStartup: startup.value,
       shells: [],
       worktreeSetup: setup.value,
-      ...(isWorkspaceView(input.view) && { view: input.view })
+      ...(isWorkspaceView(input.view) && { view: input.view }),
+      ...(input.messageBoard === true && { messageBoard: true as const })
     }
     this.set({
       workspaces: [...this.state.workspaces, workspace],
@@ -662,6 +672,10 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     // And no `sort` key for the manual order (#69 D12).
     if (sort === 'manual') delete updated.sort
     else updated.sort = sort
+    // And no `messageBoard` key while it is off (#85 D19).
+    const messageBoard = patch.messageBoard ?? current.messageBoard === true
+    if (messageBoard) updated.messageBoard = true
+    else delete updated.messageBoard
     this.replace(updated)
     return { ok: true, value: updated }
   }

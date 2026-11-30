@@ -24,6 +24,9 @@ import {
   deleteAuthorQuestion,
   EMPTY_BOARD_TEXT,
   KIND_FILTERS,
+  MESSAGE_BOARD_EXPLANATION,
+  MESSAGE_BOARD_OFF_SETTINGS_LINE,
+  messageBoardOffHeading,
   messageCountLabel,
   messageFileTarget,
   NO_MATCH_TEXT,
@@ -43,6 +46,7 @@ import { useMessageBoard } from './message-boards'
 import { findTerminal } from './orchestrator'
 import { currentKeymap } from './settings'
 import { useRedrawClock } from './status-times'
+import { workspaceStore } from './store'
 import Tooltip from './Tooltip'
 import { dialogOpenIn, useViewWindow } from './view-window'
 
@@ -61,7 +65,9 @@ type Question = { kind: 'author'; group: AuthorGroup } | { kind: 'clear'; count:
  * button, the Author and Kind filter, then the messages grouped by author, live as main pushes
  * each change. Showing it marks the board seen on this machine (`lastSeen`), and keeps doing so
  * while it shows. Back and the Back shortcut go back to the board, the view staying open in the
- * sidebar; Close pane and Close card close it, as its close button does (D17).
+ * sidebar; Close pane and Close card close it, as its close button does (D17). While the
+ * workspace's board is off it shows the off prompt in place of the filter, comment box and
+ * messages, whose Turn on shows the board at once (D21).
  */
 function MessageBoardView({
   workspace,
@@ -164,67 +170,73 @@ function MessageBoardView({
         </Tooltip>
       </header>
       <div className="message-board-body">
-        <div className="message-board-filter" role="group" aria-label="Filter messages">
-          <label className="message-board-author">
-            <span className="message-board-filter-label">Author</span>
-            <select
-              className="settings-input message-board-author-select"
-              data-testid="message-board-author"
-              value={shownFilter.author ?? ALL_AUTHORS}
-              onChange={(e) =>
-                setFilter({
-                  ...shownFilter,
-                  author: e.target.value === ALL_AUTHORS ? null : e.target.value
-                })
-              }
-            >
-              <option value={ALL_AUTHORS}>All</option>
-              {authors.map((a) => (
-                <option key={a.key} value={a.key}>
-                  {a.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="message-board-kinds" role="group" aria-label="Kind">
-            {KIND_FILTERS.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className="agent-setup-filter-chip"
-                aria-pressed={shownFilter.kind === kind}
-                data-testid={`message-board-kind-${kind}`}
-                onClick={() => setFilter({ ...shownFilter, kind })}
-              >
-                {kindLabel(kind)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <CommentBox workspace={workspace} />
-        {total === 0 ? (
-          <p className="message-board-empty" data-testid="message-board-empty">
-            {EMPTY_BOARD_TEXT}
-          </p>
-        ) : groups.length === 0 ? (
-          <p className="message-board-empty" data-testid="message-board-empty">
-            {NO_MATCH_TEXT}
-          </p>
+        {workspace.messageBoard !== true ? (
+          <OffPrompt workspace={workspace} />
         ) : (
-          groups.map((group) => (
-            <AuthorGroupView
-              key={group.key}
-              group={group}
-              workspace={workspace}
-              local={local}
-              onOpen={
-                group.author.id !== undefined && findTerminal(workspace, group.author.id)
-                  ? () => onOpenTerminal(group.author.id!)
-                  : null
-              }
-              onDeleteAll={() => setQuestion({ kind: 'author', group })}
-            />
-          ))
+          <>
+            <div className="message-board-filter" role="group" aria-label="Filter messages">
+              <label className="message-board-author">
+                <span className="message-board-filter-label">Author</span>
+                <select
+                  className="settings-input message-board-author-select"
+                  data-testid="message-board-author"
+                  value={shownFilter.author ?? ALL_AUTHORS}
+                  onChange={(e) =>
+                    setFilter({
+                      ...shownFilter,
+                      author: e.target.value === ALL_AUTHORS ? null : e.target.value
+                    })
+                  }
+                >
+                  <option value={ALL_AUTHORS}>All</option>
+                  {authors.map((a) => (
+                    <option key={a.key} value={a.key}>
+                      {a.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="message-board-kinds" role="group" aria-label="Kind">
+                {KIND_FILTERS.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="agent-setup-filter-chip"
+                    aria-pressed={shownFilter.kind === kind}
+                    data-testid={`message-board-kind-${kind}`}
+                    onClick={() => setFilter({ ...shownFilter, kind })}
+                  >
+                    {kindLabel(kind)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <CommentBox workspace={workspace} />
+            {total === 0 ? (
+              <p className="message-board-empty" data-testid="message-board-empty">
+                {EMPTY_BOARD_TEXT}
+              </p>
+            ) : groups.length === 0 ? (
+              <p className="message-board-empty" data-testid="message-board-empty">
+                {NO_MATCH_TEXT}
+              </p>
+            ) : (
+              groups.map((group) => (
+                <AuthorGroupView
+                  key={group.key}
+                  group={group}
+                  workspace={workspace}
+                  local={local}
+                  onOpen={
+                    group.author.id !== undefined && findTerminal(workspace, group.author.id)
+                      ? () => onOpenTerminal(group.author.id!)
+                      : null
+                  }
+                  onDeleteAll={() => setQuestion({ kind: 'author', group })}
+                />
+              ))
+            )}
+          </>
         )}
       </div>
       {question?.kind === 'author' && (
@@ -252,6 +264,30 @@ function MessageBoardView({
         />
       )}
     </section>
+  )
+}
+
+/**
+ * The off prompt (#85 D21): what the board is and Turn on, which sets the workspace's
+ * `messageBoard`; its messages, kept while off, show again.
+ */
+function OffPrompt({ workspace }: { workspace: Workspace }): React.JSX.Element {
+  return (
+    <div className="message-board-off" data-testid="message-board-off">
+      <h3 className="message-board-off-heading" data-testid="message-board-off-heading">
+        {messageBoardOffHeading(workspace.name)}
+      </h3>
+      <p className="message-board-off-text">{MESSAGE_BOARD_EXPLANATION}</p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        data-testid="message-board-turn-on"
+        onClick={() => workspaceStore.updateWorkspace(workspace.id, { messageBoard: true })}
+      >
+        Turn on
+      </button>
+      <p className="message-board-off-note">{MESSAGE_BOARD_OFF_SETTINGS_LINE}</p>
+    </div>
   )
 }
 

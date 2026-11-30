@@ -149,7 +149,7 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'wait') return ['timeout']
   if (command === 'terminal') return ['show']
   if (command === 'post') return ['files']
-  if (command === 'messages') return ['all', 'allTime', 'new']
+  if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
   if (command === 'files') return ['files', 'more']
   return []
 }
@@ -358,7 +358,7 @@ function asRequest(
     }
     case 'messages': {
       if (!isListFormat(value.format)) return null
-      const flags = ['all', 'allTime', 'new'] as const
+      const flags = ['all', 'allTime', 'new', 'guide'] as const
       if (flags.some((flag) => value[flag] !== undefined && value[flag] !== true)) return null
       return {
         v: 1,
@@ -367,7 +367,8 @@ function asRequest(
         format: value.format,
         ...(value.all === true && { all: true as const }),
         ...(value.allTime === true && { allTime: true as const }),
-        ...(value.new === true && { new: true as const })
+        ...(value.new === true && { new: true as const }),
+        ...(value.guide === true && { guide: true as const })
       }
     }
   }

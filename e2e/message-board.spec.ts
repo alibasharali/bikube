@@ -13,7 +13,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { MESSAGE_BOARD_INSTRUCTION } from '../src/core/claude-hooks'
 import { formatStamp, NEW_MESSAGES_HEADER } from '../src/core/message-board'
+import { MESSAGE_BOARD_OFF } from '../src/core/message-board-answer'
+import { MESSAGE_BOARD_EXPLANATION } from '../src/core/message-board-view'
 import { backToBoard, expectCardOpen, openTerminal } from './card-view'
 import { fakeClaudeHome } from './fake-claude'
 import { launchApp, newDataDir, removeDataDirs } from './launch'
@@ -58,11 +61,21 @@ async function launch(env?: Record<string, string>): Promise<void> {
   ;({ app, page } = await launchApp({ dataDir, ...(env && { env }) }))
 }
 
-async function createWorkspace(name: string): Promise<void> {
+/**
+ * Creates workspace `name` on the repository, its message board turned on (#85 D19) unless
+ * `messageBoard` says otherwise (`default` leaves the dialog's switch as Settings starts it).
+ */
+async function createWorkspace(
+  name: string,
+  messageBoard: boolean | 'default' = true
+): Promise<void> {
   await page.getByTestId('workspace-add').click()
   await plainCards(page)
   await page.getByTestId('workspace-directory').fill(repo)
   await page.getByTestId('workspace-name').fill(name)
+  if (messageBoard !== 'default') {
+    await page.getByTestId('workspace-message-board-switch').setChecked(messageBoard)
+  }
   await page.getByTestId('workspace-submit').click()
   await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
 }
@@ -937,3 +950,158 @@ function textContrast(selector: string): Promise<number> {
     return (hi + 0.05) / (lo + 0.05)
   }, selector)
 }
+
+// Opt-in (#85 S7, D19–D21): a workspace's board is off until turned on; Settings' default for new
+// workspaces; the hooks' guide only while on.
+
+const offPrompt = (): Locator => view().getByTestId('message-board-off')
+const savedSettings = (): Record<string, unknown> => {
+  try {
+    const file = JSON.parse(readFileSync(join(dataDir, 'bikube-settings.json'), 'utf8')) as {
+      settings: Record<string, unknown>
+    }
+    return file.settings
+  } catch {
+    return {}
+  }
+}
+
+test('AC20, AC6: a new workspace starts off: board refuses or prints nothing; Turn on', async () => {
+  await launch()
+  await createWorkspace('P', 'default')
+  await newCard('A')
+  expect(await board('board post x')).toEqual(refused(MESSAGE_BOARD_OFF))
+  expect(await board('board messages')).toEqual(refused(MESSAGE_BOARD_OFF))
+  const silent = { code: 0, stdout: '', stderr: '' }
+  expect(await board('board messages --new')).toEqual(silent)
+  const transcript = join(root, 'off.jsonl')
+  writeFileSync(transcript, changed(1, 'Write', join(repo, 'src/x.ts')))
+  expect(await board(`board files . '${transcript}'`)).toEqual(silent)
+  expect(await board('board messages --guide')).toEqual(silent)
+  // The hidden flag isn't in board help.
+  expect((await board('board help')).stdout).not.toContain('--guide')
+  await back()
+
+  // No badge, though the board holds nothing anyway; the view shows the off prompt.
+  await expect(badge()).toHaveCount(0)
+  await openMessageBoard()
+  await expect(view().getByTestId('message-board-off-heading')).toHaveText(
+    'The message board is off for P'
+  )
+  await expect(offPrompt()).toContainText(MESSAGE_BOARD_EXPLANATION)
+  await expect(offPrompt()).toContainText(
+    'New workspaces can start with it on in Settings > Agents.'
+  )
+  await expect(view().getByTestId('message-comment')).toHaveCount(0)
+  await expect(view().getByTestId('message-board-author')).toHaveCount(0)
+  await view().getByTestId('message-board-turn-on').click()
+  await expect(offPrompt()).toHaveCount(0)
+  await expect(emptyLine()).toHaveText('No messages yet. Agents post here with board post.')
+  await expect.poll(stateFile).toContain('"messageBoard":true')
+
+  await back()
+  await openCard('A')
+  expect((await board('board post x')).code).toBe(0)
+  // AC6: on, the guide prints the message board's instruction.
+  const guide = await board('board messages --guide')
+  expect(guide).toEqual({ code: 0, stdout: `${MESSAGE_BOARD_INSTRUCTION}\n`, stderr: '' })
+  expect(guide.stdout).toContain('board" messages')
+  expect(guide.stdout).toContain('board" post --kind plan')
+})
+
+test("AC6: the fake claude's SessionStart hook gets the board's guide only while it is on", async () => {
+  const fake = fakeClaudeHome(join(root, 'fake'))
+  const hookLog = join(root, 'hook.txt')
+  await launch({ ...fake.env, FAKE_CLAUDE_HOOK_LOG: hookLog })
+  await createWorkspace('P', false)
+  await newCard('C')
+
+  /** Runs the fake claude with Bikube's settings; what its SessionStart hook printed. */
+  const started = async (): Promise<string> => {
+    rmSync(hookLog, { force: true })
+    await run('claude --settings "$BIKUBE_CLAUDE_SETTINGS"')
+    await expect.poll(() => readText(hookLog), { timeout: 15_000 }).not.toBe('')
+    const text = readText(hookLog)
+    await page.keyboard.press('Control+C')
+    return text
+  }
+  const off = await started()
+  expect(off).toContain('board" status .')
+  expect(off).not.toContain('board" post')
+  await back()
+  await page.getByTestId('workspace-edit').click()
+  await page.getByTestId('workspace-message-board-switch').check()
+  await page.getByTestId('workspace-submit').click()
+  await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
+  await openCard('C')
+  const on = await started()
+  expect(on).toContain('board" status .')
+  expect(on).toContain(MESSAGE_BOARD_INSTRUCTION)
+})
+
+test("AC21: Settings' default starts new workspaces on, never an existing one; Edit turns it off and on", async () => {
+  await launch()
+  await createWorkspace('Old', 'default')
+
+  await page.getByTestId('settings-open').click()
+  await page.getByTestId('settings-section-agents').click()
+  const setting = page.getByTestId('settings-message-board-default')
+  await expect(setting).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Message board for new workspaces' })).toBeVisible()
+  await expect(page.getByTestId('settings-dialog')).toContainText(MESSAGE_BOARD_EXPLANATION)
+  expect('messageBoardDefault' in savedSettings()).toBe(false)
+  await setting.click()
+  await expect(setting).toBeChecked()
+  await page.getByTestId('settings-done').click()
+  await expect.poll(() => savedSettings().messageBoardDefault).toBe(true)
+
+  // The New workspace dialog's switch starts on, with its line; the workspace is on.
+  await page.getByTestId('workspace-add').click()
+  await plainCards(page)
+  await expect(page.getByTestId('workspace-message-board-switch')).toBeChecked()
+  await expect(page.getByTestId('workspace-dialog')).toContainText(
+    'Agents share what they plan, do and changed here.'
+  )
+  await page.getByTestId('workspace-directory').fill(repo)
+  await page.getByTestId('workspace-name').fill('New')
+  await page.getByTestId('workspace-submit').click()
+  await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
+  await newCard('A')
+  expect((await board('board post kept')).code).toBe(0)
+  await back()
+  await openMessageBoard()
+  await expect(view().getByTestId('message-text')).toHaveText(['kept'])
+  await back()
+
+  // The existing workspace stays off.
+  const saved = (): { name: string; messageBoard?: boolean }[] =>
+    (
+      JSON.parse(stateFile()) as {
+        state: { workspaces: { name: string; messageBoard?: boolean }[] }
+      }
+    ).state.workspaces
+  await expect
+    .poll(() => saved().map((w) => [w.name, w.messageBoard ?? false]))
+    .toEqual([
+      ['Old', false],
+      ['New', true]
+    ])
+
+  // Edit turns New off: its messages are kept, the prompt shows; on again, they show again.
+  const edit = async (on: boolean): Promise<void> => {
+    await page.getByTestId('workspace-edit').click()
+    const sw = page.getByTestId('workspace-message-board-switch')
+    await expect(sw).toBeChecked({ checked: !on })
+    await sw.setChecked(on)
+    await page.getByTestId('workspace-submit').click()
+    await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
+  }
+  await edit(false)
+  await openMessageBoard()
+  await expect(offPrompt()).toBeVisible()
+  await expect(view().getByTestId('message-text')).toHaveCount(0)
+  await back()
+  await edit(true)
+  await openMessageBoard()
+  await expect(view().getByTestId('message-text')).toHaveText(['kept'])
+})

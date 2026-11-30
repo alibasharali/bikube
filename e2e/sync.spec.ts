@@ -1083,6 +1083,14 @@ const messagesFile = (folder: string): string => join(folder, 'bikube-messages.j
 test('#85 AC17: messages reach the other machine, both of two at once are kept, and a deleted one stays gone', async () => {
   const folder = makeDir('F')
   const { a, b } = await twoSynced(folder)
+  // The board is off until turned on (#85 D19): Turn on on A reaches the sync file, so B (AC20).
+  await a.page.getByTestId('toolbar-message-board').click()
+  await a.page.getByTestId('message-board-turn-on').click()
+  await expect(a.page.getByTestId('message-board-empty')).toBeVisible()
+  await expect
+    .poll(() => readFileSync(join(folder, 'bikube-board.json'), 'utf8'), { timeout: 5000 })
+    .toContain('"messageBoard":true')
+  await backToBoard(a.page)
   await newCard(a.page, 'Poster')
   await expect(card(b.page, 'Poster')).toHaveCount(1)
   await newCard(b.page, 'Reader')

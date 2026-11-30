@@ -1014,3 +1014,27 @@ describe('Your orchestrator instructions in the settings file (#81 D14)', () => 
     }
   })
 })
+
+describe('the Reopen at launch preferences (#84 D7, D8, AC8)', () => {
+  const file = (settings: unknown): string => JSON.stringify({ version: 1, settings })
+  const base: Settings = { theme: 'dark', fontSize: 13, fontFamily: 'Menlo', ...NEW_FIELDS }
+
+  it('default to off and not asked, writing no key for either', () => {
+    const parsed = parseSettingsFile(file({ theme: 'dark' }), 'linux').settings
+    expect(parsed.reopenAtLaunch).toBe(false)
+    expect(parsed.reopenAsked).toBe(false)
+    const written = JSON.parse(serializeSettings(base)).settings
+    expect(written).not.toHaveProperty('reopenAtLaunch')
+    expect(written).not.toHaveProperty('reopenAsked')
+  })
+
+  it('write on and asked and read them back; drop a non-boolean', () => {
+    const text = serializeSettings({ ...base, reopenAtLaunch: true, reopenAsked: true })
+    expect(JSON.parse(text).settings).toMatchObject({ reopenAtLaunch: true, reopenAsked: true })
+    const parsed = parseSettingsFile(text, 'linux').settings
+    expect(parsed.reopenAtLaunch).toBe(true)
+    expect(parsed.reopenAsked).toBe(true)
+    expect(validateSettings({ ...base, reopenAtLaunch: 'yes' }, 'linux')).toBeNull()
+    expect(validateSettings({ ...base, reopenAsked: 1 }, 'linux')).toBeNull()
+  })
+})

@@ -21,6 +21,7 @@ import {
 import { activeTab, workspaceTabs } from '../../core/editor-tabs'
 import { nextWaitingCard } from '../../core/waiting'
 import { showViewPrompt } from '../../core/view-prompt'
+import { noteReopenViews } from './reopen-writer'
 import { onOpenRequest, setLookingAt, waitingQueue } from './attention'
 import { startInBackground } from './background-shells'
 import { onBoardPalette } from './board-palette'
@@ -142,6 +143,8 @@ function App(): React.JSX.Element {
   // whatever the workspace shows, until its close button closes it. Runtime only.
   const [openSetups, setOpenSetups] = useState<readonly string[]>([])
   const agentSetupIds = openSetups.filter((id) => workspaces.some((w) => w.id === id))
+  // Reopen at launch's record keeps each workspace's view and open Agent setup rows (#84 D1.5).
+  useEffect(() => noteReopenViews(views, openSetups), [views, openSetups])
   const showAgentSetup = useCallback(
     (workspaceId: string) => {
       setOpenSetups((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))

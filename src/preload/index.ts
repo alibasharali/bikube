@@ -161,6 +161,11 @@ const api: BikubeApi = {
     list: () => ipcRenderer.invoke(IPC.draftsList),
     dirty: (count) => ipcRenderer.send(IPC.draftsDirty, count)
   },
+  reopen: {
+    read: () => ipcRenderer.invoke(IPC.reopenRead),
+    save: (record) => ipcRenderer.send(IPC.reopenSave, record),
+    delete: () => ipcRenderer.send(IPC.reopenDelete)
+  },
   claudeRetention: {
     read: () => ipcRenderer.invoke(IPC.claudeRetentionRead),
     set: () => ipcRenderer.invoke(IPC.claudeRetentionSet)

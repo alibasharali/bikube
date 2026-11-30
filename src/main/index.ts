@@ -20,6 +20,7 @@ import { registerEditors } from './editors'
 import { registerAgentSetup } from './agent-setup'
 import { registerEditorFiles } from './editor-files'
 import { registerDrafts, workspaceIds } from './drafts'
+import { registerReopen } from './reopen'
 import { registerAgentTab } from './agent-tab'
 import { registerClaudeRetention } from './claude-retention'
 import { enableGlobalShortcutsPortal, registerGlobalShortcut } from './global-shortcut'
@@ -196,6 +197,8 @@ function startApp(): void {
   // Dirty editor tabs' drafts of workspaces on neither board go (#83 D11).
   const drafts = registerDrafts()
   void sync.launched.then(() => drafts.store.prune(workspaceIds(localBoard, state.load())))
+  // Reopen at launch's record (#84 D5), this machine's only.
+  registerReopen()
   registerAgentTab()
   registerClaudeRetention()
   const updates = registerUpdates(() => terminals.sessionCount)

@@ -13,6 +13,7 @@ import { startInstalledEditors } from './installed-editors'
 import { listenForBoardRequests } from './board-requests'
 import { startTranscriptBackups } from './transcript-backups'
 import { startEditorDrafts } from './editor-drafts'
+import { startReopenWriter } from './reopen-writer'
 import { loadGhosttyConfig } from './ghostty'
 import { loadHomeDir } from './home'
 import { loadSettingsStore, settingsStore } from './settings'
@@ -48,6 +49,8 @@ void Promise.all([
   startInstalledEditors()
   startAutoMoves()
   startTemporaryShells()
+  // Reopen at launch's record (#84 D6), kept from here on.
+  startReopenWriter()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

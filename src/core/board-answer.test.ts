@@ -1327,16 +1327,31 @@ describe('board guide (#81 D13, D16)', () => {
     let text = 'Always use worktrees.'
     expect(ask(store, 'orchestrator:alpha', () => text)).toEqual({
       ok: true,
-      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', 'Always use worktrees.')
+      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', 'Always use worktrees.', false)
     })
     text = ''
     expect(ask(store, 'orchestrator:alpha', () => text)).toEqual({
       ok: true,
-      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', '')
+      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', '', false)
     })
     expect(ask(store, 'orchestrator:alpha')).toEqual({
       ok: true,
-      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', '')
+      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', '', false)
+    })
+  })
+
+  it("prints the message board's lines only while the workspace's board is on (#85 D21)", () => {
+    const store = setup()
+    store.ensureOrchestrator('alpha')
+    store.updateWorkspace('alpha', { messageBoard: true })
+    expect(ask(store, 'orchestrator:alpha')).toEqual({
+      ok: true,
+      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', '', true)
+    })
+    store.updateWorkspace('alpha', { messageBoard: false })
+    expect(ask(store, 'orchestrator:alpha')).toEqual({
+      ok: true,
+      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', '', false)
     })
   })
 
@@ -1346,11 +1361,11 @@ describe('board guide (#81 D13, D16)', () => {
     const shellId = shell.ok ? shell.value.id : ''
     expect(ask(store, 'c-api', () => 'Mine.')).toEqual({
       ok: true,
-      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', 'Mine.')
+      output: orchestratorGuide('alpha', '/tmp/bikube-alpha', 'Mine.', false)
     })
     expect(ask(store, shellId)).toEqual({
       ok: true,
-      output: orchestratorGuide('beta', '/tmp/bikube-beta', '')
+      output: orchestratorGuide('beta', '/tmp/bikube-beta', '', false)
     })
     const remote = new InMemoryWorkspaceStore({
       initialState: {

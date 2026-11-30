@@ -111,12 +111,16 @@ function MessageBoardView({
 
   const id = workspace.id
   const board = useMessageBoard(id)
-  // Seen when it shows, and again whenever something new arrives while it shows (D16).
+  // Seen when it shows, and again whenever something new arrives while it shows (D16); never
+  // while the board is off, whose prompt shows no message (D21).
+  const on = workspace.messageBoard === true
   const unseen = unseenCount(board)
-  useEffect(() => window.bikube.messages.seen(id), [id])
   useEffect(() => {
-    if (unseen > 0) window.bikube.messages.seen(id)
-  }, [id, unseen])
+    if (on) window.bikube.messages.seen(id)
+  }, [id, on])
+  useEffect(() => {
+    if (on && unseen > 0) window.bikube.messages.seen(id)
+  }, [id, on, unseen])
 
   const [filter, setFilter] = useState<MessageFilter>(ALL_MESSAGES)
   const authors = authorOptions(board)
@@ -144,15 +148,18 @@ function MessageBoardView({
             {messageCountLabel(total)}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-small"
-          data-testid="message-board-clear"
-          disabled={total === 0}
-          onClick={() => setQuestion({ kind: 'clear', count: total })}
-        >
-          Clear board
-        </button>
+        {/* None while off: its kept messages aren't shown (D21). */}
+        {on && (
+          <button
+            type="button"
+            className="btn btn-small"
+            data-testid="message-board-clear"
+            disabled={total === 0}
+            onClick={() => setQuestion({ kind: 'clear', count: total })}
+          >
+            Clear board
+          </button>
+        )}
         <Tooltip
           label="Close Message board"
           description="Takes it out of the sidebar; the toolbar opens it again"
@@ -170,7 +177,7 @@ function MessageBoardView({
         </Tooltip>
       </header>
       <div className="message-board-body">
-        {workspace.messageBoard !== true ? (
+        {!on ? (
           <OffPrompt workspace={workspace} />
         ) : (
           <>

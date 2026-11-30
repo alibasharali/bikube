@@ -154,18 +154,37 @@ characters) saying what you did or what you are waiting for. Do it silently.
   on it.
 `
 
+/** The guide's message-board command entries (#85 D9), ending before `## How to`. */
+const MESSAGE_BOARD_COMMANDS = /\n- board messages \[[^]*?(?=\n\n## How to\n)/
+/** The guide's message-board advice (#85 D9): the first How to entry. */
+const MESSAGE_BOARD_ADVICE = /\n- Before handing out work, run board messages[^]*?(?=\n- )/
+
+/**
+ * The guide without its message-board lines (#85 D21), for a workspace whose board is off; the
+ * shipped template is the on-board text.
+ */
+const withoutMessageBoard = (guide: string): string =>
+  guide.replace(MESSAGE_BOARD_COMMANDS, '').replace(MESSAGE_BOARD_ADVICE, '')
+
 /**
  * What `board guide` prints (D13): the guide with `name` and `folder` put in, then, when the user's
- * `instructions` aren't empty, `## Your instructions` and that text.
+ * `instructions` aren't empty, `## Your instructions` and that text. Its message-board lines only
+ * while the workspace's board is on (`messageBoard`, #85 D21).
  */
-export function orchestratorGuide(name: string, folder: string, instructions: string): string {
+export function orchestratorGuide(
+  name: string,
+  folder: string,
+  instructions: string,
+  messageBoard: boolean
+): string {
   // One pass, so a name or folder holding a placeholder is put in as written.
   const values: Record<string, string> = {
     [WORKSPACE]: name,
     [WORKSPACE_ARG]: shellQuoted(name),
     [FOLDER]: folder
   }
-  const guide = ORCHESTRATOR_GUIDE.replace(
+  const template = messageBoard ? ORCHESTRATOR_GUIDE : withoutMessageBoard(ORCHESTRATOR_GUIDE)
+  const guide = template.replace(
     /\{\{(?:WORKSPACE|WORKSPACE_ARG|FOLDER)\}\}/g,
     (placeholder) => values[placeholder]
   )

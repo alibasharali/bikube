@@ -42,6 +42,7 @@ import { transcriptBackupTarget } from './transcript-backup-target'
 import {
   answerMessageBoard,
   isMessageBoardCommand,
+  messageBoardOn,
   type MessageBoardAnswers
 } from './message-board-answer'
 import type { ClaudeUsage } from './claude-usage-types'
@@ -212,7 +213,8 @@ function answerDriving(
     const output = orchestratorGuide(
       workspace.name,
       workspace.directory,
-      answers.instructions?.() ?? ''
+      answers.instructions?.() ?? '',
+      messageBoardOn(workspace)
     )
     return { ok: true, output }
   }

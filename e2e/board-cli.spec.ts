@@ -940,7 +940,7 @@ test('#81 AC7: every terminal runs guide, palette and start; help lists them wit
   async function drive(title: string): Promise<void> {
     expect(await board(proj, 'board guide')).toEqual({
       code: 0,
-      stdout: orchestratorGuide('Proj', proj, ''),
+      stdout: orchestratorGuide('Proj', proj, '', false),
       stderr: ''
     })
     const listed = await board(proj, 'board palette list')

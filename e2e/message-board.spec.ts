@@ -978,6 +978,12 @@ test('AC20, AC6: a new workspace starts off: board refuses or prints nothing; Tu
   writeFileSync(transcript, changed(1, 'Write', join(repo, 'src/x.ts')))
   expect(await board(`board files . '${transcript}'`)).toEqual(silent)
   expect(await board('board messages --guide')).toEqual(silent)
+  // The Orchestrator's guide leaves the board's lines out while off (D21).
+  const offGuide = await board('board guide')
+  expect(offGuide.code).toBe(0)
+  expect(offGuide.stdout).toContain('board palette run')
+  expect(offGuide.stdout).not.toContain('board post')
+  expect(offGuide.stdout).not.toContain('board messages')
   // The hidden flag isn't in board help.
   expect((await board('board help')).stdout).not.toContain('--guide')
   await back()
@@ -994,8 +1000,11 @@ test('AC20, AC6: a new workspace starts off: board refuses or prints nothing; Tu
   )
   await expect(view().getByTestId('message-comment')).toHaveCount(0)
   await expect(view().getByTestId('message-board-author')).toHaveCount(0)
+  // No Clear board while off (D21).
+  await expect(view().getByTestId('message-board-clear')).toHaveCount(0)
   await view().getByTestId('message-board-turn-on').click()
   await expect(offPrompt()).toHaveCount(0)
+  await expect(view().getByTestId('message-board-clear')).toBeVisible()
   await expect(emptyLine()).toHaveText('No messages yet. Agents post here with board post.')
   await expect.poll(stateFile).toContain('"messageBoard":true')
 
@@ -1007,6 +1016,10 @@ test('AC20, AC6: a new workspace starts off: board refuses or prints nothing; Tu
   expect(guide).toEqual({ code: 0, stdout: `${MESSAGE_BOARD_INSTRUCTION}\n`, stderr: '' })
   expect(guide.stdout).toContain('board" messages')
   expect(guide.stdout).toContain('board" post --kind plan')
+  // And the Orchestrator's guide lists the board's commands again.
+  const onGuide = await board('board guide')
+  expect(onGuide.stdout).toContain('board post --kind plan')
+  expect(onGuide.stdout).toContain('Before handing out work, run board messages')
 })
 
 test("AC6: the fake claude's SessionStart hook gets the board's guide only while it is on", async () => {
@@ -1087,6 +1100,12 @@ test("AC21: Settings' default starts new workspaces on, never an existing one; E
       ['New', true]
     ])
 
+  // An agent's post the user hasn't seen: the badge counts it.
+  await openCard('A')
+  expect((await board('board post unseen')).code).toBe(0)
+  await back()
+  await expect(badge()).toHaveText('1')
+
   // Edit turns New off: its messages are kept, the prompt shows; on again, they show again.
   const edit = async (on: boolean): Promise<void> => {
     await page.getByTestId('workspace-edit').click()
@@ -1097,11 +1116,15 @@ test("AC21: Settings' default starts new workspaces on, never an existing one; E
     await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
   }
   await edit(false)
+  await expect(badge()).toHaveCount(0)
   await openMessageBoard()
   await expect(offPrompt()).toBeVisible()
   await expect(view().getByTestId('message-text')).toHaveCount(0)
   await back()
+  // The off prompt marked nothing seen (D21): on again, the badge still counts the post.
   await edit(true)
+  await expect(badge()).toHaveText('1')
   await openMessageBoard()
-  await expect(view().getByTestId('message-text')).toHaveText(['kept'])
+  await expect(view().getByTestId('message-text')).toHaveText(['unseen', 'kept'])
+  await expect(badge()).toHaveCount(0)
 })

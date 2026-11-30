@@ -19,8 +19,10 @@ import {
   keepWorkspaces,
   NO_TABS,
   openTab,
+  placeTabs,
   refPath,
   selectTab,
+  type EditorTab,
   type EditorTabsMemory
 } from '../../core/editor-tabs'
 import {
@@ -33,6 +35,7 @@ import {
   type EditorNotice
 } from '../../core/editor-sync'
 import { isMarkdownPath } from '../../core/markdown-render'
+import type { ReopenTabs } from '../../core/reopen-record'
 
 /**
  * What an open tab holds (#83 D3, D7): main's read, and once shown as text its CodeMirror state,
@@ -183,6 +186,12 @@ export interface EditorFiles {
    * the others' drafts; then checks the files against the drafts' bases (D13).
    */
   restore(drafts: readonly EditorDraft[], workspaceIds: readonly string[]): Promise<void>
+  /**
+   * Reopens a workspace's recorded tabs (#84 D1.5) in their order with the active one and each
+   * Markdown tab's mode, the editor not shown: a refused file is skipped (D2), a missing one opens
+   * as an open shows it, and a tab already open (a draft's, restored first) keeps what it holds.
+   */
+  restoreTabs(workspaceId: string, tabs: ReopenTabs): Promise<void>
 }
 
 /**
@@ -657,6 +666,31 @@ export function createEditorFiles(
         set(next)
       }
       await files.check()
+    },
+    async restoreTabs(workspaceId: string, recorded: ReopenTabs): Promise<void> {
+      const opened: { tab: EditorTab; read: EditorDoc['read']; mode?: MarkdownMode }[] = []
+      for (const item of recorded.items) {
+        const result = await read(item.ref)
+        if (result.kind === 'refused') continue
+        const id = result.kind === 'missing' ? refPath(item.ref) : result.realPath
+        opened.push({ tab: { id, ref: item.ref }, read: result, mode: item.markdown })
+      }
+      for (const { tab, read: result } of opened) {
+        const k = key(workspaceId, tab.id)
+        if (docs.has(k)) continue
+        docs.set(k, { read: result, state: null })
+        statuses.delete(k)
+      }
+      const next = placeTabs(
+        memory,
+        workspaceId,
+        opened.map((o) => o.tab),
+        recorded.active ?? null
+      )
+      for (const { tab, mode } of opened) {
+        if (mode === 'edit' && isMarkdownPath(tab.id)) editing.add(key(workspaceId, tab.id))
+      }
+      set(next)
     }
   }
   return files

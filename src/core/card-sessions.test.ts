@@ -369,6 +369,31 @@ describe('CardSessions', () => {
     expect(screens.get('c1')!.readOnly).toBe(true)
   })
 
+  it('starts in its fallback folder when its own was refused (#84 D1.3)', async () => {
+    sessions.start({ ...card('t1', '/gone'), fallbackDirectory: '/tmp/ws' })
+    api.spawns[0].resolve({ ok: false, reason: 'working directory not found' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.spawns.map((s) => s.cwd)).toEqual(['/gone', '/tmp/ws'])
+    expect(sessions.runState('t1')).toEqual({ kind: 'running' })
+    api.spawns[1].resolve({ ok: true, id: 's1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sessions.runState('t1')).toEqual({ kind: 'running' })
+    expect(sessions.sessionId('t1')).toBe('s1')
+  })
+
+  it("shows Couldn't start when the fallback folder is refused too", async () => {
+    sessions.start({ ...card('t1', '/gone'), fallbackDirectory: '/gone2' })
+    api.spawns[0].resolve({ ok: false, reason: 'working directory not found' })
+    await vi.advanceTimersByTimeAsync(0)
+    api.spawns[1].resolve({ ok: false, reason: 'working directory not found' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.spawns).toHaveLength(2)
+    expect(sessions.runState('t1')).toEqual({
+      kind: 'failed',
+      reason: 'working directory not found'
+    })
+  })
+
   it("shows Couldn't start when the spawn call itself fails", async () => {
     api.spawn = () => Promise.reject(new Error('boom'))
     sessions.start(card('c1', '/tmp/a'))

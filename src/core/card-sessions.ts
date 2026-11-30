@@ -71,7 +71,13 @@ export interface CardRef {
 }
 
 /** A card as it is when it starts: its startup command is read then (#5 D7). */
-export interface StartingCard extends CardRef, StartupState {}
+export interface StartingCard extends CardRef, StartupState {
+  /**
+   * Where its shell starts when main refuses `directory` (#84 D1.3: a reopened temporary shell's
+   * recorded folder gone since launch): the workspace folder. None tries no other folder.
+   */
+  fallbackDirectory?: string
+}
 
 export type { SetupState }
 
@@ -254,15 +260,21 @@ export class CardSessions<S extends CardScreen> {
     // meanwhile is killed once its session arrives, like one closed while starting (#22 D2).
     // A kept card's save is read and written first (#46 D5); a failed read restores nothing, and
     // a card deleted during the read spawns nothing.
-    const spawn = (): void => {
+    const spawn = (directory = card.directory): void => {
       const { cols, rows } = screen
       this.router.spawn(
         cols,
         rows,
-        card.directory,
+        directory,
         card.id,
         (result) => {
-          if (!result.ok) return failed(result.reason)
+          if (!result.ok) {
+            const fallback = card.fallbackDirectory
+            if (current() && fallback !== undefined && directory !== fallback) {
+              return spawn(fallback)
+            }
+            return failed(result.reason)
+          }
           if (!current()) return this.api.kill(result.id)
           entry.sessionId = result.id
           const early = this.router.adopt(result.id, {

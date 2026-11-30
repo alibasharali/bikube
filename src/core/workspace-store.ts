@@ -143,6 +143,11 @@ export interface Card {
   lastUsage?: ClaudeUsage
   /** Only a workspace shell's card-shaped record (never stored): see `StartupState`. */
   exitAfterStartup?: boolean
+  /**
+   * Only a reopened temporary shell's card-shaped record (never stored): where it starts when its
+   * own folder is refused (#84 D1.3), the workspace folder.
+   */
+  fallbackDirectory?: string
   /** Only the Orchestrator's card-shaped record (never stored): see `StartupState` (#81 D15). */
   firstPrompt?: string
 }
@@ -263,6 +268,17 @@ export interface WorkspaceShell {
    * it stops, never saved or synced. Runtime only; absent for every other shell.
    */
   temporary?: true
+  /**
+   * The folder a temporary shell reopened at launch starts in (#84 D1.3): its last reported local
+   * directory. Runtime only, like the shell; absent for the workspace folder and every other shell.
+   */
+  directory?: string
+}
+
+/** A temporary shell reopened at launch (#84 D1.3): its old name while free, and its folder. */
+export interface TemporaryShellOptions {
+  name?: string
+  directory?: string
 }
 
 export type ShellType = 'shell' | 'trigger'
@@ -421,9 +437,14 @@ export interface WorkspaceStore {
    */
   /**
    * A temporary `Terminal N` (#66 D2), typing `command` (one line, checked like a named shell's)
-   * after its start when given (#81 D22).
+   * after its start when given (#81 D22); reopened at launch (#84 D1.3), named `options.name`
+   * while no shell of the workspace is, and started in `options.directory`.
    */
-  createTemporaryShell(workspaceId: string, command?: string): Result<WorkspaceShell>
+  createTemporaryShell(
+    workspaceId: string,
+    command?: string,
+    options?: TemporaryShellOptions
+  ): Result<WorkspaceShell>
   updateShell(workspaceId: string, shellId: string, input: ShellInput): Result<WorkspaceShell>
   /**
    * Where the shell runs from its next start: a worktree card of the workspace, or null for the
@@ -868,10 +889,18 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     return { ok: true, value: shell }
   }
 
-  createTemporaryShell(workspaceId: string, command = ''): Result<WorkspaceShell> {
+  createTemporaryShell(
+    workspaceId: string,
+    command = '',
+    options: TemporaryShellOptions = {}
+  ): Result<WorkspaceShell> {
     const ws = this.find(workspaceId)
     if (!ws) return unknownWorkspace()
-    const name = temporaryShellName(ws.shells)
+    const wanted = options.name?.trim()
+    const name =
+      wanted && wanted.length <= MAX_SHELL_NAME_LENGTH && !ws.shells.some((s) => s.name === wanted)
+        ? wanted
+        : temporaryShellName(ws.shells)
     const checked = checkShell({ name, command, autostart: false })
     if (!checked.ok) return checked
     const shell: WorkspaceShell = {
@@ -880,7 +909,8 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
       command: checked.value.command,
       autostart: false,
       type: 'shell',
-      temporary: true
+      temporary: true,
+      ...(options.directory !== undefined && { directory: options.directory })
     }
     this.replace({ ...ws, shells: [...ws.shells, shell] })
     return { ok: true, value: shell }

@@ -688,3 +688,99 @@ describe('lone CRs, a stuck question and text too large to save (#83 D7, D11, D1
     })
   })
 })
+
+describe('reopening tabs at launch (#84 D1.5, D2)', () => {
+  it('opens the recorded tabs in order with the active one and Markdown modes, the editor not shown', async () => {
+    const reads = new Map<string, EditorReadResult>([
+      ['a.ts', text('/real/a.ts')],
+      ['README.md', text('/real/README.md', '# Hi\n')],
+      ['doc.md', text('/real/doc.md', '# Doc\n')]
+    ])
+    const files = createEditorFiles(
+      async (r) => reads.get(r.path) ?? { kind: r.path === 'gone.ts' ? 'missing' : 'refused' }
+    )
+    const shown = vi.fn()
+    files.onShow(shown)
+    await files.restoreTabs('w', {
+      active: '/real/README.md',
+      items: [
+        { ref: ref('a.ts') },
+        { ref: ref('README.md'), markdown: 'preview' },
+        // Refused now (a listed file Agent setup no longer lists): skipped.
+        { ref: ref('../outside.ts') },
+        { ref: ref('doc.md'), markdown: 'edit' },
+        // Gone: a tab by its path, as an open would show it.
+        { ref: ref('gone.ts') }
+      ]
+    })
+    expect(workspaceTabs(files.get(), 'w').tabs.map((t) => t.id)).toEqual([
+      '/real/a.ts',
+      '/real/README.md',
+      '/real/doc.md',
+      '/repo/gone.ts'
+    ])
+    expect(activeTab(files.get(), 'w')?.id).toBe('/real/README.md')
+    expect(files.mode('w', '/real/README.md')).toBe('preview')
+    expect(files.mode('w', '/real/doc.md')).toBe('edit')
+    expect(files.doc('w', '/repo/gone.ts')?.read).toEqual({ kind: 'missing' })
+    expect(shown).not.toHaveBeenCalled()
+  })
+
+  it('keeps a tab restored from its draft, dirty with its text, in its recorded place', async () => {
+    const reads = new Map<string, EditorReadResult>([
+      ['a.ts', text('/real/a.ts')],
+      ['b.ts', text('/real/b.ts')]
+    ])
+    const files = createEditorFiles(async (r) => reads.get(r.path)!)
+    await files.restore(
+      [
+        {
+          workspaceId: 'w',
+          ref: ref('b.ts'),
+          realPath: '/real/b.ts',
+          text: 'unsaved\n',
+          eol: 'lf',
+          bom: false,
+          base
+        }
+      ],
+      ['w']
+    )
+    await files.restoreTabs('w', {
+      active: '/real/a.ts',
+      items: [{ ref: ref('a.ts') }, { ref: ref('b.ts') }]
+    })
+    expect(workspaceTabs(files.get(), 'w').tabs.map((t) => t.id)).toEqual([
+      '/real/a.ts',
+      '/real/b.ts'
+    ])
+    expect(activeTab(files.get(), 'w')?.id).toBe('/real/a.ts')
+    expect(files.text('w', '/real/b.ts')).toBe('unsaved\n')
+    expect(files.status('w', '/real/b.ts').dirty).toBe(true)
+  })
+
+  it('keeps a draft tab the record never named after the recorded ones', async () => {
+    const files = createEditorFiles(async (r) => text(`/real/${r.path}`))
+    await files.restore(
+      [
+        {
+          workspaceId: 'w',
+          ref: ref('z.ts'),
+          realPath: '/real/z.ts',
+          text: 'z\n',
+          eol: 'lf',
+          bom: false,
+          base
+        }
+      ],
+      ['w']
+    )
+    await files.restoreTabs('w', { items: [{ ref: ref('a.ts') }] })
+    expect(workspaceTabs(files.get(), 'w').tabs.map((t) => t.id)).toEqual([
+      '/real/a.ts',
+      '/real/z.ts'
+    ])
+    // No recorded active tab: the one in front stays.
+    expect(activeTab(files.get(), 'w')?.id).toBe('/real/z.ts')
+  })
+})

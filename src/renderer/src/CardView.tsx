@@ -12,6 +12,7 @@ import {
   startCard,
   startNewConversation
 } from './card-actions'
+import { useReopenPending } from './reopen-pending'
 import { checkClaudeRetention, useClaudeRetention } from './claude-retention'
 import { useConversationCheck, type ConversationCheck } from './conversation-checks'
 import { usePendingWorktree, type PendingWorktreeRun } from './pending-worktrees'
@@ -410,9 +411,18 @@ function CardView({
   const conversation = useConversationCheck(card.id)
   const awaitingConversation = conversation !== undefined && runState.kind !== 'running'
 
+  // Reopened at launch and not started yet (#84 D3): shown, it starts now, as an open would.
+  const reopenPending = useReopenPending(card.id)
+  useEffect(() => {
+    if (reopenPending) startCard(workspaceId, card.id)
+  }, [reopenPending, workspaceId, card.id])
+
   // When the shell exits the card is Stopped and the view goes back to the board (#5 D6).
   const stopped =
-    runState.kind === 'stopped' && pendingRun === undefined && conversation === undefined
+    runState.kind === 'stopped' &&
+    pendingRun === undefined &&
+    conversation === undefined &&
+    !reopenPending
   useEffect(() => {
     if (stopped) onBack()
   }, [stopped, onBack])

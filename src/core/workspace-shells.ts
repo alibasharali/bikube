@@ -16,11 +16,17 @@ export function shellWorktreeCard(workspace: Workspace, shell: WorkspaceShell): 
 
 /** `shell` as a card in the folder it runs in. */
 export function shellCard(workspace: Workspace, shell: WorkspaceShell): Card {
+  const worktree = shellWorktreeCard(workspace, shell)?.directory
+  // A reopened temporary shell's folder (#84 D1.3), else the workspace folder: checked at launch,
+  // and again by main at its start, which may come much later.
+  const own = worktree === undefined && shell.temporary ? shell.directory : undefined
   return {
     id: shell.id,
     columnId: '',
     title: shell.name,
-    directory: shellWorktreeCard(workspace, shell)?.directory ?? workspace.directory,
+    directory: worktree ?? own ?? workspace.directory,
+    ...(own !== undefined &&
+      own !== workspace.directory && { fallbackDirectory: workspace.directory }),
     ...(workspace.host !== undefined && { host: workspace.host }),
     startup: shell.command ? { kind: 'custom', command: shell.command } : { kind: 'shell' },
     // A trigger exits when its command ends, with the command's exit code.

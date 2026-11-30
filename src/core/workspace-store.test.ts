@@ -11,6 +11,7 @@ import {
   type Result,
   type Workspace
 } from './workspace-store'
+import { shellCard } from './workspace-shells'
 
 function make(validateDirectory?: (d: string) => string | null): InMemoryWorkspaceStore {
   return new InMemoryWorkspaceStore({ validateDirectory })
@@ -1475,6 +1476,19 @@ describe('temporary shells (#66 D2, D3)', () => {
       error: { field: 'command', message: 'Command must be one line' }
     })
     expect(s.getState().workspaces[0].shells).toHaveLength(1)
+  })
+
+  it('takes a name while free and a folder to start in when reopened (#84 D1.3)', () => {
+    const s = make()
+    const w = create(s, 'alpha')
+    const two = ok(s.createTemporaryShell(w.id, '', { name: 'Terminal 2', directory: '/tmp' }))
+    expect(two).toMatchObject({ name: 'Terminal 2', directory: '/tmp', temporary: true })
+    expect(shellCard(s.getState().workspaces[0], two).directory).toBe('/tmp')
+    // A taken name gets the next free one; a new one keeps the workspace folder.
+    const again = ok(s.createTemporaryShell(w.id, '', { name: 'Terminal 2' }))
+    expect(again.name).toBe('Terminal 1')
+    expect('directory' in again).toBe(false)
+    expect(shellCard(s.getState().workspaces[0], again).directory).toBe(w.directory)
   })
 
   it('stays temporary when edited', () => {

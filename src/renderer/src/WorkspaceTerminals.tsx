@@ -1,9 +1,9 @@
-import { AppWindow, Blocks } from 'lucide-react'
-import { statusLabel } from '../../core/activity'
+import { AppWindow, Blocks, X } from 'lucide-react'
 import { AGENT_PRESETS, isAgentKind } from '../../core/agent-presets'
-import type { OpenTerminal } from '../../core/open-terminals'
+import { terminalStatusLabel, type OpenTerminal } from '../../core/open-terminals'
 import { formatAge } from '../../core/status-time'
 import { ToolIcon } from './AgentLogo'
+import { closeCard } from './card-actions'
 import { useCardStatus } from './card-terminals'
 import { useInWindow } from './card-windows'
 import { SMALL_ICON } from './icons'
@@ -152,7 +152,8 @@ function FileRow({
 }
 
 /**
- * A running card's or shell's row. In the Split sidebar's Agents section (#79 D5) it also names
+ * A running card's or shell's row; one reopened at launch and not started yet (#84 D3) is muted,
+ * `Not started`, with a close button that forgets it unstarted. In the Split sidebar's Agents section (#79 D5) it also names
  * its workspace (`workspaceName`), under its title and in its tooltip, and how long it has been
  * in its group (`since`, D6) before its status mark. A shell, which has no board card, shows its
  * `board status .` text under its title (#81 D3), as does the Orchestrator (D9).
@@ -180,20 +181,19 @@ export function TerminalRow({
   const classes = ['workspace-terminal']
   if (current) classes.push('active')
   if (needsYou) classes.push('needs-you')
+  if (row.pending) classes.push('not-started')
+  const name = `${row.title} (${toolName(row)})${row.pending ? ` · ${terminalStatusLabel(row)}` : ''}`
   return (
     // Its tool's `--kind` colour, as the board's tag reads it, inherited by the row.
-    <li data-kind={row.tool}>
+    <li data-kind={row.tool} className={row.pending ? 'workspace-terminal-pending' : undefined}>
       <button
         type="button"
         className={classes.join(' ')}
         data-testid="workspace-terminal"
         data-kind={row.kind}
+        data-pending={row.pending ? 'true' : undefined}
         aria-current={current ? 'true' : undefined}
-        title={
-          workspaceName === undefined
-            ? `${row.title} (${toolName(row)})`
-            : `${row.title} (${toolName(row)}) · ${workspaceName}`
-        }
+        title={workspaceName === undefined ? name : `${name} · ${workspaceName}`}
         onClick={() => onOpen(row.workspaceId, row.cardId)}
       >
         {number !== null ? (
@@ -240,9 +240,23 @@ export function TerminalRow({
             <AppWindow {...SMALL_ICON} />
           </span>
         )}
-        {workspaceName !== undefined && since !== undefined && <AgentTime since={since} />}
-        <StatusMark activity={row.activity} />
+        {workspaceName !== undefined && since !== undefined && !row.pending && (
+          <AgentTime since={since} />
+        )}
+        <StatusMark activity={row.activity} pending={row.pending} />
       </button>
+      {row.pending && (
+        <button
+          type="button"
+          className="icon-btn workspace-terminal-close"
+          data-testid="workspace-terminal-close"
+          aria-label={`Close ${row.title}`}
+          title={`Close ${row.title}`}
+          onClick={() => closeCard(row.cardId)}
+        >
+          <X {...SMALL_ICON} />
+        </button>
+      )}
     </li>
   )
 }
@@ -265,14 +279,16 @@ function toolName(row: OpenTerminal): string {
   return row.tool === 'custom' ? 'Custom command' : 'Shell'
 }
 
-/** The terminal's status icon (`StatusIcon`), named by tooltip. */
+/** The terminal's status icon (`StatusIcon`), named by tooltip; `Not started` while pending. */
 export function StatusMark({
-  activity
+  activity,
+  pending
 }: {
   activity: OpenTerminal['activity']
+  pending?: true
 }): React.JSX.Element {
-  const status = activity ?? 'running'
-  const label = statusLabel(activity)
+  const status = pending ? 'pending' : (activity ?? 'running')
+  const label = terminalStatusLabel({ activity, pending })
   return (
     <span
       className="workspace-terminal-activity"

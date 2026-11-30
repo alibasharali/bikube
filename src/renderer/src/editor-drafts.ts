@@ -8,9 +8,17 @@ import { workspaceStore } from './store'
  * still exists reopens its tab dirty (the board still in front), the others' are deleted, and the
  * files are checked against the drafts' bases (D13). Call once the board has loaded.
  */
+/** Settles once the launch's drafts are back as tabs (or failed to come back). */
+let restored: Promise<void> = Promise.resolve()
+
+/** The launch's drafts restored: Reopen at launch places its tabs after them (#84 D1.5). */
+export function draftsRestored(): Promise<void> {
+  return restored
+}
+
 export function startEditorDrafts(): void {
   onQuitSave(() => editorFiles.flushDrafts())
-  void window.bikube.drafts
+  restored = window.bikube.drafts
     .list()
     .then((drafts) =>
       editorFiles.restore(

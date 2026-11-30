@@ -14,6 +14,7 @@ import { listenForBoardRequests } from './board-requests'
 import { startTranscriptBackups } from './transcript-backups'
 import { startEditorDrafts } from './editor-drafts'
 import { startReopenWriter } from './reopen-writer'
+import { readLaunchRecord, reopenAtLaunch } from './reopen-launch'
 import { loadGhosttyConfig } from './ghostty'
 import { loadHomeDir } from './home'
 import { loadSettingsStore, settingsStore } from './settings'
@@ -36,7 +37,9 @@ void Promise.all([
   loadSettingsStore().then(() => loadGhosttyConfig(settingsStore.get())),
   loadSyncStatus(),
   loadSymbolsFont(),
-  loadHomeDir()
+  loadHomeDir(),
+  // Reopen at launch's record from the last run (#84 D9), read before the writer's first save.
+  readLaunchRecord()
 ]).then(() => {
   followAppTheme()
   followAppFont()
@@ -56,4 +59,6 @@ void Promise.all([
       <App />
     </StrictMode>
   )
+  // What was open when Bikube last ran starts again, one terminal at a time (#84 D3, D9).
+  reopenAtLaunch()
 })

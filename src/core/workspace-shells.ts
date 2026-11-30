@@ -20,7 +20,10 @@ export function shellCard(workspace: Workspace, shell: WorkspaceShell): Card {
     id: shell.id,
     columnId: '',
     title: shell.name,
-    directory: shellWorktreeCard(workspace, shell)?.directory ?? workspace.directory,
+    directory:
+      shellWorktreeCard(workspace, shell)?.directory ??
+      (shell.temporary ? shell.directory : undefined) ??
+      workspace.directory,
     ...(workspace.host !== undefined && { host: workspace.host }),
     startup: shell.command ? { kind: 'custom', command: shell.command } : { kind: 'shell' },
     // A trigger exits when its command ends, with the command's exit code.

@@ -7,7 +7,7 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 | Slice | Status | Commits | Review | Interfaces for later slices |
 |---|---|---|---|---|
 | S1 Store, post and read | done (ruling pending) | `0123103..5f77383` | HUMAN: AC18 wording, `--new --json` empty | `message-board.ts` (checkPost, parseMessageDraft, addMessage, nextStamp, markRead, selectMessages, formatMessages, parseMessageBoard, userComment); `MessageBoardStore` (get, post, comment, read, deleteBoard, prune, flush, onChange); IPC `window.bikube.messages` list/post/read/deleteBoard + push `messages:changed`; renderer `useMessageBoard`, `messageBoard`, `deleteMessageBoard`, `branchOf(dir)`; dev hook `globalThis.__bikubeMessageComment(workspaceId, text, {to, replyTo})` |
-| S2 Hooks and instruction | todo | | | |
+| S2 Hooks and instruction | done | `af794eb..32a62a6` | CLEAN | protocol `files` {card, files(1..50), more}; CLI `readChangedFiles`, `sessionChangedPaths`, `filesReport` (changed-files.ts, transcript-changed-files.ts); renderer `boardFilePaths(paths, folder)`; message-board.ts `FilesDraft`, `cleanFilePaths`, `parseFilesDraft`, `filesMessageOf`, `rollFilesMessage`; `MessageBoardStore.postFiles`; IPC `messages:postFiles`; fake claude logs UserPromptSubmit output to `$FAKE_CLAUDE_HOOK_LOG.prompt` |
 | S3 The view | todo | | | |
 | S4 Comments and replies | todo | | | |
 | S5 Expiry | todo | | | |

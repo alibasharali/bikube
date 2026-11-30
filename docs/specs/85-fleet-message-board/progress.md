@@ -21,5 +21,5 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 ## Verification
 
-- todo
-- UX review: todo
+- done (ALL PASS; AC18 wording ruling pending)
+- UX review: running

@@ -11,7 +11,7 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 | S3 | done | `2053844..3e74cd5` | CLEAN | CardPanes.restore(card, layout); ReopenStartDeps.afterStart; editor-tabs placeTabs; editorFiles.restoreTabs; editor-drafts draftsRestored(); reopen-views showReopenedView/onReopenedView; reopenFromLaunchRecord() applies setups+views, then tabs after drafts, then starts. Gone terminals skipped (no 60 s stall). |
 | S4 | done | `9c5517b..f002cb2` | CLEAN | core reopen-prompt.ts showReopenPrompt/reopenPromptLine/NO_REOPEN_PROMPT_ARG; ReopenWriter.start({keepUntilContent}); renderer reopen-prompt.ts askReopenAtLaunch/useReopenPrompt/answerReopenPrompt; ReopenPrompt.tsx (testids reopen-prompt*); BIKUBE_E2E_NO_REOPEN_PROMPT (dev only, set by e2e/launch.ts unless BIKUBE_E2E_REOPEN_PROMPT=1). |
 | S5 | done | `a8379a6..2fff8cf` | fixed r1 | CONTEXT.md and AGENTS.md updated |
-| S6 | running | | | start on focus (round 3) |
+| S6 | done | `6ee140a..cd535ac` | CLEAN | pending set `src/core/reopen-pending.ts`, `src/renderer/src/reopen-pending.ts`; `reopenLaunch`; plan `terminals`/`focus` |
 
 ## Rulings
 

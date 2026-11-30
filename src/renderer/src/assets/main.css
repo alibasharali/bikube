@@ -596,6 +596,36 @@ button {
   display: inline-flex;
 }
 
+/* A terminal reopened at launch and not started yet (#84 D3): muted, its hollow status ring
+   giving way to a close button on hover or focus. */
+.workspace-terminal.not-started .workspace-terminal-kind {
+  opacity: 0.5;
+}
+
+.workspace-terminal.not-started:not(:hover, .active) {
+  color: var(--text-muted);
+}
+
+.workspace-terminal-close {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.workspace-terminal-pending:hover .workspace-terminal-close,
+.workspace-terminal-pending:focus-within .workspace-terminal-close {
+  opacity: 1;
+}
+
+.workspace-terminal-pending:hover .workspace-terminal-activity,
+.workspace-terminal-pending:focus-within .workspace-terminal-activity {
+  visibility: hidden;
+}
+
 /* The Split sidebar (#79 D3): the workspaces at their natural height up to half the sidebar, then
    the Agents section filling the rest, each scrolling on its own. */
 .workspace-list.workspace-list-split {
@@ -766,6 +796,16 @@ button {
   border-radius: 50%;
   background: var(--running);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--running) 22%, transparent);
+}
+
+.status-icon-pending::before {
+  content: '';
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  margin: 0 3.5px;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
 }
 
 .status-icon-working {

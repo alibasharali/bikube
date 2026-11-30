@@ -10,6 +10,7 @@ import { MAIN_PANE } from '../../core/split-tree'
 import { NO_VIEWS, type ViewMemory } from '../../core/view-memory'
 import { cardPanes, cardTerminals, onQuitSave } from './card-terminals'
 import { editorFiles } from './editor-files'
+import { reopenPending } from './reopen-pending'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
 
@@ -44,6 +45,8 @@ function buildRecord(): ReturnType<typeof buildReopenRecord> {
     now: Date.now(),
     workspaces,
     isRunning: (id) => cardTerminals().runState(id)?.kind === 'running',
+    // Not started yet (#84 D3): kept as the launch record had it, so a quit loses nothing (D6).
+    pending: (id) => reopenPending().get(id)?.entry,
     layout: (id) => cardPanes().layout(id),
     directory: (id, paneId) => paneDirectory(id, paneId, hosts.get(id)),
     views,
@@ -67,15 +70,7 @@ export function noteReopenViews(next: ViewMemory, setups: readonly string[]): vo
  * was answered. Call once the board and settings have loaded, after the launch read the record,
  * and only once the one-time prompt (D8) is answered when it shows.
  */
-export function startReopenWriter(
-  options: Omit<ReopenWriterStart, 'held'> & {
-    /**
-     * The launch reopen (D9), when one runs: nothing is saved, on a change or at quit, until it
-     * settles, so the last run's record survives a quit or crash while its terminals still start.
-     */
-    until?: Promise<unknown>
-  } = {}
-): void {
+export function startReopenWriter(options: ReopenWriterStart = {}): void {
   if (writer) return
   const mode = (): ReopenWriteMode => reopenWriteMode(settingsStore.get())
   const keeper = new ReopenWriter({
@@ -94,15 +89,11 @@ export function startReopenWriter(
   })
   workspaceStore.subscribe(() => keeper.check())
   editorFiles.subscribe(() => keeper.check())
+  reopenPending().subscribe(() => keeper.check())
   const interval = setInterval(() => keeper.check(), CHECK_INTERVAL_MS)
   onQuitSave(() => {
     clearInterval(interval)
     keeper.quit()
   })
-  const { until, ...start } = options
-  keeper.start({ ...start, held: until !== undefined })
-  if (until) {
-    const release = (): void => keeper.release()
-    until.then(release, release)
-  }
+  keeper.start(options)
 }

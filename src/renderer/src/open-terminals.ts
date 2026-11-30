@@ -7,6 +7,7 @@ import type { Workspace } from '../../core/workspace-store'
 import { useOpenedVersion, wasOpened } from './background-shells'
 import { cardTerminals } from './card-terminals'
 import { orchestratorStartupOf, useOrchestratorStartup } from './orchestrator'
+import { isReopenPending, useReopenPendingVersion } from './reopen-pending'
 
 /** Every card's, shell's and Orchestrator's (#81 D5) id in `workspaces`. */
 function terminalIds(workspaces: readonly Workspace[]): string[] {
@@ -24,7 +25,8 @@ const activityOf = (cardId: string): Activity | undefined =>
 /**
  * The running cards and shells by workspace id, following starts, exits and activity changes but
  * not each output chunk: the snapshot is a string that changes only when one of those does. A
- * trigger shows once it has been opened.
+ * trigger shows once it has been opened. Terminals reopened at launch and not started yet are
+ * listed too, as pending (#84 D3).
  */
 export function useOpenTerminals(
   workspaces: readonly Workspace[]
@@ -47,6 +49,7 @@ export function useOpenTerminals(
       .join('\n')
   )
   const openedVersion = useOpenedVersion()
+  const pendingVersion = useReopenPendingVersion()
   // Each Orchestrator's row shows the agent it runs (#81 D7); a setting change re-reads them.
   const orchestratorStartup = useOrchestratorStartup()
   return useMemo(() => {
@@ -56,12 +59,14 @@ export function useOpenTerminals(
       isRunning,
       activityOf,
       wasOpened,
-      orchestratorStartupOf
+      orchestratorStartupOf,
+      isReopenPending
     )) {
       byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row])
     }
     return byWorkspace
-    // `key` stands for the running states and activities read here, `openedVersion` for opened.
+    // `key` stands for the running states and activities read here, `openedVersion` for opened,
+    // `pendingVersion` for the pending terminals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaces, key, openedVersion, orchestratorStartup])
+  }, [workspaces, key, openedVersion, orchestratorStartup, pendingVersion])
 }

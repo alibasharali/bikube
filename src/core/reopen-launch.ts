@@ -1,72 +1,74 @@
 /**
- * Reopen at launch's starts (#84 D1, D3, D4): the plan's terminals started one at a time, each
- * start awaited (spawned or failed) before the next. Plain TS: the renderer injects how a card,
- * named shell or Orchestrator starts and how a temporary shell is made again.
+ * Reopen at launch's launch step (#84 D1, D3, D9): every reopened terminal listed as pending (a
+ * temporary shell added again by name, not started), the workspaces' views shown, then only the
+ * terminal in focus started. Plain TS: the renderer injects how a terminal is listed, added and
+ * started.
  */
-import {
-  runStartQueue,
-  type ReopenKind,
-  type ReopenRunning,
-  type ReopenStart
-} from './reopen-record'
+import type { ReopenPlan, ReopenRunning } from './reopen-record'
 
-export interface ReopenStartDeps {
-  /** True once nothing more may start (the app quitting, whose stops must stay stopped). */
+export interface ReopenLaunchDeps {
+  /** True once nothing more may happen (the app quitting, whose stops must stay stopped). */
   cancelled?(): boolean
-  /** Whether the card's, shell's or Orchestrator's main pane runs now (an autostart shell may). */
-  isRunning(id: string): boolean
   /** True only for an existing directory (main checks it). */
   isDirectory(path: string): Promise<boolean>
   /**
-   * Starts a card, named shell or Orchestrator as an open from the board would; settles once its
-   * shell has spawned or its start failed.
+   * Adds temporary shell `name` again (D1.3) in `directory`, else the workspace folder, without
+   * starting it; its id, or null when none could be added.
    */
-  start(workspaceId: string, id: string, kind: Exclude<ReopenKind, 'temporary'>): Promise<unknown>
+  addTemporary(workspaceId: string, name: string, directory: string | undefined): string | null
+  /** Lists the terminal as pending (D3), `entry.id` its id now (a temporary shell's new one). */
+  pend(workspaceId: string, entry: ReopenRunning): void
   /**
-   * Adds a temporary shell named `name` (when still free) started in `directory`, else the
-   * workspace folder, typing nothing (D1.3); settles with its new id once it spawned or failed,
-   * null when none could be added.
+   * Shows what each workspace showed (D1.5), once every pending terminal is listed, so a view of
+   * one stays; `ids` maps each temporary shell's recorded id to its new one.
    */
-  startTemporary(
-    workspaceId: string,
-    name: string,
-    directory: string | undefined
-  ): Promise<string | null>
-  /**
-   * Runs after a terminal's start settled (or for one already running), before the next start
-   * (D1.4, D3): its extra panes and its workspace's card view. `id` is its id now, a temporary
-   * shell's new one.
-   */
-  afterStart?(workspaceId: string, entry: ReopenRunning, id: string): Promise<unknown>
+  showViews(ids: ReadonlyMap<string, string>): void
+  /** Starts the terminal in focus (D3) as an open from the board would. */
+  start(workspaceId: string, id: string): void
 }
 
 /**
- * Runs the plan's starts in order (D3): one at a time, a failed one not stopping the rest, one
- * already running (an autostart shell, #42-era rule) not started twice; each followed by
- * `afterStart` before the next. Resolves with each temporary shell's new id by the id the record
- * had for it.
+ * Applies the plan's terminals (D3, D9): every card, named shell and Orchestrator listed pending at
+ * once (so the record written meanwhile keeps them, D6), then each temporary shell's folder
+ * checked (still an existing directory, else the workspace folder) and the shell added again and
+ * listed, then the views shown and the terminal in focus, alone, started. Resolves with each
+ * temporary shell's new id by the id the record had for it.
  */
-export async function runReopenStarts(
-  starts: readonly ReopenStart[],
-  deps: ReopenStartDeps
+export async function reopenLaunch(
+  plan: ReopenPlan,
+  deps: ReopenLaunchDeps
 ): Promise<Map<string, string>> {
-  const temporaryIds = new Map<string, string>()
-  await runStartQueue(starts, async ({ workspaceId, entry }) => {
-    if (deps.cancelled?.()) return
-    if (entry.kind !== 'temporary') {
-      if (!deps.isRunning(entry.id)) await deps.start(workspaceId, entry.id, entry.kind)
-      await deps.afterStart?.(workspaceId, entry, entry.id)
-      return
-    }
-    const directory =
-      entry.directory !== undefined && (await deps.isDirectory(entry.directory))
+  const ids = new Map<string, string>()
+  for (const { workspaceId, entry } of plan.terminals) {
+    if (entry.kind !== 'temporary') deps.pend(workspaceId, entry)
+  }
+  const folders = await Promise.all(
+    plan.terminals.map(async ({ entry }) =>
+      entry.kind === 'temporary' &&
+      entry.directory !== undefined &&
+      (await deps.isDirectory(entry.directory))
         ? entry.directory
         : undefined
-    if (deps.cancelled?.()) return
-    const id = await deps.startTemporary(workspaceId, entry.name ?? '', directory)
+    )
+  )
+  if (deps.cancelled?.()) return ids
+  plan.terminals.forEach(({ workspaceId, entry }, i) => {
+    if (entry.kind !== 'temporary') return
+    const directory = folders[i]
+    const id = deps.addTemporary(workspaceId, entry.name ?? '', directory)
     if (id === null) return
-    temporaryIds.set(entry.id, id)
-    await deps.afterStart?.(workspaceId, entry, id)
+    ids.set(entry.id, id)
+    const pending: ReopenRunning = { ...entry, id }
+    delete pending.directory
+    if (directory !== undefined) pending.directory = directory
+    deps.pend(workspaceId, pending)
   })
-  return temporaryIds
+  deps.showViews(ids)
+  const { focus } = plan
+  if (focus) {
+    const id = ids.get(focus.entry.id) ?? focus.entry.id
+    if (focus.entry.kind !== 'temporary' || ids.has(focus.entry.id))
+      deps.start(focus.workspaceId, id)
+  }
+  return ids
 }

@@ -487,7 +487,7 @@ test('AC4: a card runs on its host, in the remote directory; the local ssh has n
   await expect(workspaceItem('local')).toHaveAttribute('title', '/tmp')
 })
 
-test('#84 AC13: with Reopen at launch on, a running SSH card connects again at launch', async () => {
+test('#84 AC13: with Reopen at launch on, a running SSH card connects again once opened', async () => {
   writeFileSync(
     join(dataDir, 'bikube-settings.json'),
     JSON.stringify({ version: 1, settings: { reopenAtLaunch: true, reopenAsked: true } })
@@ -511,9 +511,18 @@ test('#84 AC13: with Reopen at launch on, a running SSH card connects again at l
     .toContain('"kind":"card"')
 
   await restart()
-  await expect.poll(sshLog).toHaveLength(2)
+  // Listed, not started: no connection until it is opened (D3).
+  await expect(page.getByTestId('workspace-terminal').filter({ hasText: 'api' })).toHaveAttribute(
+    'data-pending',
+    'true'
+  )
+  await page.waitForTimeout(1500)
+  expect(sshLog()).toHaveLength(1)
   await expect(page.getByTestId('card-view')).toHaveCount(0)
-  await expect(tileStatus('api')).toHaveText('Running')
+  await expect(tileStatus('api')).toHaveText('Stopped')
+  await openCard('api')
+  await connected()
+  await expect.poll(sshLog).toHaveLength(2)
 })
 
 test('AC4: with directory ~ the card starts in the remote home', async () => {

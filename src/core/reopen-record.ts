@@ -256,6 +256,11 @@ export interface ReopenBuildInput {
   }[]
   /** Whether the card's, shell's or Orchestrator's main pane runs now. */
   isRunning(id: string): boolean
+  /**
+   * A reopened terminal not started yet (D3), as the launch record had it: kept as a running
+   * entry with that layout and folder (D6). Undefined for every other terminal.
+   */
+  pending?(id: string): ReopenRunning | undefined
   /** Its split layout, undefined with no extra pane. */
   layout(id: string): PaneLayout | undefined
   /** A pane's last reported local directory (`splitDirectory`'s rules, #45 D8), else undefined. */
@@ -288,13 +293,18 @@ function recordLayout(input: ReopenBuildInput, id: string): ReopenLayout | undef
  * The record of what is open now (D1, D5): per workspace on the board, its running Orchestrator,
  * cards, named shells and temporary shells (with name and last directory), each with its split
  * layout, then its view, open Agent setup row and editor tabs. A workspace with none is left out.
+ * A pending terminal (D3) is written as the launch record had it (D6).
  */
 export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
   const workspaces: Record<string, ReopenWorkspace> = {}
   for (const workspace of input.workspaces) {
     const running: ReopenRunning[] = []
     const add = (entry: ReopenRunning): void => {
-      if (!input.isRunning(entry.id)) return
+      if (!input.isRunning(entry.id)) {
+        const pending = input.pending?.(entry.id)
+        if (pending?.kind === entry.kind) running.push({ ...pending, id: entry.id })
+        return
+      }
       const layout = recordLayout(input, entry.id)
       running.push(layout ? { ...entry, layout } : entry)
     }
@@ -336,17 +346,17 @@ export interface ReopenBoard {
     /** Set for an SSH workspace, which has no Orchestrator. */
     host?: string
     cards: readonly { id: string }[]
-    shells: readonly { id: string; temporary?: true }[]
+    shells: readonly { id: string; temporary?: true; type?: string }[]
   }[]
 }
 
-/** One terminal to start, in its workspace. */
+/** One reopened terminal, in its workspace. */
 export interface ReopenStart {
   workspaceId: string
   entry: ReopenRunning
 }
 
-/** What a workspace shows once reopened (D1.5), applied before any start (D9). */
+/** What a workspace shows once reopened (D1.5), applied before the terminal in focus starts (D9). */
 export interface ReopenWorkspacePlan {
   workspaceId: string
   view?: ReopenView
@@ -357,14 +367,20 @@ export interface ReopenWorkspacePlan {
 export interface ReopenPlan {
   /** Each workspace still on the board that the record names, in sidebar order. */
   workspaces: ReopenWorkspacePlan[]
-  /** D3's order: the active workspace's first, then sidebar order; one at a time. */
-  starts: ReopenStart[]
+  /** Every reopened terminal (D1.1–D1.3): the active workspace's first, then sidebar order. */
+  terminals: ReopenStart[]
+  /**
+   * The one terminal started at launch (D3): the active workspace's view when it is one of the
+   * reopened terminals; null when none is. Every other terminal is pending until shown.
+   */
+  focus: ReopenStart | null
 }
 
 /**
  * The record filtered against the board (D2, D9): a workspace, card or named shell no longer
- * there is skipped, an SSH workspace starts no Orchestrator, and a temporary shell (never on the
- * saved board) is started again by name. A card view stays only for a terminal that starts.
+ * there is skipped, a trigger is never reopened (D1.2), an SSH workspace has no Orchestrator,
+ * and a temporary shell (never on the saved board) is added again by name. A card view stays only
+ * for a reopened terminal.
  */
 export function planReopen(record: ReopenRecord, board: ReopenBoard): ReopenPlan {
   const workspaces: ReopenWorkspacePlan[] = []
@@ -377,7 +393,9 @@ export function planReopen(record: ReopenRecord, board: ReopenBoard): ReopenPlan
         case 'card':
           return workspace.cards.some((c) => c.id === entry.id)
         case 'shell':
-          return workspace.shells.some((s) => s.id === entry.id && !s.temporary)
+          return workspace.shells.some(
+            (s) => s.id === entry.id && !s.temporary && s.type !== 'trigger'
+          )
         case 'orchestrator':
           return workspace.host === undefined && entry.id === orchestratorId(workspace.id)
         case 'temporary':
@@ -411,30 +429,19 @@ export function planReopen(record: ReopenRecord, board: ReopenBoard): ReopenPlan
   const active = board.activeWorkspaceId
   if (active !== null && order.includes(active))
     order.sort((a, b) => Number(b === active) - Number(a === active))
-  return { workspaces, starts: order.flatMap((id) => startsOf.get(id) ?? []) }
+  const terminals = order.flatMap((id) => startsOf.get(id) ?? [])
+  const shown = workspaces.find((w) => w.workspaceId === active)?.view
+  const focus =
+    shown?.kind === 'card'
+      ? (terminals.find((t) => t.workspaceId === active && t.entry.id === shown.cardId) ?? null)
+      : null
+  return { workspaces, terminals, focus }
 }
 
 /** How many terminals and files a plan reopens (D8's `<n> terminals and <m> files`). */
 export function reopenCounts(plan: ReopenPlan): { terminals: number; files: number } {
   return {
-    terminals: plan.starts.length,
+    terminals: plan.terminals.length,
     files: plan.workspaces.reduce((n, w) => n + (w.tabs?.items.length ?? 0), 0)
-  }
-}
-
-/**
- * Starts each item in turn (D3): each start is awaited before the next begins, and one that
- * fails (rejects) doesn't stop the rest.
- */
-export async function runStartQueue<T>(
-  items: readonly T[],
-  start: (item: T) => Promise<unknown>
-): Promise<void> {
-  for (const item of items) {
-    try {
-      await start(item)
-    } catch {
-      // A failed start shows on its card as any failed start does; the next goes on.
-    }
   }
 }

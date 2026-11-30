@@ -187,7 +187,8 @@ test('#84 AC12: the record is never synced, and its file is 0600', async () => {
   }
 })
 
-// S2: what was running starts again at launch, one terminal at a time (#84 D1–D4, D9).
+// S2, S6: what was running is listed again at launch, each terminal starting when it is first
+// shown; only the active workspace's open terminal starts at once (#84 D1–D4, D9).
 
 /** Writes the settings file with Reopen at launch on (and its offer answered). */
 function reopenOn(extra: Record<string, unknown> = {}): void {
@@ -199,6 +200,30 @@ function reopenOn(extra: Record<string, unknown> = {}): void {
 
 /** The sidebar tree's running terminals, by title. */
 const treeTitles = (): Locator => page.getByTestId('workspace-terminal-title')
+
+/** Terminal `title`'s row in the sidebar tree. */
+const treeRow = (title: string): Locator =>
+  page
+    .getByTestId('workspace-terminal')
+    .filter({ has: page.getByTestId('workspace-terminal-title').getByText(title, { exact: true }) })
+
+/** Row `title` is listed `Not started` (#84 D3). */
+async function expectNotStarted(title: string): Promise<void> {
+  await expect(treeRow(title)).toHaveAttribute('data-pending', 'true')
+  await expect(treeRow(title).getByTestId('workspace-terminal-activity')).toHaveAttribute(
+    'aria-label',
+    'Not started'
+  )
+}
+
+/** Row `title` is listed running, its pending mark gone. */
+async function expectStarted(title: string): Promise<void> {
+  await expect(treeRow(title)).not.toHaveAttribute('data-pending', 'true')
+  await expect(treeRow(title).getByTestId('workspace-terminal-activity')).toHaveAttribute(
+    'aria-label',
+    'Running'
+  )
+}
 
 /** Named shell `name`'s row in the Shells tab. */
 const shellRow = (name: string): Locator =>
@@ -249,7 +274,7 @@ async function quitAndLaunch(count: number): Promise<void> {
   await restart()
 }
 
-test('#84 AC1: a running card starts again at launch, a Stopped one stays Stopped', async () => {
+test('#84 AC1: a running card is listed Not started at launch and starts when clicked', async () => {
   reopenOn({ confirmClose: false })
   await launch()
   await createWorkspace('Proj')
@@ -264,13 +289,21 @@ test('#84 AC1: a running card starts again at launch, a Stopped one stays Stoppe
 
   await quitAndLaunch(1)
   await expect(page.getByTestId('board')).toBeVisible()
-  await expect(status('A')).toHaveText('Running')
   await expect(treeTitles()).toHaveText(['A'])
+  await expectNotStarted('A')
+  // Nothing spawned for it.
+  await page.waitForTimeout(1500)
+  await expect(status('A')).toHaveText('Stopped')
   await expect(status('B')).toHaveText('Stopped')
   await expect(cardView(page)).toHaveCount(0)
+  await treeRow('A').click()
+  await expectCardOpen(page, 'A')
+  await expectStarted('A')
+  await backToBoard(page)
+  await expect(status('A')).toHaveText('Running')
 })
 
-test('#84 AC2: a Claude Code card resumes its conversation without being opened', async () => {
+test('#84 AC2: a Claude Code card resumes its conversation once its row is clicked', async () => {
   const fake = fakeClaudeHome(root)
   env = { ...fake.env, BIKUBE_HOME_DIR: fake.home }
   reopenOn()
@@ -292,10 +325,15 @@ test('#84 AC2: a Claude Code card resumes its conversation without being opened'
   await backToBoard(page)
 
   await quitAndLaunch(1)
+  await expectNotStarted('Agent')
+  await page.waitForTimeout(1500)
+  expect(claudeLogLines(fake.log)).toHaveLength(1)
+  await expect(cardView(page)).toHaveCount(0)
+  await expect(status('Agent')).toHaveText('Stopped')
+  await treeRow('Agent').click()
+  await expectCardOpen(page, 'Agent')
   await expect.poll(() => claudeLogLines(fake.log)).toHaveLength(2)
   expect(claudeLogLines(fake.log)[1]).toContain(`--resume ${id}`)
-  await expect(cardView(page)).toHaveCount(0)
-  await expect(status('Agent')).toHaveText('Running')
 })
 
 test('#84 AC3: a Custom card runs its command again after its kept output', async () => {
@@ -304,7 +342,7 @@ test('#84 AC3: a Custom card runs its command again after its kept output', asyn
   await createWorkspace('Proj')
   await runningCard('Job', 'echo reopened-ok; exec sleep 100')
   await quitAndLaunch(1)
-  await expect(status('Job')).toHaveText('Running')
+  await expectNotStarted('Job')
   await card('Job').getByTestId('card-open').click()
   await expectCardOpen(page, 'Job')
   await expect
@@ -313,7 +351,7 @@ test('#84 AC3: a Custom card runs its command again after its kept output', asyn
   expect((await bufferLines()).some((l) => l.startsWith('── Previous output ·'))).toBe(true)
 })
 
-test('#84 AC4: named shells, the Orchestrator and a temporary terminal in its folder', async () => {
+test('#84 AC4: named shells, the Orchestrator and a temporary terminal in its folder; no trigger', async () => {
   const fake = fakeClaudeHome(root)
   env = { ...fake.env, BIKUBE_HOME_DIR: fake.home }
   reopenOn()
@@ -329,6 +367,15 @@ test('#84 AC4: named shells, the Orchestrator and a temporary terminal in its fo
   await shellRow('Dev').getByTestId('shell-open').click()
   await expectCardOpen(page, 'Dev')
   await backToBoard(page)
+  // A trigger running at quit is never reopened (D1.2).
+  await page.getByTestId('shell-add').click()
+  await page.getByTestId('shell-type-trigger').check()
+  await page.getByTestId('shell-name').fill('Build')
+  await page.getByTestId('shell-command').fill('sleep 100')
+  await page.getByTestId('shell-submit').click()
+  await expect(page.getByTestId('shell-dialog')).toHaveCount(0)
+  await shellRow('Build').getByTestId('shell-open').click()
+  await expect(shellRow('Build')).toHaveAttribute('data-running', 'true')
 
   // The Orchestrator, with its conversation reported.
   await page.getByTestId('toolbar-orchestrator').click()
@@ -365,23 +412,29 @@ test('#84 AC4: named shells, the Orchestrator and a temporary terminal in its fo
     })
     .toBe('/tmp')
 
-  await quitAndLaunch(3)
+  await quitAndLaunch(4)
   await expect(treeTitles()).toHaveText(['Orchestrator', 'Dev', 'Terminal 2'])
+  for (const title of ['Orchestrator', 'Dev', 'Terminal 2']) await expectNotStarted(title)
+  await showShells(page)
+  await page.waitForTimeout(1500)
+  expect(claudeLogLines(fake.log)).toHaveLength(1)
+  await expect(shellRow('Dev')).toHaveAttribute('data-running', 'false')
+  await expect(shellRow('Idle')).toHaveAttribute('data-running', 'false')
+  await expect(shellRow('Build')).toHaveAttribute('data-running', 'false')
+  await treeRow('Orchestrator').click()
+  await expectCardOpen(page, 'Orchestrator')
   await expect.poll(() => claudeLogLines(fake.log)).toHaveLength(2)
   expect(claudeLogLines(fake.log)[1]).toContain(`--resume ${id}`)
-  await showShells(page)
+  await treeRow('Dev').click()
+  await expectCardOpen(page, 'Dev')
   await expect(shellRow('Dev')).toHaveAttribute('data-running', 'true')
-  await expect(shellRow('Idle')).toHaveAttribute('data-running', 'false')
-  await page
-    .getByTestId('workspace-terminal')
-    .filter({ has: page.getByTestId('workspace-terminal-title').getByText('Terminal 2') })
-    .click()
+  await treeRow('Terminal 2').click()
   await expectCardOpen(page, 'Terminal 2')
   await run('pwd')
   await expect.poll(bufferLines).toContain('/tmp')
 })
 
-test('#84 AC9: after main is killed, the running card starts again', async () => {
+test('#84 AC9: after main is killed, the running card is listed again and runs once clicked', async () => {
   reopenOn()
   await launch()
   await createWorkspace('Proj')
@@ -393,7 +446,10 @@ test('#84 AC9: after main is killed, the running card starts again', async () =>
   app = undefined
 
   await launch()
-  await expect(status('A')).toHaveText('Running')
+  await expectNotStarted('A')
+  await treeRow('A').click()
+  await expectCardOpen(page, 'A')
+  await expectStarted('A')
 })
 
 test("#84 AC11: a card window's card comes back on the board; a deleted card is skipped", async () => {
@@ -422,11 +478,17 @@ test("#84 AC11: a card window's card comes back on the board; a deleted card is 
 
   await launch()
   page.on('pageerror', (e) => errors.push(e.message))
-  await expect(status('A')).toHaveText('Running')
+  await expect(treeTitles()).toHaveText(['A'])
+  await expectNotStarted('A')
   await expect(card('A').getByTestId('card-in-window')).toHaveCount(0)
   await expect(card('B')).toHaveCount(0)
+  await treeRow('A').click()
+  await expectCardOpen(page, 'A')
+  await expect(card('A')).toHaveCount(0)
   expect(app!.windows()).toHaveLength(1)
-  await expect(treeTitles()).toHaveText(['A'])
+  await backToBoard(page)
+  await expect(status('A')).toHaveText('Running')
+  await expect(card('A').getByTestId('card-in-window')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -458,8 +520,11 @@ test('#84 AC5: each workspace comes back to its view, the active one to Agent se
   await quitAndLaunch(1)
   await expect(page.getByTestId('agent-setup')).toBeVisible()
   await expect(setupRow('Q')).toHaveCount(1)
+  // Nothing started: A waits under P until P is selected.
+  await expectNotStarted('A')
   await page.keyboard.press(FIRST_WORKSPACE)
   await expectCardOpen(page, 'A')
+  await expectStarted('A')
   await expect(setupRow('Q')).toHaveCount(1)
   await expect(setupRow('P')).toHaveCount(0)
 })
@@ -542,7 +607,9 @@ test('#84 AC6: split panes come back zoomed, with their ratios and folders', asy
     .toBe(true)
 
   await quitAndLaunch(1)
+  // The active workspace's open card is the terminal in focus: it starts at launch (D3).
   await expectCardOpen(page, 'A')
+  await expectStarted('A')
   await expect(cardView(page).getByTestId('pane-zoom')).toHaveText('Zoomed · 3 panes')
   await zoomPane(page)
   await expect(panes()).toHaveCount(3)
@@ -650,7 +717,7 @@ test('#84 AC10: the one-time prompt, its three answers, and autostart held until
     .poll(() => (existsSync(sessionPath()) ? readFileSync(sessionPath(), 'utf8') : ''))
     .toContain('a.ts')
 
-  // Run 1: Reopen (Enter) starts A, opens the tab and turns the setting on.
+  // Run 1: Reopen (Enter) lists A Not started, opens the tab and turns the setting on.
   await quitAndLaunch(1)
   await expect(prompt().getByText('Reopen what was open when Bikube quit?')).toBeVisible()
   await expect(prompt().getByText('1 terminal and 1 file', { exact: true })).toBeVisible()
@@ -659,8 +726,8 @@ test('#84 AC10: the one-time prompt, its three answers, and autostart held until
   await expect(prompt()).toHaveCount(0)
   await expect(tabs()).toHaveCount(1)
   await expect(tabs().first()).toContainText('a.ts')
-  // The editor view is back in front; A runs (its sidebar tree row).
-  await expect(treeTitles().getByText('A', { exact: true })).toHaveCount(1)
+  // The editor view is back in front; A is listed, not started (its sidebar tree row).
+  await expectNotStarted('A')
   await expect.poll(autoRunning).toBe('true')
   await expect.poll(savedSettings).toMatchObject({ reopenAtLaunch: true, reopenAsked: true })
 
@@ -700,4 +767,43 @@ test('#84 AC10: the one-time prompt, its three answers, and autostart held until
   await page.waitForTimeout(1500)
   await expect(prompt()).toHaveCount(0)
   expect(existsSync(sessionPath())).toBe(false)
+})
+
+test('#84 AC15: a pending terminal survives another quit; closed from its row, it is gone', async () => {
+  reopenOn()
+  await launch()
+  await createWorkspace('Proj')
+  await runningCard('A')
+  await page.keyboard.press(NEW_SHELL)
+  await expectCardOpen(page, 'Terminal 1')
+  await backToBoard(page)
+  await quitAndLaunch(2)
+  await expectNotStarted('A')
+  await expectNotStarted('Terminal 1')
+
+  // Quit again without opening either: both are listed again.
+  await restart()
+  await expectNotStarted('A')
+  await expectNotStarted('Terminal 1')
+  await page.waitForTimeout(1500)
+  await expect(status('A')).toHaveText('Stopped')
+
+  // Closed from their rows: forgotten without starting, the temporary shell removed.
+  for (const title of ['A', 'Terminal 1']) {
+    await treeRow(title).hover()
+    await page
+      .getByTestId('workspace-terminals')
+      .locator('li')
+      .filter({ has: treeRow(title) })
+      .getByTestId('workspace-terminal-close')
+      .click()
+    await expect(treeRow(title)).toHaveCount(0)
+  }
+  await expect(status('A')).toHaveText('Stopped')
+  await expect.poll(() => recordedRunning()?.length ?? 0).toBe(0)
+  await restart()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(treeTitles()).toHaveCount(0)
+  await expect(status('A')).toHaveText('Stopped')
 })

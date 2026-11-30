@@ -170,3 +170,32 @@ describe("the Orchestrator's row with the agent each one runs (#81 D7)", () => {
     expect(rows.map((r) => r.tool)).toEqual(['gemini'])
   })
 })
+
+describe('pending terminals reopened at launch (#84 D3)', () => {
+  it('lists each in its place, marked pending, with no activity', () => {
+    const shell: Workspace['shells'][number] = {
+      id: 't1',
+      name: 'Terminal 1',
+      command: '',
+      autostart: false,
+      type: 'shell',
+      temporary: true
+    }
+    const a = workspace('a', [card('a1', 'One'), card('a2', 'Two')], [shell])
+    const pending = new Set(['a1', 't1', 'orchestrator:a'])
+    const rows = openTerminals(
+      [a],
+      running('a2'),
+      () => 'working',
+      undefined,
+      undefined,
+      (id) => pending.has(id)
+    )
+    expect(rows.map((r) => [r.cardId, r.pending ?? false, r.activity ?? null])).toEqual([
+      ['orchestrator:a', true, null],
+      ['a1', true, null],
+      ['a2', false, 'working'],
+      ['t1', true, null]
+    ])
+  })
+})

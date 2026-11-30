@@ -23,6 +23,7 @@ import { nextWaitingCard } from '../../core/waiting'
 import { showViewPrompt } from '../../core/view-prompt'
 import { noteReopenViews } from './reopen-writer'
 import { onReopenedView } from './reopen-views'
+import { isReopenPending } from './reopen-pending'
 import { onOpenRequest, setLookingAt, waitingQueue } from './attention'
 import { startInBackground } from './background-shells'
 import { onBoardPalette } from './board-palette'
@@ -111,7 +112,8 @@ function App(): React.JSX.Element {
   // workspace remembers its view for this run (#31 D19): the card open in it, or its board.
   const [views, setViews] = useState<ViewMemory>(NO_VIEWS)
   // However the active workspace changed (sidebar, Mod+digit, a workspace created or deleted),
-  // it comes back to its card only while that card exists and runs (D19).
+  // it comes back to its card only while that card exists and runs (D19), or is reopened at
+  // launch and not started yet, which its view then starts (#84 D3).
   const [entered, setEntered] = useState(activeId)
   if (entered !== activeId) {
     setEntered(activeId)
@@ -128,7 +130,7 @@ function App(): React.JSX.Element {
           v,
           activeId,
           cardIds,
-          (id) => cardTerminals().runState(id)?.kind === 'running'
+          (id) => cardTerminals().runState(id)?.kind === 'running' || isReopenPending(id)
         )
       )
     }

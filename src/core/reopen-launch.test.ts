@@ -1,154 +1,100 @@
 import { describe, expect, it } from 'vitest'
-import { planReopen, type ReopenRecord } from './reopen-record'
-import { runReopenStarts, type ReopenStartDeps } from './reopen-launch'
+import { planReopen, type ReopenRecord, type ReopenRunning } from './reopen-record'
+import { reopenLaunch, type ReopenLaunchDeps } from './reopen-launch'
 
-/** Deps whose starts wait until released, logging each start as it begins. */
-function deferredDeps(overrides: Partial<ReopenStartDeps> = {}): {
-  deps: ReopenStartDeps
+/** Deps logging what the launch does, in order. */
+function loggingDeps(overrides: Partial<ReopenLaunchDeps> = {}): {
+  deps: ReopenLaunchDeps
   log: string[]
-  release: () => void
 } {
   const log: string[] = []
-  const pending: Array<() => void> = []
-  const deps: ReopenStartDeps = {
-    isRunning: () => false,
+  const deps: ReopenLaunchDeps = {
     isDirectory: async () => true,
-    start: (workspaceId, id, kind) => {
-      log.push(`${kind} ${workspaceId}/${id}`)
-      return new Promise<void>((resolve) => pending.push(resolve))
+    addTemporary: (workspaceId, name, directory) => {
+      log.push(`add ${workspaceId}/${name} in ${directory ?? 'folder'}`)
+      return `new-${name}`
     },
-    startTemporary: (workspaceId, name, directory) => {
-      log.push(`temporary ${workspaceId}/${name} in ${directory ?? 'folder'}`)
-      return new Promise<string>((resolve) => pending.push(() => resolve(`new-${name}`)))
-    },
+    pend: (workspaceId, entry: ReopenRunning) => log.push(`pend ${workspaceId}/${entry.id}`),
+    showViews: (ids) => log.push(`views ${[...ids].map(([a, b]) => `${a}=${b}`).join(',')}`),
+    start: (workspaceId, id) => log.push(`start ${workspaceId}/${id}`),
     ...overrides
   }
-  return { deps, log, release: () => pending.shift()?.() }
+  return { deps, log }
 }
 
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
-
-describe('runReopenStarts (#84 D3, AC14)', () => {
-  it("starts one at a time, the active workspace's first, each after the previous one settled", async () => {
-    const record: ReopenRecord = {
-      version: 1,
-      savedAt: 1,
-      workspaces: {
-        p: { running: [{ id: 'a', kind: 'card' }] },
-        q: {
-          running: [
-            { id: 'b', kind: 'card' },
-            { id: 'c', kind: 'card' }
-          ]
-        }
+describe('reopenLaunch (#84 D3, D9, AC14)', () => {
+  const record: ReopenRecord = {
+    version: 1,
+    savedAt: 1,
+    workspaces: {
+      p: { running: [{ id: 'a', kind: 'card' }] },
+      q: {
+        running: [
+          { id: 'b', kind: 'card' },
+          { id: 'c', kind: 'card' }
+        ],
+        view: { kind: 'card', cardId: 'c' }
       }
     }
-    const plan = planReopen(record, {
-      activeWorkspaceId: 'q',
-      workspaces: [
-        { id: 'p', cards: [{ id: 'a' }], shells: [] },
-        { id: 'q', cards: [{ id: 'b' }, { id: 'c' }], shells: [] }
-      ]
+  }
+  const board = {
+    activeWorkspaceId: 'q',
+    workspaces: [
+      { id: 'p', cards: [{ id: 'a' }], shells: [] },
+      { id: 'q', cards: [{ id: 'b' }, { id: 'c' }], shells: [] }
+    ]
+  }
+
+  it("starts only the active workspace's shown terminal; the others are pending", async () => {
+    const { deps, log } = loggingDeps()
+    await reopenLaunch(planReopen(record, board), deps)
+    expect(log).toEqual(['pend q/b', 'pend q/c', 'pend p/a', 'views ', 'start q/c'])
+  })
+
+  it('starts nothing when the active workspace shows no reopened terminal', async () => {
+    const { deps, log } = loggingDeps()
+    await reopenLaunch(planReopen(record, { ...board, activeWorkspaceId: 'p' }), deps)
+    expect(log.filter((l) => l.startsWith('start'))).toEqual([])
+  })
+
+  it('adds each temporary shell again by name, unstarted, in its folder while it exists', async () => {
+    const { deps, log } = loggingDeps({
+      isDirectory: async (path) => path === '/tmp',
+      addTemporary: (workspaceId, name, directory) => {
+        log.push(`add ${workspaceId}/${name} in ${directory ?? 'folder'}`)
+        return name === 'Terminal 4' ? null : `new-${name}`
+      }
     })
-    const { deps, log, release } = deferredDeps()
-    const done = runReopenStarts(plan.starts, deps)
-    await flush()
-    expect(log).toEqual(['card q/b'])
-    release()
-    await flush()
-    expect(log).toEqual(['card q/b', 'card q/c'])
-    release()
-    await flush()
-    expect(log).toEqual(['card q/b', 'card q/c', 'card p/a'])
-    release()
-    await done
-  })
-
-  it('goes on after a failed start', async () => {
-    const log: string[] = []
-    await runReopenStarts(
-      [
-        { workspaceId: 'w', entry: { id: 'a', kind: 'card' } },
-        { workspaceId: 'w', entry: { id: 'b', kind: 'card' } }
-      ],
-      {
-        ...deferredDeps().deps,
-        start: async (_w, id) => {
-          log.push(id)
-          if (id === 'a') throw new Error('refused')
-        }
-      }
-    )
-    expect(log).toEqual(['a', 'b'])
-  })
-
-  it('starts nothing more once cancelled (the app quitting)', async () => {
-    const log: string[] = []
-    let quitting = false
-    await runReopenStarts(
-      [
-        { workspaceId: 'w', entry: { id: 'a', kind: 'card' } },
-        { workspaceId: 'w', entry: { id: 't', kind: 'temporary', name: 'Terminal 1' } }
-      ],
-      {
-        ...deferredDeps().deps,
-        cancelled: () => quitting,
-        start: async (_w, id) => {
-          log.push(id)
-          quitting = true
-        },
-        startTemporary: async (_w, name) => {
-          log.push(name)
-          return null
-        }
-      }
-    )
-    expect(log).toEqual(['a'])
-  })
-
-  it('skips a terminal already running, such as an autostart shell started first', async () => {
-    const log: string[] = []
-    await runReopenStarts(
-      [
-        { workspaceId: 'w', entry: { id: 'dev', kind: 'shell' } },
-        { workspaceId: 'w', entry: { id: 'orchestrator:w', kind: 'orchestrator' } }
-      ],
-      {
-        ...deferredDeps().deps,
-        isRunning: (id) => id === 'dev',
-        start: async (_w, id, kind) => {
-          log.push(`${kind} ${id}`)
-        }
-      }
-    )
-    expect(log).toEqual(['orchestrator orchestrator:w'])
-  })
-
-  it('starts a temporary shell by its name in its directory while it exists, else the folder', async () => {
-    const log: string[] = []
-    const ids = await runReopenStarts(
-      [
+    const ids = await reopenLaunch(
+      planReopen(
         {
-          workspaceId: 'w',
-          entry: { id: 't2', kind: 'temporary', name: 'Terminal 2', directory: '/tmp' }
+          version: 1,
+          savedAt: 1,
+          workspaces: {
+            w: {
+              running: [
+                { id: 't2', kind: 'temporary', name: 'Terminal 2', directory: '/tmp' },
+                { id: 't3', kind: 'temporary', name: 'Terminal 3', directory: '/gone' },
+                { id: 't4', kind: 'temporary', name: 'Terminal 4' }
+              ],
+              view: { kind: 'card', cardId: 't2' }
+            }
+          }
         },
-        {
-          workspaceId: 'w',
-          entry: { id: 't3', kind: 'temporary', name: 'Terminal 3', directory: '/gone' }
-        },
-        { workspaceId: 'w', entry: { id: 't4', kind: 'temporary', name: 'Terminal 4' } }
-      ],
-      {
-        ...deferredDeps().deps,
-        isDirectory: async (path) => path === '/tmp',
-        startTemporary: async (_w, name, directory) => {
-          log.push(`${name} in ${directory ?? 'folder'}`)
-          return name === 'Terminal 4' ? null : `new-${name}`
-        }
-      }
+        { activeWorkspaceId: 'w', workspaces: [{ id: 'w', cards: [], shells: [] }] }
+      ),
+      deps
     )
-    expect(log).toEqual(['Terminal 2 in /tmp', 'Terminal 3 in folder', 'Terminal 4 in folder'])
-    // The new shells' ids by the record's, for what follows the starts (S3's views and panes).
+    expect(log).toEqual([
+      'add w/Terminal 2 in /tmp',
+      'pend w/new-Terminal 2',
+      'add w/Terminal 3 in folder',
+      'pend w/new-Terminal 3',
+      'add w/Terminal 4 in folder',
+      'views t2=new-Terminal 2,t3=new-Terminal 3',
+      // The terminal in focus by its new id.
+      'start w/new-Terminal 2'
+    ])
     expect(ids).toEqual(
       new Map([
         ['t2', 'new-Terminal 2'],
@@ -157,38 +103,31 @@ describe('runReopenStarts (#84 D3, AC14)', () => {
     )
   })
 
-  it('follows each start (or one already running) with its panes and view before the next', async () => {
-    const log: string[] = []
-    await runReopenStarts(
-      [
-        { workspaceId: 'w', entry: { id: 'a', kind: 'card' } },
-        { workspaceId: 'w', entry: { id: 'dev', kind: 'shell' } },
-        { workspaceId: 'w', entry: { id: 't2', kind: 'temporary', name: 'Terminal 2' } },
-        { workspaceId: 'w', entry: { id: 't3', kind: 'temporary', name: 'Terminal 3' } }
-      ],
+  it('keeps a pending temporary shell with the folder it was added in (D6)', async () => {
+    const pended: ReopenRunning[] = []
+    const { deps } = loggingDeps({
+      isDirectory: async () => false,
+      pend: (_w, entry) => pended.push(entry)
+    })
+    await reopenLaunch(
       {
-        ...deferredDeps().deps,
-        isRunning: (id) => id === 'dev',
-        start: async (_w, id) => {
-          log.push(`start ${id}`)
-        },
-        startTemporary: async (_w, name) => {
-          log.push(`start ${name}`)
-          return name === 'Terminal 3' ? null : `new-${name}`
-        },
-        afterStart: async (workspaceId, entry, id) => {
-          await flush()
-          log.push(`after ${workspaceId}/${entry.id} as ${id}`)
-        }
-      }
+        workspaces: [],
+        terminals: [
+          {
+            workspaceId: 'w',
+            entry: { id: 't', kind: 'temporary', name: 'Terminal 1', directory: '/gone' }
+          }
+        ],
+        focus: null
+      },
+      deps
     )
-    expect(log).toEqual([
-      'start a',
-      'after w/a as a',
-      'after w/dev as dev',
-      'start Terminal 2',
-      'after w/t2 as new-Terminal 2',
-      'start Terminal 3'
-    ])
+    expect(pended).toEqual([{ id: 'new-Terminal 1', kind: 'temporary', name: 'Terminal 1' }])
+  })
+
+  it('adds, shows and starts nothing more once cancelled (the app quitting)', async () => {
+    const { deps, log } = loggingDeps({ cancelled: () => true })
+    await reopenLaunch(planReopen(record, board), deps)
+    expect(log).toEqual(['pend q/b', 'pend q/c', 'pend p/a'])
   })
 })

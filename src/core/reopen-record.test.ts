@@ -6,7 +6,6 @@ import {
   buildReopenRecord,
   planReopen,
   reopenCounts,
-  runStartQueue,
   type ReopenBoard,
   validateReopenRecord,
   type ReopenBuildInput,
@@ -243,6 +242,25 @@ describe('buildReopenRecord (#84 D1, D5)', () => {
     })
     expect(record.workspaces).not.toHaveProperty('gone')
   })
+
+  it('keeps a pending terminal as running, with the layout and folder the launch gave it (D6)', () => {
+    const pending = new Map([
+      ['b', { id: 'b', kind: 'card' as const, layout: layout as never }],
+      ['idle', { id: 'idle', kind: 'shell' as const }],
+      ['t2', { id: 't2', kind: 'temporary' as const, name: 'Terminal 2', directory: '/tmp' }]
+    ])
+    const record = buildReopenRecord({
+      ...base,
+      isRunning: (id) => id === 'a',
+      pending: (id) => pending.get(id)
+    })
+    expect(record.workspaces.w1.running).toEqual([
+      { id: 'a', kind: 'card' },
+      { id: 'b', kind: 'card', layout },
+      { id: 'idle', kind: 'shell' },
+      { id: 't2', kind: 'temporary', name: 'Terminal 2', directory: '/tmp' }
+    ])
+  })
 })
 
 describe('planReopen (#84 D2, D3, D9)', () => {
@@ -279,9 +297,9 @@ describe('planReopen (#84 D2, D3, D9)', () => {
     ]
   }
 
-  it('starts the active workspace first, then sidebar order, skipping what is gone', () => {
+  it('lists the active workspace first, then sidebar order, skipping what is gone', () => {
     const plan = planReopen(record, board)
-    expect(plan.starts.map((s) => [s.workspaceId, s.entry.id])).toEqual([
+    expect(plan.terminals.map((s) => [s.workspaceId, s.entry.id])).toEqual([
       ['q', 'c'],
       ['p', 'a'],
       ['p', 'dev'],
@@ -325,7 +343,7 @@ describe('planReopen (#84 D2, D3, D9)', () => {
         workspaces: [{ id: 's', host: 'box', cards: [], shells: [{ id: 'sh', temporary: true }] }]
       }
     )
-    expect(plan.starts).toEqual([])
+    expect(plan.terminals).toEqual([])
   })
 
   it("starts an SSH workspace's temporary shell in its own folder, never a recorded one", () => {
@@ -339,7 +357,7 @@ describe('planReopen (#84 D2, D3, D9)', () => {
       },
       { activeWorkspaceId: null, workspaces: [{ id: 's', host: 'box', cards: [], shells: [] }] }
     )
-    expect(plan.starts).toEqual([
+    expect(plan.terminals).toEqual([
       { workspaceId: 's', entry: { id: 't', kind: 'temporary', name: 'Terminal 1' } }
     ])
   })
@@ -381,26 +399,47 @@ describe('planReopen (#84 D2, D3, D9)', () => {
     ])
   })
 
+  it('never reopens a trigger shell (D1.2)', () => {
+    const plan = planReopen(
+      {
+        version: 1,
+        savedAt: 1,
+        workspaces: {
+          w: {
+            running: [
+              { id: 'build', kind: 'shell' },
+              { id: 'dev', kind: 'shell' }
+            ]
+          }
+        }
+      },
+      {
+        activeWorkspaceId: 'w',
+        workspaces: [
+          {
+            id: 'w',
+            cards: [],
+            shells: [
+              { id: 'build', type: 'trigger' },
+              { id: 'dev', type: 'shell' }
+            ]
+          }
+        ]
+      }
+    )
+    expect(plan.terminals.map((t) => t.entry.id)).toEqual(['dev'])
+  })
+
+  it("puts in focus only the active workspace's open terminal (D3, AC14)", () => {
+    expect(planReopen(record, board).focus).toBeNull()
+    expect(planReopen(record, { ...board, activeWorkspaceId: 'p' }).focus).toEqual({
+      workspaceId: 'p',
+      entry: { id: 'a', kind: 'card' }
+    })
+    expect(planReopen(record, { ...board, activeWorkspaceId: 'r' }).focus).toBeNull()
+  })
+
   it('counts the terminals and files it would reopen (D8)', () => {
     expect(reopenCounts(planReopen(record, board))).toEqual({ terminals: 5, files: 1 })
-  })
-})
-
-describe('runStartQueue (#84 D3, AC14)', () => {
-  it('awaits each start before the next, going on after a failure', async () => {
-    const log: string[] = []
-    const releases: Array<() => void> = []
-    const done = runStartQueue(['a', 'b', 'c'], (id) => {
-      log.push(`start ${id}`)
-      if (id === 'b') return Promise.reject(new Error('refused'))
-      return new Promise<void>((resolve) => releases.push(resolve))
-    })
-    await Promise.resolve()
-    expect(log).toEqual(['start a'])
-    releases.shift()!()
-    await new Promise((r) => setTimeout(r, 0))
-    expect(log).toEqual(['start a', 'start b', 'start c'])
-    releases.shift()!()
-    await done
   })
 })

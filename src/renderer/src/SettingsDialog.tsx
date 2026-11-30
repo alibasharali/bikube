@@ -14,6 +14,7 @@ import {
   Plus,
   RotateCw,
   Rows2,
+  Settings2,
   SquareTerminal,
   Sun,
   Terminal as TerminalIcon,
@@ -101,10 +102,19 @@ const DEFAULT_FONT_LABEL =
 export const SHELL_NOT_ABSOLUTE = 'Enter an absolute path, e.g. /opt/homebrew/bin/fish'
 
 type Section =
-  'appearance' | 'terminal' | 'shell' | 'editor' | 'agents' | 'shortcuts' | 'sync' | 'about'
+  | 'appearance'
+  | 'general'
+  | 'terminal'
+  | 'shell'
+  | 'editor'
+  | 'agents'
+  | 'shortcuts'
+  | 'sync'
+  | 'about'
 
 const SECTIONS: { key: Section; label: string; icon: LucideIcon }[] = [
   { key: 'appearance', label: 'Appearance', icon: Palette },
+  { key: 'general', label: 'General', icon: Settings2 },
   { key: 'terminal', label: 'Terminal', icon: SquareTerminal },
   { key: 'shell', label: 'Shell', icon: TerminalIcon },
   { key: 'editor', label: 'Editor', icon: FilePen },
@@ -115,8 +125,8 @@ const SECTIONS: { key: Section; label: string; icon: LucideIcon }[] = [
 ]
 
 /**
- * The Settings dialog (#10 D5): a list of sections (Appearance, Terminal, Shell, Editor, Agents,
- * Shortcuts, Sync, About)
+ * The Settings dialog (#10 D5): a list of sections (Appearance, General, Terminal, Shell, Editor,
+ * Agents, Shortcuts, Sync, About)
  * beside the chosen one, which scrolls on its own while the title and Done stay put. It opens on
  * Appearance. Every valid change applies and saves at once; closing applies a typed family, keeps
  * what was applied and drops an invalid font size. Picking a terminal theme swaps the dialog's
@@ -227,6 +237,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.Element
           {section === 'appearance' && (
             <AppearanceSection appFont={appFont} setAppFont={setAppFont} />
           )}
+          {section === 'general' && <GeneralSection />}
           {section === 'terminal' && (
             <TerminalColoursField onPick={setPicking} family={family} setFamily={setFamily} />
           )}
@@ -835,6 +846,23 @@ function SwitchRow({
         {hint && <p className="field-hint">{hint}</p>}
       </div>
     </div>
+  )
+}
+
+/**
+ * General (#84 D7): Reopen at launch. Changing the switch either way answers its one-time offer
+ * (D8), so turning it off deletes the record.
+ */
+function GeneralSection(): React.JSX.Element {
+  const settings = useSettings()
+  return (
+    <SwitchRow
+      label="Reopen terminals and tabs at launch"
+      hint="Cards, shells and terminals that were running start again, with their panes, views and editor tabs."
+      testId="settings-reopen-at-launch"
+      checked={settings.reopenAtLaunch}
+      onChange={(reopenAtLaunch) => settingsStore.update({ reopenAtLaunch, reopenAsked: true })}
+    />
   )
 }
 

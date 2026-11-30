@@ -24,6 +24,7 @@ vi.mock('./store', () => ({
 vi.mock('./card-terminals', () => ({
   cardTerminals: () => ({
     runState: () => run,
+    sessionId: () => undefined,
     start: (card: Card) => started.push(card)
   }),
   cardPanes: () => ({})
@@ -33,6 +34,7 @@ vi.mock('./settings', () => ({ settingsStore: {} }))
 const { startCard, startNewConversation } = await import('./card-actions')
 const { pendingWorktreeRun } = await import('./pending-worktrees')
 const { conversationCheck } = await import('./conversation-checks')
+const { reopenPending } = await import('./reopen-pending')
 
 const card = (extra: Partial<Card>): Card =>
   ({ id: 'c1', title: 'Fix login', directory: '/repo', ...extra }) as Card
@@ -78,6 +80,18 @@ describe('startCard', () => {
       expect(pendingWorktreeRun('c1')).toBeUndefined()
       started.length = 0
     }
+  })
+
+  it('takes a reopened terminal out of the pending set only once it found it (#84 D3)', () => {
+    state.workspaces = [{ id: 'w1', cards: [card({})], shells: [] } as unknown as Workspace]
+    reopenPending().add('w1', { id: 'gone', kind: 'card' })
+    startCard('w1', 'gone')
+    expect(reopenPending().has('gone')).toBe(true)
+    reopenPending().add('w1', { id: 'c1', kind: 'card' })
+    startCard('w1', 'c1')
+    expect(reopenPending().has('c1')).toBe(false)
+    reopenPending().forget('gone')
+    reopenPending().forget('c1')
   })
 })
 

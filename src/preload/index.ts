@@ -9,6 +9,7 @@ import {
 import type { BoardCommand } from '../core/board-args'
 import { LONG_COMMAND_MS, parseLongCommandMs } from '../core/long-commands'
 import { NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
+import { NO_REOPEN_PROMPT_ARG } from '../core/reopen-prompt'
 import { parseHostName } from '../core/shell-marks'
 import { NO_ANSWER, type BoardReply } from '../core/board-protocol'
 import type { MessageBoard } from '../core/message-board'
@@ -54,6 +55,7 @@ const api: BikubeApi = {
   longCommandMs: parseLongCommandMs(process.argv) ?? LONG_COMMAND_MS,
   // Main passes it only in the development build, for the smoke tests.
   noViewPrompt: process.argv.includes(NO_VIEW_PROMPT_ARG),
+  noReopenPrompt: process.argv.includes(NO_REOPEN_PROMPT_ARG),
   hostName: parseHostName(process.argv),
   appTheme: launchAppTheme,
   clipboard: {
@@ -185,6 +187,11 @@ const api: BikubeApi = {
       ipcRenderer.on(IPC.messagesChanged, handler)
       return () => ipcRenderer.removeListener(IPC.messagesChanged, handler)
     }
+  },
+  reopen: {
+    read: () => ipcRenderer.invoke(IPC.reopenRead),
+    save: (record) => ipcRenderer.send(IPC.reopenSave, record),
+    delete: () => ipcRenderer.send(IPC.reopenDelete)
   },
   claudeRetention: {
     read: () => ipcRenderer.invoke(IPC.claudeRetentionRead),

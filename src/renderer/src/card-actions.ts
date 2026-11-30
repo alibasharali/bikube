@@ -8,6 +8,7 @@ import { cardPanes, cardTerminals } from './card-terminals'
 import { forgetConversationCheck, startCheckingConversation } from './conversation-checks'
 import { findTerminal, rememberOrchestratorStart } from './orchestrator'
 import { forgetPendingWorktree, makePendingWorktree } from './pending-worktrees'
+import { reopenPending } from './reopen-pending'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
 import { deleteMessageBoard } from './message-boards'
@@ -30,6 +31,9 @@ export function startCard(workspaceId: string, cardId: string): void {
   // Settings' Orchestrator agent.
   const card = workspace && findTerminal(workspace, cardId)
   if (!card) return
+  // A terminal reopened at launch starts when first shown, by whichever path (#84 D3): no longer
+  // pending, its split layout back once its main pane spawned.
+  reopenPending().starting(cardId)
   // A local Claude Code card resuming gets its conversation checked first (#80 D11); a running
   // card types no resume line, so it is never checked.
   const start = (starting: Card): void => {
@@ -126,9 +130,12 @@ export function skipSetup(workspaceId: string, cardId: string): void {
 
 /**
  * Closes a running card (#7 D1, D2): stops its process and keeps the card where it is; it turns
- * Stopped when its shell has exited. Anything else is left as it is.
+ * Stopped when its shell has exited. A terminal reopened at launch and not started yet is
+ * forgotten instead, a temporary shell removed (#84 D3). Anything else is left as it is.
  */
 export function closeCard(cardId: string): void {
+  const forgotten = reopenPending().forget(cardId)
+  if (forgotten?.entry.kind === 'temporary') removeShell(forgotten.workspaceId, cardId)
   cardTerminals().close(cardId)
 }
 
@@ -144,9 +151,10 @@ export function requestCloseCard(cardId: string, ask: () => void): void {
 /**
  * Stops every pane's process of a card being deleted and frees its screens (#11 D6), and removes
  * its kept output (#46 D7; a shell has none, and removing none does nothing), its transcript
- * backup (#80 D10), its usage (#50 D7) and `board send` marks (#81 D20), or a shell's Claude Code session and usage (#75 D3a).
+ * backup (#80 D10), its usage (#50 D7) and `board send` marks (#81 D20), or a shell's Claude Code session and usage (#75 D3a); one reopened at launch is no longer pending (#84 D3).
  */
 export function disposeCard(cardId: string): void {
+  reopenPending().forget(cardId)
   cardPanes().dispose(cardId)
   cardTerminals().dispose(cardId)
   window.bikube.scrollback.delete(cardId)

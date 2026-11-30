@@ -15,6 +15,9 @@ import { startMessageBoards } from './message-boards'
 import { startMessageClocks } from './message-clocks'
 import { startTranscriptBackups } from './transcript-backups'
 import { startEditorDrafts } from './editor-drafts'
+import { startReopenWriter } from './reopen-writer'
+import { readLaunchRecord, reopenAtLaunch } from './reopen-launch'
+import { askReopenAtLaunch } from './reopen-prompt'
 import { loadGhosttyConfig } from './ghostty'
 import { loadHomeDir } from './home'
 import { loadSettingsStore, settingsStore } from './settings'
@@ -37,7 +40,9 @@ void Promise.all([
   loadSettingsStore().then(() => loadGhosttyConfig(settingsStore.get())),
   loadSyncStatus(),
   loadSymbolsFont(),
-  loadHomeDir()
+  loadHomeDir(),
+  // Reopen at launch's record from the last run (#84 D9), read before the writer's first save.
+  readLaunchRecord()
 ]).then(() => {
   followAppTheme()
   followAppFont()
@@ -52,9 +57,16 @@ void Promise.all([
   startInstalledEditors()
   startAutoMoves()
   startTemporaryShells()
+  const asking = askReopenAtLaunch()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>
   )
+  // What was open when Bikube last ran comes back, only the terminal in focus started (#84 D3, D9).
+  const restored = reopenAtLaunch()
+  // Reopen at launch's record (#84 D6), kept once that is back (so a quit meanwhile keeps the
+  // launch record), or once its one-time prompt (D8) is answered: until then the record from the
+  // last run stays as it is.
+  if (!asking) startReopenWriter({ after: restored })
 })

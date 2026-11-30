@@ -102,7 +102,10 @@ async function launchOnce(options: LaunchOptions, dataDir: string): Promise<Laun
         base['BIKUBE_E2E_SHOW'] !== '1' && { BIKUBE_E2E_HIDDEN: '1' }),
       // Every launch starts with no workspace: the first launch's view prompt stays away unless a
       // test about it sets BIKUBE_E2E_VIEW_PROMPT=1.
-      ...(base['BIKUBE_E2E_VIEW_PROMPT'] !== '1' && { BIKUBE_E2E_NO_VIEW_PROMPT: '1' })
+      ...(base['BIKUBE_E2E_VIEW_PROMPT'] !== '1' && { BIKUBE_E2E_NO_VIEW_PROMPT: '1' }),
+      // Restarts with Reopen at launch off and never asked would start behind its one-time prompt
+      // (#84 D8): it stays away unless a test about it sets BIKUBE_E2E_REOPEN_PROMPT=1.
+      ...(base['BIKUBE_E2E_REOPEN_PROMPT'] !== '1' && { BIKUBE_E2E_NO_REOPEN_PROMPT: '1' })
     },
     timeout: WINDOW_TIMEOUT_MS
   })

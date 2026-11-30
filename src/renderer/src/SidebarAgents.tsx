@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { statusLabel } from '../../core/activity'
+import { terminalStatusLabel } from '../../core/open-terminals'
 import type { AgentGroup } from '../../core/sidebar-sections'
 import type { Workspace } from '../../core/workspace-store'
 import { ToolIcon } from './AgentLogo'
@@ -98,7 +98,7 @@ export function SidebarAgentIcons({
           const classes = ['agent-icon']
           if (current) classes.push('active')
           if (needsYou) classes.push('needs-you')
-          const label = `${row.title} · ${names.get(row.workspaceId) ?? ''} · ${statusLabel(row.activity)}`
+          const label = `${row.title} · ${names.get(row.workspaceId) ?? ''} · ${terminalStatusLabel(row)}`
           return (
             <li key={row.cardId} data-kind={row.tool}>
               <button
@@ -120,7 +120,7 @@ export function SidebarAgentIcons({
                     <ToolIcon tool={row.tool} size={16} />
                   </span>
                 )}
-                <StatusMark activity={row.activity} />
+                <StatusMark activity={row.activity} pending={row.pending} />
               </button>
             </li>
           )

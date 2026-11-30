@@ -38,6 +38,7 @@ import type { FolderStatus } from '../core/git-status'
 import type { PullRequestRead } from '../core/pr-status'
 import type { AheadBehind, BranchList, GitResult, NewBranchResult, SyncResult } from '../core/git'
 import type { CreateResult } from '../core/worktrees'
+import type { ReopenRecord } from '../core/reopen-record'
 import type { Settings } from '../core/settings'
 import type { SyncStatus } from '../core/sync-status'
 import type { UpdateState } from '../core/updates'
@@ -134,6 +135,9 @@ export const IPC = {
   messagesSeen: 'messages:seen',
   messagesClock: 'messages:clock',
   messagesChanged: 'messages:changed',
+  reopenRead: 'reopen:read',
+  reopenSave: 'reopen:save',
+  reopenDelete: 'reopen:delete',
   agentTabSummary: 'agentTab:summary',
   agentTabSessionSummary: 'agentTab:sessionSummary',
   agentTabOpenOutput: 'agentTab:openOutput',
@@ -548,6 +552,20 @@ export interface MessagesApi {
   onChanged(listener: (workspaceId: string, board: MessageBoard) => void): () => void
 }
 
+/**
+ * Reopen at launch's record on this machine (#84 D5), `<userData>/bikube-session.json`, main
+ * window's main frame only. Saves and deletes are sent in order, so the one sent as the app quits
+ * is on disk before `scrollback.quitSaved`.
+ */
+export interface ReopenApi {
+  /** The record, checked entry by entry; null with none or a file that isn't one. */
+  read(): Promise<ReopenRecord | null>
+  /** Replaces the record (main drops one that isn't valid). */
+  save(record: ReopenRecord): void
+  /** Removes the record, if any. */
+  delete(): void
+}
+
 export interface AgentSetupApi {
   /**
    * Everything the Agent setup page shows for the workspace folder `folder` (#68 D8, D28): read by
@@ -712,6 +730,8 @@ export interface BikubeApi {
   longCommandMs: number
   /** The first launch's view prompt never shows: the smoke tests' development build only. */
   noViewPrompt: boolean
+  /** Reopen at launch's one-time prompt (#84 D8) never shows: the smoke tests' development build only. */
+  noReopenPrompt: boolean
   /** This machine's host name (`os.hostname()`), for OSC 7's host (#45 D8); empty if unknown. */
   hostName: string
   /**
@@ -743,6 +763,7 @@ export interface BikubeApi {
   editor: EditorApi
   drafts: DraftsApi
   messages: MessagesApi
+  reopen: ReopenApi
   agentTab: AgentTabApi
   claudeRetention: ClaudeRetentionApi
   update: UpdateApi

@@ -205,6 +205,16 @@ export interface Preferences {
    * existing workspace.
    */
   messageBoardDefault: boolean
+  /**
+   * What was open at quit (running cards, shells, terminals, panes, views and editor tabs) opens
+   * again at launch (#84 D7), from `bikube-session.json`.
+   */
+  reopenAtLaunch: boolean
+  /**
+   * The launch's one-time Reopen offer was answered, or Settings' switch changed (#84 D8): while
+   * this is off (and Reopen at launch too) the record is still written, so there is one to offer.
+   */
+  reopenAsked: boolean
 }
 
 export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
@@ -247,7 +257,9 @@ export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
   sidebarLayout: 'nested',
   orchestratorInstructions: '',
   editorWrap: false,
-  messageBoardDefault: false
+  messageBoardDefault: false,
+  reopenAtLaunch: false,
+  reopenAsked: false
 })
 
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
@@ -319,7 +331,9 @@ const PREFERENCE_CHECKS: { [K in keyof Preferences]: (v: unknown) => v is Prefer
   orchestratorInstructions: (v): v is string =>
     typeof v === 'string' && v.length <= MAX_ORCHESTRATOR_INSTRUCTIONS && v === v.trimEnd(),
   editorWrap: isBoolean,
-  messageBoardDefault: isBoolean
+  messageBoardDefault: isBoolean,
+  reopenAtLaunch: isBoolean,
+  reopenAsked: isBoolean
 }
 
 export const PREFERENCE_KEYS = Object.keys(PREFERENCE_CHECKS) as (keyof Preferences)[]

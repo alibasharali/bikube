@@ -6,7 +6,7 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 | Slice | Status | Commits | Review | Interfaces for later slices |
 |---|---|---|---|---|
-| S1 | todo | | | |
+| S1 | review | `ab3576f..cdf20c3` | | |
 | S2 | todo | | | |
 | S3 | todo | | | |
 | S4 | todo | | | |

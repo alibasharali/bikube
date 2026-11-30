@@ -57,9 +57,14 @@ export function goneTerminals(
   return gone
 }
 
-/** Whether `board` holds anything a gone terminal's clock decides: its messages, comments to it, its read mark. */
+/**
+ * Whether `board` holds anything a gone terminal's clock decides: its clock, messages, comments to
+ * it, its read mark.
+ */
 export const boardKnows = (board: MessageBoard, id: string): boolean =>
-  board.readMarks[id] !== undefined || board.messages.some((m) => m.author.id === id || m.to === id)
+  board.authors[id] !== undefined ||
+  board.readMarks[id] !== undefined ||
+  board.messages.some((m) => m.author.id === id || m.to === id)
 
 /** The workspace's worktree cards with a message on `board`, whose PR is read hourly (D11). */
 export const worktreeCardsWithMessages = (workspace: Workspace, board: MessageBoard): Card[] =>

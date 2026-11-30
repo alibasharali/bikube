@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { doneChanges, goneTerminals, worktreeCardsWithMessages } from './message-clocks'
+import { boardKnows, doneChanges, goneTerminals, worktreeCardsWithMessages } from './message-clocks'
 import { emptyMessageBoard } from './message-board'
 import type { Card, Workspace, WorkspaceState } from './workspace-store'
 
@@ -79,6 +79,15 @@ describe('goneTerminals (D11)', () => {
       { workspaceId: 'w', id: 'a' },
       { workspaceId: 'w', id: 's1' }
     ])
+  })
+})
+
+describe('boardKnows (D11)', () => {
+  it('knows a terminal by its clock, read mark, messages or comments to it', () => {
+    const board = emptyMessageBoard()
+    expect(boardKnows(board, 'a')).toBe(false)
+    expect(boardKnows({ ...board, authors: { a: { doneAt: 1, at: 1 } } }, 'a')).toBe(true)
+    expect(boardKnows({ ...board, readMarks: { a: 1 } }, 'a')).toBe(true)
   })
 })
 

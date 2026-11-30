@@ -40,7 +40,9 @@ export const claudeResumeLine = (id: string): string =>
 // (one line, at `$HOME/.claude/projects/<encoded cwd>/<id>.jsonl`, unless the test wrote one) and,
 // like Bikube's real hook, reports its session with `board session`, so the card resumes it next
 // time (#80 D13). With FAKE_CLAUDE_HOOK_LOG set it first runs its `--settings` file's SessionStart
-// hook, as Claude Code does at a fresh start, and writes what the hook printed there (#81 AC6).
+// hook, as Claude Code does at a fresh start, and writes what the hook printed there (#81 AC6);
+// and, once it read a line, its UserPromptSubmit hook, writing what that printed (what is new on
+// the message board, #85 AC5) to `$FAKE_CLAUDE_HOOK_LOG.prompt`.
 // With FAKE_CLAUDE_INPUT_LOG set it appends the line it read there (#81 AC10's `board send`).
 const FAKE_CLAUDE = `#!/bin/bash
 echo "$*" >> "$BIKUBE_CLAUDE_LOG"
@@ -59,6 +61,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 read -r line
+if [ -n "$FAKE_CLAUDE_HOOK_LOG" ]; then
+  hook=$(ELECTRON_RUN_AS_NODE=1 "$BIKUBE_EXECUTABLE" -e 'process.stdout.write(require(process.argv[1]).hooks.UserPromptSubmit[0].hooks[0].command)' "$settings")
+  printf '{"session_id":"%s","hook_event_name":"UserPromptSubmit","prompt":"fake"}' "\${id:-s}" | sh -c "$hook" > "$FAKE_CLAUDE_HOOK_LOG.prompt.tmp"
+  mv "$FAKE_CLAUDE_HOOK_LOG.prompt.tmp" "$FAKE_CLAUDE_HOOK_LOG.prompt"
+fi
 [ -n "$FAKE_CLAUDE_INPUT_LOG" ] && printf '%s\\n' "$line" >> "$FAKE_CLAUDE_INPUT_LOG"
 if [ -n "$id" ]; then
   dir="$HOME/.claude/projects/$(printf '%s' "$PWD" | sed 's/[^A-Za-z0-9]/-/g')"

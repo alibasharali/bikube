@@ -11,11 +11,14 @@ import { INVALID_REQUEST } from './board-protocol'
 import {
   addMessage,
   emptyMessageBoard,
+  filesMessageOf,
   markRead,
   newMessage,
   nextStamp,
   parseMessageBoard,
+  parseFilesDraft,
   parseMessageDraft,
+  rollFilesMessage,
   userComment,
   type BoardMessage,
   type MessageBoard,
@@ -93,6 +96,25 @@ export class MessageBoardStore {
     if (!isBoardId(workspaceId) || !draft) return { ok: false, error: INVALID_REQUEST }
     const board = this.get(workspaceId)
     const message = newMessage(workspaceId, this.newId(), nextStamp(board, this.now()), draft)
+    this.set(workspaceId, addMessage(board, message))
+    return { ok: true, message }
+  }
+
+  /**
+   * A terminal's changed files (D6): its one `files` message added or rolled over; a report that
+   * lists what it already does changes nothing. A malformed one is refused.
+   */
+  postFiles(workspaceId: string, value: unknown): PostResult {
+    const draft = parseFilesDraft(value)
+    if (!isBoardId(workspaceId) || !draft || draft.author.id === undefined) {
+      return { ok: false, error: INVALID_REQUEST }
+    }
+    const board = this.get(workspaceId)
+    const existing = filesMessageOf(board, draft.author.id)
+    const at = nextStamp(board, this.now())
+    const id = existing?.id ?? this.newId()
+    const message = rollFilesMessage(existing, workspaceId, id, at, draft)
+    if (!message) return { ok: true, message: existing! }
     this.set(workspaceId, addMessage(board, message))
     return { ok: true, message }
   }

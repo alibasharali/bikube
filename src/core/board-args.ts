@@ -151,6 +151,11 @@ export type BoardCommand =
   | { command: 'palette'; action: 'run'; label: string }
   /** Posts to the calling terminal's workspace's message board (#85 D5), checked by `checkPost`. */
   | { command: 'post'; text: string; kind?: PostKind; files?: string[] }
+  /**
+   * Sent by `board files` after reading the transcript (#85 D6): the session's changed files, the
+   * first 50 and how many more; not in the usage text.
+   */
+  | { command: 'files'; card: string; files: string[]; more: number }
   /** Prints the calling terminal's workspace's message board (#85 D7, D8). */
   | {
       command: 'messages'
@@ -186,6 +191,8 @@ export type BoardArgs =
   | { kind: 'command'; command: BoardCommand }
   /** `board usage <card> <transcript>` (#50 D5): the client reads the transcript, then sends. */
   | { kind: 'transcript'; card: string; path: string }
+  /** `board files <card> <transcript>` (#85 D6): the client reads the transcript, then sends. */
+  | { kind: 'changedFiles'; card: string; path: string }
   /**
    * `board post` (#85 D5): the client reads stdin for `-` (`stdin`), checks the post, then sends
    * it; `postKind` is the `--kind` as typed.
@@ -400,6 +407,7 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
   if (name === 'setup' && isSetupResult(value))
     return { kind: 'command', command: { command: 'setup', card, result: value } }
   if (name === 'usage') return { kind: 'transcript', card, path: value }
+  if (name === 'files') return { kind: 'changedFiles', card, path: value }
   if (name === 'describe') return { kind: 'descriptionFile', card, path: value, ...where }
   return USAGE
 }

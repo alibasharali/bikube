@@ -63,7 +63,9 @@ describe("the orchestrator's guide (#81 D12, D13)", () => {
       'board terminal ',
       'board terminal --show ',
       'board palette list',
-      'board palette run '
+      'board palette run ',
+      'board post --kind plan ',
+      'board messages'
     ]) {
       expect(ORCHESTRATOR_GUIDE).toContain(example)
     }

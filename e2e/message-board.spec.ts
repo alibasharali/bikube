@@ -1,11 +1,21 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { formatStamp, NEW_MESSAGES_HEADER } from '../src/core/message-board'
 import { backToBoard, expectCardOpen, openTerminal } from './card-view'
+import { fakeClaudeHome } from './fake-claude'
 import { launchApp, newDataDir, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 
@@ -44,8 +54,8 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-async function launch(): Promise<void> {
-  ;({ app, page } = await launchApp({ dataDir }))
+async function launch(env?: Record<string, string>): Promise<void> {
+  ;({ app, page } = await launchApp({ dataDir, ...(env && { env }) }))
 }
 
 async function createWorkspace(name: string): Promise<void> {
@@ -312,4 +322,155 @@ test('AC16: messages and read marks survive a restart, 0700 and 0600, gone with 
   await page.getByTestId('confirm-delete').click()
   await expect(page.getByTestId('workspace-item')).toHaveCount(0)
   await expect.poll(() => existsSync(boardFile(id))).toBe(false)
+})
+
+/** A file's text, or '' while it doesn't exist. */
+function readText(path: string): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+test("AC5: the fake claude's UserPromptSubmit hook hands it what is new on the board", async () => {
+  const fake = fakeClaudeHome(join(root, 'fake'))
+  const hookLog = join(root, 'hook.txt')
+  const promptLog = `${hookLog}.prompt`
+  await launch({ ...fake.env, FAKE_CLAUDE_HOOK_LOG: hookLog })
+  await createWorkspace('P')
+  await newCard('A')
+  await back()
+  await newCard('C')
+
+  /** Runs the fake claude with Bikube's settings, sends it a prompt; what its hook printed. */
+  const prompted = async (): Promise<string> => {
+    rmSync(promptLog, { force: true })
+    rmSync(hookLog, { force: true })
+    await run('claude --settings "$BIKUBE_CLAUDE_SETTINGS"')
+    // Its SessionStart hook has run: it reads the prompt next.
+    await expect.poll(() => readText(hookLog), { timeout: 15_000 }).not.toBe('')
+    await run('hello')
+    await expect.poll(() => existsSync(promptLog), { timeout: 15_000 }).toBe(true)
+    return readText(promptLog)
+  }
+
+  // Nothing on the board yet: nothing printed.
+  expect(await prompted()).toBe('')
+  await back()
+  await openCard('A')
+  expect((await board("board post 'heads up'")).code).toBe(0)
+  await back()
+  await openCard('C')
+  const news = await prompted()
+  expect(news.split('\n')[0]).toBe(NEW_MESSAGES_HEADER)
+  expect(news).toContain('  heads up\n')
+  // Nothing new since: none of the header.
+  const again = await prompted()
+  expect(again).not.toContain(NEW_MESSAGES_HEADER)
+  expect(again).toBe('')
+})
+
+const T0 = Date.parse('2026-11-30T10:00:00.000Z')
+const line = (value: object): string => `${JSON.stringify(value)}\n`
+/** A fixture transcript's `Edit` (or `Write`) of `path` and its result, at second `n`. */
+const changed = (n: number, name: 'Edit' | 'Write', path: string): string =>
+  line({
+    type: 'assistant',
+    timestamp: new Date(T0 + n * 1000).toISOString(),
+    isSidechain: false,
+    cwd: repo,
+    message: {
+      model: 'claude-opus-4-8',
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool_use',
+          id: `t${n}`,
+          name,
+          input:
+            name === 'Write'
+              ? { file_path: path, content: 'x\n' }
+              : { file_path: path, old_string: 'a', new_string: 'b' }
+        }
+      ]
+    }
+  }) +
+  line({
+    type: 'user',
+    timestamp: new Date(T0 + n * 1000 + 500).toISOString(),
+    isSidechain: false,
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: 'ok' }]
+    }
+  })
+
+test("AC7: board files posts the session's changed files as one rolling Files message", async () => {
+  await launch()
+  await createWorkspace('P')
+  await newCard('B')
+  await back()
+  await newCard('C')
+  const c = await terminalId()
+  const transcript = join(root, 'session.jsonl')
+  writeFileSync(
+    transcript,
+    line({
+      type: 'user',
+      timestamp: new Date(T0).toISOString(),
+      isSidechain: false,
+      cwd: repo,
+      message: { role: 'user', content: 'Go' }
+    }) +
+      changed(1, 'Write', join(repo, 'src/x.ts')) +
+      changed(2, 'Edit', join(repo, 'README.md'))
+  )
+  // The Stop hook's command, as it runs it: silent.
+  expect(await board(`board files . '${transcript}'`)).toEqual({ code: 0, stdout: '', stderr: '' })
+  await back()
+  await openCard('B')
+
+  type Listed = {
+    messages: { id: string; kind: string; files: string[]; author: { id: string } }[]
+  }
+  const listed = async (): Promise<Listed['messages']> => {
+    const read = await board('board messages --json')
+    expect(read.code).toBe(0)
+    return (JSON.parse(read.stdout) as Listed).messages
+  }
+  const read = await board('board messages')
+  expect(read.stdout).toMatch(headerNow(`Files · C (card ${c}, branch main)`))
+  expect(read.stdout.split('\n').slice(1)).toEqual(['  Files: src/x.ts, README.md', ''])
+  const first = await listed()
+  expect(first).toHaveLength(1)
+  expect(first[0]).toMatchObject({ kind: 'files', author: { id: c } })
+
+  // An Edit appended: still one message, with the same id, now three files.
+  appendFileSync(transcript, changed(3, 'Edit', join(repo, 'src/y.ts')))
+  await back()
+  await openCard('C')
+  expect(await board(`board files . '${transcript}'`)).toEqual({ code: 0, stdout: '', stderr: '' })
+  await back()
+  await openCard('B')
+  const second = await listed()
+  expect(second).toHaveLength(1)
+  expect(second[0].id).toBe(first[0].id)
+  expect(second[0].files).toEqual(['src/x.ts', 'README.md', 'src/y.ts'])
+
+  // A session with 60 changed files: the first 50 and (+10 more).
+  const many = join(root, 'many.jsonl')
+  writeFileSync(
+    many,
+    Array.from({ length: 60 }, (_, i) => changed(10 + i, 'Edit', join(repo, `f${i}.ts`))).join('')
+  )
+  await back()
+  await openCard('C')
+  expect((await board(`board files . '${many}'`)).code).toBe(0)
+  await back()
+  await openCard('B')
+  const text = (await board('board messages')).stdout
+  const names = Array.from({ length: 50 }, (_, i) => `f${i}.ts`).join(', ')
+  expect(text.split('\n')[1]).toBe(`  Files: ${names} (+10 more)`)
+  expect((await listed())[0].id).toBe(first[0].id)
 })

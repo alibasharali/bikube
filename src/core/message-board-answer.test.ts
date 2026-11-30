@@ -7,6 +7,7 @@ import {
   emptyMessageBoard,
   markRead,
   newMessage,
+  type FilesDraft,
   type MessageBoard,
   type MessageDraft
 } from './message-board'
@@ -253,5 +254,60 @@ describe('authorBranchSource (D4)', () => {
     expect(authorBranchSource(ws, 's2')).toEqual({ branch: 'bikube/w' })
     expect(authorBranchSource(ws, 'a')).toEqual({ folder: '/repo' })
     expect(authorBranchSource(ws, 'orchestrator:p')).toEqual({ folder: '/repo' })
+  })
+})
+
+describe('board files (#85 D6, AC7)', () => {
+  const withFiles = (): ReturnType<typeof fakeMain> & {
+    reports: FilesDraft[]
+  } => {
+    const reports: FilesDraft[] = []
+    return {
+      ...fakeMain(),
+      reports,
+      postFiles: async (_workspaceId, draft) => {
+        reports.push(draft)
+        return { ok: false, error: 'unused' }
+      }
+    }
+  }
+
+  it("reports the calling terminal's files relative to its folder, silently", async () => {
+    const store = setup()
+    const main = withFiles()
+    const files = ['/repo/src/x.ts', '/repo/README.md', '/other/y.ts', '/repo/src/x.ts']
+    main.postFiles = async (workspaceId, draft) => {
+      main.reports.push(draft)
+      const message = newMessage(workspaceId, 'f1', 1, { ...draft, kind: 'plan', text: 'x' })
+      return { ok: true, message }
+    }
+    expect(await ask(store, 'a', { command: 'files', card: '.', files, more: 3 }, main)).toEqual({
+      ok: true
+    })
+    expect(main.reports[0]).toEqual({
+      files: ['src/x.ts', 'README.md', '/other/y.ts'],
+      more: 3,
+      author: { kind: 'card', id: 'a', title: 'A' },
+      branch: 'main'
+    })
+    // A worktree card's folder is its worktree; a runIn shell's its worktree too.
+    await ask(store, 'w', { command: 'files', card: 'w', files: ['/wt/w/a.ts'], more: 0 }, main)
+    await ask(store, 's2', { command: 'files', card: '.', files: ['/wt/w/b.ts'], more: 0 }, main)
+    expect(main.reports.slice(1).map((r) => [r.files, r.branch])).toEqual([
+      [['a.ts'], 'bikube/w'],
+      [['b.ts'], 'bikube/w']
+    ])
+  })
+
+  it('takes only the calling terminal, and refuses an SSH card', async () => {
+    const store = setup()
+    const main = withFiles()
+    expect(
+      await ask(store, 'a', { command: 'files', card: 'b', files: ['/repo/x'], more: 0 }, main)
+    ).toEqual({ ok: false, error: 'board: files reports only . (the calling terminal)' })
+    expect(
+      await ask(store, 'r', { command: 'files', card: '.', files: ['/repo/x'], more: 0 }, main)
+    ).toEqual({ ok: false, error: INVALID_REQUEST })
+    expect(main.reports).toEqual([])
   })
 })

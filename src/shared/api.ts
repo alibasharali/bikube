@@ -16,7 +16,7 @@ import type { GlobalShortcutState } from '../core/global-shortcut'
 import type { AgentChoice } from '../core/installed-agents'
 import type { NamedEditor } from '../core/editor-candidates'
 import type { KeptOutput } from '../core/kept-output'
-import type { MessageBoard, MessageDraft, PostResult } from '../core/message-board'
+import type { FilesDraft, MessageBoard, MessageDraft, PostResult } from '../core/message-board'
 import type { OpenResult } from '../core/open-result'
 import type {
   EditorDraft,
@@ -117,6 +117,7 @@ export const IPC = {
   draftsDirty: 'drafts:dirty',
   messagesList: 'messages:list',
   messagesPost: 'messages:post',
+  messagesPostFiles: 'messages:postFiles',
   messagesRead: 'messages:read',
   messagesDeleteBoard: 'messages:deleteBoard',
   messagesChanged: 'messages:changed',
@@ -499,6 +500,11 @@ export interface MessagesApi {
   list(workspaceIds: string[]): Promise<Record<string, MessageBoard>>
   /** Adds a terminal's checked post to the workspace's board (D5); resolves with the message. */
   post(workspaceId: string, draft: MessageDraft): Promise<PostResult>
+  /**
+   * A terminal's changed files (D6): its one `files` message added, or its files and `updatedAt`
+   * replaced; resolves with the message as it now is.
+   */
+  postFiles(workspaceId: string, draft: FilesDraft): Promise<PostResult>
   /**
    * The workspace's board for `board messages` (D7), marking `terminalId` as having read it all;
    * `since` is its read mark before (D8).

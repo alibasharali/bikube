@@ -204,6 +204,89 @@ export function parseMessageDraft(value: unknown): MessageDraft | null {
   }
 }
 
+/**
+ * A terminal's changed files as the renderer hands them to main (D6): 1 to 50 cleaned paths, how
+ * many more, its author and branch.
+ */
+export interface FilesDraft {
+  files: string[]
+  more: number
+  author: MessageAuthor
+  branch?: string
+}
+
+/**
+ * The paths of a files report cleaned as a post's (control characters removed, empty ones
+ * dropped, duplicates removed in order); null when one is over 1,024 characters.
+ */
+export function cleanFilePaths(paths: readonly string[]): string[] | null {
+  const files: string[] = []
+  for (const path of paths) {
+    const cleaned = cleanMessageText(path)
+    if (!cleaned) continue
+    if (length(cleaned) > MAX_FILE_PATH) return null
+    if (!files.includes(cleaned)) files.push(cleaned)
+  }
+  return files
+}
+
+/** A files draft as the renderer sent it, unchanged by cleaning; null for anything else. */
+export function parseFilesDraft(value: unknown): FilesDraft | null {
+  if (!isRecord(value)) return null
+  const { files, more, branch } = value
+  const author = parseAuthor(value.author)
+  if (!author || author.kind === 'user' || !isTime(more)) return null
+  if (!Array.isArray(files) || files.length === 0 || files.length > MAX_MESSAGE_FILES) return null
+  if (!files.every((f) => typeof f === 'string')) return null
+  if (branch !== undefined && !isName(branch)) return null
+  const cleaned = cleanFilePaths(files as string[])
+  if (!cleaned || cleaned.length !== files.length || cleaned.some((f, i) => f !== files[i])) {
+    return null
+  }
+  return { files: cleaned, more, author, ...(branch !== undefined && { branch }) }
+}
+
+/** The author's one `files` message on `board` (D6), if it has one. */
+export const filesMessageOf = (board: MessageBoard, authorId: string): BoardMessage | undefined =>
+  board.messages.find((m) => m.kind === 'files' && m.author.id === authorId)
+
+/**
+ * The author's `files` message after a report (D6): a new one when it has none, else the one it
+ * has with its files, `filesMore` and `updatedAt` replaced (its id and `postedAt` kept). Undefined
+ * when the report lists what it already does, so nothing changes.
+ */
+export function rollFilesMessage(
+  existing: BoardMessage | undefined,
+  workspaceId: string,
+  id: string,
+  at: number,
+  draft: FilesDraft
+): BoardMessage | undefined {
+  const more = draft.more > 0 ? { filesMore: draft.more } : {}
+  if (existing) {
+    const same =
+      (existing.filesMore ?? 0) === draft.more &&
+      existing.files?.length === draft.files.length &&
+      existing.files.every((f, i) => f === draft.files[i])
+    if (same) return undefined
+    const rolled: BoardMessage = { ...existing, files: draft.files, ...more, updatedAt: at }
+    if (draft.more === 0) delete rolled.filesMore
+    return rolled
+  }
+  return {
+    id,
+    workspaceId,
+    kind: 'files',
+    text: '',
+    files: draft.files,
+    ...more,
+    author: draft.author,
+    ...(draft.branch !== undefined && { branch: draft.branch }),
+    postedAt: at,
+    updatedAt: at
+  }
+}
+
 /** A stamp after every message's `updatedAt` and every read mark, and never before `now`. */
 export function nextStamp(board: MessageBoard, now: number): number {
   let stamp = now

@@ -136,6 +136,8 @@ function commandOf(request: BoardRequest): BoardCommand {
         ...(request.kind !== undefined && { kind: request.kind }),
         ...(request.files !== undefined && { files: request.files })
       }
+    case 'files':
+      return { command: 'files', card: request.card, files: request.files, more: request.more }
     case 'messages':
       return {
         command: 'messages',

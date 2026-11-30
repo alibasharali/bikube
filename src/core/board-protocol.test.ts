@@ -583,3 +583,26 @@ describe('post and messages (#85 D5, D7)', () => {
     }
   })
 })
+
+describe('files (#85 D6)', () => {
+  it('round-trips the changed files and their count, refusing a bad shape', () => {
+    const files: BoardCommand = { command: 'files', card: '.', files: ['/r/a', '/r/b'], more: 3 }
+    expect(parseRequestLine(serializeRequest('c', files))).toEqual({
+      ok: true,
+      request: { v: 1, cardId: 'c', ...files }
+    })
+    const base = { v: 1, cardId: 'c', command: 'files', card: '.', files: ['a'], more: 0 }
+    for (const bad of [
+      { ...base, files: [] },
+      { ...base, files: Array.from({ length: 51 }, (_, i) => `f${i}`) },
+      { ...base, files: ['x'.repeat(1025)] },
+      { ...base, more: -1 },
+      { ...base, more: 1.5 },
+      { ...base, more: undefined },
+      { ...base, card: undefined },
+      { ...base, workspace: 'P' }
+    ]) {
+      expect(parseRequestLine(line(bad))).toEqual({ ok: false, error: INVALID_REQUEST })
+    }
+  })
+})

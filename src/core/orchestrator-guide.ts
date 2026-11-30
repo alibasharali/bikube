@@ -117,9 +117,22 @@ characters) saying what you did or what you are waiting for. Do it silently.
 - board palette run <label>: runs the palette row with that label (any case), as the user
   picking it would.
   Example: board palette run 'Open Settings'
+- board messages [--json] [--all] [--all-time] [--new]: prints this workspace's message board,
+  newest first: what its cards plan, do and changed (Bikube adds each Claude Code card's changed
+  files), and the user's comments. --all adds your own messages, --new only what is new since
+  you last read it.
+  Example: board messages
+- board post [--kind plan|progress|done|warning] [--file <path>]... <text>|-: posts to this
+  workspace's message board, which every card here reads; prints its id. --file names a file
+  you expect to change, relative to the repository root.
+  Example: board post --kind plan --file src/login.ts 'Fix the login bug in two cards'
 
 ## How to
 
+- Before handing out work, run board messages to see what the cards plan and which files they
+  changed; avoid giving two cards the same work and tell the user about overlaps. Post your
+  plan with board post --kind plan, --kind progress on notable progress, --kind done when
+  finished and --kind warning for anything the cards must know.
 - Switch to another workspace: board palette run 'Switch to workspace <name>'. Run
   board palette list first to see the labels.
 - Open Agent setup (the workspace's skills, agents, hooks and settings for Claude Code):

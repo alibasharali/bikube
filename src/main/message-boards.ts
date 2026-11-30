@@ -78,6 +78,10 @@ export function registerMessageBoards(): { store: MessageBoardStore } {
     if (!fromMainWindow(event)) refuse(IPC.messagesPost)
     return store.post(workspaceId as string, draft)
   })
+  ipcMain.handle(IPC.messagesPostFiles, (event, workspaceId: unknown, draft: unknown) => {
+    if (!fromMainWindow(event)) refuse(IPC.messagesPostFiles)
+    return store.postFiles(workspaceId as string, draft)
+  })
   ipcMain.handle(IPC.messagesRead, (event, workspaceId: unknown, terminalId: unknown) => {
     if (!fromMainWindow(event)) refuse(IPC.messagesRead)
     return store.read(workspaceId as string, terminalId as string)

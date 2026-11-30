@@ -71,6 +71,27 @@ describe('the Claude settings file (#31 D15)', () => {
     expect(LOCAL_CLAUDE_INSTRUCTION).toContain('"$BIKUBE_BIN/board" create <column> <title>')
   })
 
+  it('tells local cards, and only them, to read and post to the message board (#85 D9, AC6)', () => {
+    for (const text of [
+      '"$BIKUBE_BIN/board" messages',
+      '"$BIKUBE_BIN/board" post --kind plan',
+      '--file',
+      '--kind progress',
+      '--kind done',
+      '--kind warning'
+    ]) {
+      expect(LOCAL_CLAUDE_INSTRUCTION).toContain(text)
+    }
+    const shipped = readFileSync(
+      join(__dirname, '..', '..', 'resources', 'bin', CLAUDE_INSTRUCTION_FILE),
+      'utf8'
+    )
+    expect(shipped).toContain('board" messages')
+    expect(shipped).toContain('board" post --kind plan')
+    expect(SSH_CLAUDE_INSTRUCTION).not.toContain('board" messages')
+    expect(SSH_CLAUDE_INSTRUCTION).not.toContain('board" post')
+  })
+
   it('tells every card it may have a task description to read (#69 D14)', () => {
     const line = '"$BIKUBE_BIN/board" description .'
     expect(LOCAL_CLAUDE_INSTRUCTION).toContain(line)
@@ -108,6 +129,7 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
   let bin: string
   let log: string
   let usageLog: string
+  let boardLog: string
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'bikube-hooks-'))
@@ -117,9 +139,14 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
     log = join(dir, 'board.log')
     // `board usage` (#50 D6) logs to its own file, so the activity and session log stays as it was.
     usageLog = join(dir, 'usage.log')
+    // `board files` and `board messages` (#85 D6, D8) log to a third file, and `messages` prints
+    // `FAKE_BOARD_MESSAGES` only, so the hooks' other expectations stay as they were.
+    boardLog = join(dir, 'messages.log')
     writeFileSync(
       join(bin, 'board'),
       `#!/bin/sh\nsleep "\${FAKE_BOARD_SLEEP:-0}"\n` +
+        `case $1 in files|messages) echo "$*" >> '${boardLog}'; ` +
+        `[ "$1" = messages ] && printf '%s' "$FAKE_BOARD_MESSAGES"; echo oops >&2; exit "\${FAKE_BOARD_EXIT:-0}";; esac\n` +
         `case $1 in usage) echo "$*" >> '${usageLog}';; *) echo "$*" >> '${log}';; esac\n` +
         `echo noise; echo oops >&2\nexit "\${FAKE_BOARD_EXIT:-0}"\n`
     )
@@ -401,5 +428,74 @@ describe('the hook commands, run by a shell (#31 D15, AC13)', () => {
     expect(Date.now() - start).toBeLessThan(1500)
     expect(logged()).toEqual([])
     expect(loggedLines(1)).toEqual(['activity . working'])
+  })
+
+  describe('the message board (#85 D6, D8)', () => {
+    /** The `files` and `messages` log once it has `count` lines (`files` runs in the background). */
+    const boardLines = (count: number): string[] => {
+      const read = (): string[] => {
+        try {
+          return readFileSync(boardLog, 'utf8').split('\n').slice(0, -1)
+        } catch {
+          return []
+        }
+      }
+      const until = Date.now() + 5000
+      while (read().length < count && Date.now() < until) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+      }
+      return read()
+    }
+    const prompt = { ...base, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }
+
+    for (const shell of ['/bin/sh', '/bin/bash']) {
+      it(`hands what is new on the board to Claude on every prompt (${shell}, D8)`, () => {
+        const news = "New on this workspace's message board since you last read it:\n  heads up\n"
+        expect(run(shell, 'UserPromptSubmit', prompt, { FAKE_BOARD_MESSAGES: news })).toEqual({
+          status: 0,
+          stdout: news,
+          stderr: ''
+        })
+        expect(boardLines(1)).toEqual(['messages --new'])
+        // Nothing new prints nothing; a failing or missing board neither.
+        expect(run(shell, 'UserPromptSubmit', prompt)).toEqual({
+          status: 0,
+          stdout: '',
+          stderr: ''
+        })
+        expect(run(shell, 'UserPromptSubmit', prompt, { FAKE_BOARD_EXIT: '1' })).toEqual({
+          status: 0,
+          stdout: '',
+          stderr: ''
+        })
+        // The session and activity are still reported first.
+        expect(loggedLines(6).slice(0, 2)).toEqual(['session . s', 'activity . working'])
+      })
+
+      it(`reports the session's changed files at Stop, silently (${shell}, D6)`, () => {
+        const input = { ...base, transcript_path: '/tmp/x y/t.jsonl', hook_event_name: 'Stop' }
+        expect(run(shell, 'Stop', input)).toEqual({ status: 0, stdout: '', stderr: '' })
+        expect(boardLines(1)).toEqual(['files . /tmp/x y/t.jsonl'])
+        expect(loggedLines(1)).toEqual(['activity . waiting'])
+        expect(run(shell, 'Stop', input, { FAKE_BOARD_EXIT: '1' })).toEqual({
+          status: 0,
+          stdout: '',
+          stderr: ''
+        })
+      })
+    }
+
+    it('reports no files without a transcript path, and nothing at SessionStart', () => {
+      expect(run('/bin/sh', 'Stop', { session_id: 's', hook_event_name: 'Stop' }).status).toBe(0)
+      const start = { ...base, hook_event_name: 'SessionStart', source: 'startup' }
+      expect(run('/bin/sh', 'SessionStart', start).status).toBe(0)
+      expect(loggedLines(1)).toEqual(['activity . waiting'])
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+      expect(boardLines(0)).toEqual([])
+    })
+
+    it('has no backslash in the prompt hook', () => {
+      expect(command('UserPromptSubmit')).not.toContain('\\')
+    })
   })
 })

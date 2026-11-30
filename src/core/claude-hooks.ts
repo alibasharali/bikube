@@ -37,8 +37,23 @@ const DESCRIPTION_INSTRUCTION =
 export const SSH_CLAUDE_INSTRUCTION = `${CLAUDE_INSTRUCTION} ${DESCRIPTION_INSTRUCTION}`
 
 /**
+ * The local terminals' message board (#85 D9): read it before starting and before each task, post
+ * a plan, progress, done and warnings. SSH cards' `board` has no message board.
+ */
+const MESSAGE_BOARD_INSTRUCTION =
+  'This workspace has a message board where its cards share what they plan, do and changed. ' +
+  'Before starting work, run "$BIKUBE_BIN/board" messages to see what other cards in this ' +
+  'workspace plan and which files they changed. Before you start, post your plan with ' +
+  `"$BIKUBE_BIN/board" post --kind plan '<plan>' (add --file <path> for each file you expect to ` +
+  'change, relative to the repository root); post with --kind progress on notable progress, ' +
+  '--kind done when finished, and --kind warning for anything others must know (a shared file ' +
+  'changed, a migration). Before each new task and before editing a file another card listed, ' +
+  `run "$BIKUBE_BIN/board" messages again. Avoid duplicating another card's work, and tell the ` +
+  'user about overlaps.'
+
+/**
  * The local cards' instruction: their `board` also reads the board and creates cards, and ports
- * work to another workspace (#69 D14).
+ * work to another workspace (#69 D14); and the message board (#85 D9).
  */
 export const LOCAL_CLAUDE_INSTRUCTION =
   `${SSH_CLAUDE_INSTRUCTION} ` +
@@ -48,6 +63,7 @@ export const LOCAL_CLAUDE_INSTRUCTION =
   'then write a task description from what the user asks for and pipe it to ' +
   '"$BIKUBE_BIN/board" create --workspace <workspace> --description-file - <column> <title> ' +
   '(add --worktree when the user asks for its own worktree). ' +
+  `${MESSAGE_BOARD_INSTRUCTION} ` +
   `"$BIKUBE_BIN/board" help lists every command.`
 
 /** Every hook: a silent `board` call that never fails (D15). */
@@ -100,11 +116,28 @@ const SESSION_START =
   `else cat "$BIKUBE_BIN/${CLAUDE_INSTRUCTION_FILE}" 2>/dev/null; fi; ` +
   'exit 0'
 
-/** Claude's turn ended: the usage so far is reported, and the card waits for the user. */
-const STOP = `s=$(cat); ${reportUsage()}; ${activity('waiting')}`
+/**
+ * Reports the session's changed files to the message board (#85 D6): after `reportUsage` (which
+ * cut `t` out of the input), `board files` on the transcript in the background with every stream
+ * detached, so Claude never waits and nothing shows (an SSH card's `board` refuses it unseen).
+ */
+const REPORT_FILES =
+  '[ "$t" = "$s" ] || "$BIKUBE_BIN/board" files . "$t" </dev/null >/dev/null 2>&1 &'
 
-/** A message sent: the card has a conversation to resume (reported), and Claude is working. */
-const USER_PROMPT_SUBMIT = `s=$(cat); ${REPORT_SESSION}; "$BIKUBE_BIN/board" activity . working >/dev/null 2>&1; exit 0`
+/**
+ * Claude's turn ended: the usage so far and the session's changed files are reported, and the card
+ * waits for the user.
+ */
+const STOP = `s=$(cat); ${reportUsage()}; ${REPORT_FILES} ${activity('waiting')}`
+
+/**
+ * A message sent: the card has a conversation to resume (reported), and Claude is working. What is
+ * new on the workspace's message board since the terminal last read it is printed, which Claude
+ * adds to its context (#85 D8); errors (an SSH card's `board` has no `messages`) are dropped.
+ */
+const USER_PROMPT_SUBMIT =
+  `s=$(cat); ${REPORT_SESSION}; "$BIKUBE_BIN/board" activity . working >/dev/null 2>&1; ` +
+  '"$BIKUBE_BIN/board" messages --new </dev/null 2>/dev/null; exit 0'
 
 const group = (command: string, matcher?: string): object => ({
   ...(matcher === undefined ? {} : { matcher }),

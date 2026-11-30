@@ -117,7 +117,8 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   terminal: ['line'],
   palette: ['action'],
   post: ['text'],
-  messages: ['format']
+  messages: ['format'],
+  files: ['card']
 }
 
 /** The commands that take a `workspace` (#69 D6). */
@@ -149,6 +150,7 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'terminal') return ['show']
   if (command === 'post') return ['files']
   if (command === 'messages') return ['all', 'allTime', 'new']
+  if (command === 'files') return ['files', 'more']
   return []
 }
 
@@ -346,6 +348,13 @@ function asRequest(
         ...(kind !== undefined && { kind }),
         ...(files !== undefined && { files })
       }
+    }
+    case 'files': {
+      // The session's changed files (#85 D6): 1 to 50 paths and a count of the rest.
+      const { files, more } = value
+      if (!isPostFiles(files) || files.length === 0) return null
+      if (typeof more !== 'number' || !Number.isSafeInteger(more) || more < 0) return null
+      return { v: 1, cardId, command, card, files, more }
     }
     case 'messages': {
       if (!isListFormat(value.format)) return null

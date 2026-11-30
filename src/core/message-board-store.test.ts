@@ -137,4 +137,67 @@ describe('MessageBoardStore (#85 D14)', () => {
     writeFileSync(fileOf('w1'), '{nope')
     expect(store.get('w1')).toEqual(emptyMessageBoard())
   })
+
+  describe('one rolling files message per author (#85 D6, AC7)', () => {
+    const files = (list: string[], more = 0, id = 'c'): unknown => ({
+      files: list,
+      more,
+      author: { kind: 'card', id, title: id.toUpperCase() },
+      branch: 'main'
+    })
+
+    it('adds a Files message, then replaces its files and updatedAt keeping its id and postedAt', () => {
+      const first = store.postFiles('w1', files(['src/x.ts', 'README.md']))
+      expect(first).toEqual({
+        ok: true,
+        message: {
+          id: 'id-1',
+          workspaceId: 'w1',
+          kind: 'files',
+          text: '',
+          files: ['src/x.ts', 'README.md'],
+          author: { kind: 'card', id: 'c', title: 'C' },
+          branch: 'main',
+          postedAt: 1000,
+          updatedAt: 1000
+        }
+      })
+      clock = 2000
+      store.post('w1', draft({ author: { kind: 'card', id: 'c', title: 'C' } }))
+      clock = 3000
+      const second = store.postFiles('w1', files(['src/x.ts', 'README.md', 'src/y.ts'], 7))
+      expect(second.ok && second.message).toMatchObject({
+        id: 'id-1',
+        files: ['src/x.ts', 'README.md', 'src/y.ts'],
+        filesMore: 7,
+        postedAt: 1000,
+        updatedAt: 3000
+      })
+      const board = store.get('w1')
+      expect(board.messages.filter((m) => m.kind === 'files')).toHaveLength(1)
+      expect(board.messages).toHaveLength(2)
+      // Another author has its own.
+      expect(store.postFiles('w1', files(['a'], 0, 'd'))).toMatchObject({
+        ok: true,
+        message: { id: 'id-3' }
+      })
+    })
+
+    it('changes nothing when the list is the same, and refuses a malformed report', () => {
+      store.postFiles('w1', files(['a']))
+      changes = []
+      clock = 5000
+      const same = store.postFiles('w1', files(['a']))
+      expect(same.ok && same.message.updatedAt).toBe(1000)
+      expect(changes).toEqual([])
+      for (const bad of [
+        files([]),
+        files(['a'], -1),
+        { ...(files(['a']) as object), author: { kind: 'user', title: 'You' } },
+        files(Array.from({ length: 51 }, (_, i) => `f${i}`))
+      ]) {
+        expect(store.postFiles('w1', bad)).toEqual({ ok: false, error: 'board: invalid request' })
+      }
+    })
+  })
 })

@@ -6,10 +6,13 @@
 import type { BoardCommand } from './board-args'
 import { callingTerminal, type CallingKind } from './board-commands'
 import type { BoardReply } from './board-protocol'
+import { boardFilePaths } from './changed-files'
 import {
   checkPost,
+  cleanFilePaths,
   formatMessages,
   selectMessages,
+  type FilesDraft,
   type MessageAuthor,
   type MessageBoard,
   type MessageDraft,
@@ -22,6 +25,8 @@ import type { Workspace } from './workspace-store'
 export interface MessageBoardAnswers {
   /** The branch checked out in `folder` (D4), read once if never read; undefined for none. */
   branch?: (folder: string) => Promise<string | undefined>
+  /** Rolls the terminal's one `files` message over through main's store (D6). */
+  postFiles?: (workspaceId: string, draft: FilesDraft) => Promise<PostResult>
   /** Adds the post to the workspace's board through main's store. */
   post?: (workspaceId: string, draft: MessageDraft) => Promise<PostResult>
   /**
@@ -36,10 +41,13 @@ export interface MessageBoardAnswers {
   stamp?: (ms: number) => string
 }
 
-export type MessageBoardCommand = Extract<BoardCommand, { command: 'post' | 'messages' }>
+export type MessageBoardCommand = Extract<BoardCommand, { command: 'post' | 'messages' | 'files' }>
 
 export const isMessageBoardCommand = (command: BoardCommand): command is MessageBoardCommand =>
-  command.command === 'post' || command.command === 'messages'
+  command.command === 'post' || command.command === 'messages' || command.command === 'files'
+
+/** `board files` names anything but the calling terminal (D6). */
+export const FILES_ONLY_CALLER = 'board: files reports only . (the calling terminal)'
 
 const NOT_AVAILABLE: BoardReply = { ok: false, error: 'board: the message board is not available' }
 
@@ -66,9 +74,49 @@ function authorOf(workspace: Workspace, terminalId: string): MessageAuthor {
   return { kind: kind satisfies CallingKind, id: terminalId, title }
 }
 
+/** The author's branch (D4): its own worktree's, else the one checked out where it runs. */
+async function authorBranch(
+  workspace: Workspace,
+  terminalId: string,
+  answers: MessageBoardAnswers
+): Promise<string | undefined> {
+  const source = authorBranchSource(workspace, terminalId)
+  return 'branch' in source
+    ? source.branch
+    : await answers.branch?.(source.folder).catch(() => undefined)
+}
+
 /**
- * A local terminal's `post` or `messages` in its own workspace `workspace` (no `--workspace`,
- * D5). `post` checks the post again, adds it with its author and branch and prints its id;
+ * `board files` (D6): the session's changed files made relative to the calling terminal's folder
+ * (its worktree's for a worktree card or a `runIn` shell), cleaned, and handed to main's store as
+ * its one `files` message. Prints nothing.
+ */
+async function answerFiles(
+  workspace: Workspace,
+  terminalId: string,
+  command: Extract<BoardCommand, { command: 'files' }>,
+  answers: MessageBoardAnswers
+): Promise<BoardReply> {
+  if (command.card !== '.' && command.card !== terminalId) {
+    return { ok: false, error: FILES_ONLY_CALLER }
+  }
+  const { card } = callingTerminal(workspace, terminalId)
+  const files = cleanFilePaths(boardFilePaths(command.files, card.directory))
+  if (!files || files.length === 0) return { ok: true }
+  if (!answers.postFiles) return NOT_AVAILABLE
+  const branch = await authorBranch(workspace, terminalId, answers)
+  const posted = await answers.postFiles(workspace.id, {
+    files,
+    more: command.more,
+    author: authorOf(workspace, terminalId),
+    ...(branch !== undefined && { branch })
+  })
+  return posted.ok ? { ok: true } : posted
+}
+
+/**
+ * A local terminal's `post`, `messages` or `files` in its own workspace `workspace` (no
+ * `--workspace`, D5). `post` checks the post again, adds it with its author and branch and prints its id;
  * `messages` prints D7's selection for the caller (with `new`, only what is newer than its read
  * mark, D8) and marks it as having read the board.
  */
@@ -78,15 +126,12 @@ export async function answerMessageBoard(
   command: MessageBoardCommand,
   answers: MessageBoardAnswers
 ): Promise<BoardReply> {
+  if (command.command === 'files') return answerFiles(workspace, terminalId, command, answers)
   if (command.command === 'post') {
     const checked = checkPost(command)
     if (!checked.ok) return checked
     if (!answers.post) return NOT_AVAILABLE
-    const source = authorBranchSource(workspace, terminalId)
-    const branch =
-      'branch' in source
-        ? source.branch
-        : await answers.branch?.(source.folder).catch(() => undefined)
+    const branch = await authorBranch(workspace, terminalId, answers)
     const posted = await answers.post(workspace.id, {
       kind: checked.kind,
       text: checked.text,

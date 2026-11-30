@@ -13,10 +13,14 @@ import { workspaceStore } from './store'
 import { backupTranscript } from './transcript-backups'
 import { setCardUsage } from './usage'
 
-/** What `board post` and `board messages` read and do (#85 D4, D14), through main's store. */
+/**
+ * What `board post`, `board messages` and `board files` read and do (#85 D4, D6, D14), through
+ * main's store.
+ */
 const messageBoardAnswers: MessageBoardAnswers = {
   branch: branchOf,
   post: (workspaceId, draft) => window.bikube.messages.post(workspaceId, draft),
+  postFiles: (workspaceId, draft) => window.bikube.messages.postFiles(workspaceId, draft),
   read: (workspaceId, terminalId) => window.bikube.messages.read(workspaceId, terminalId)
 }
 

@@ -6,6 +6,8 @@ import { createConnection } from 'node:net'
 import { parseBoardArgs, type BoardCommand } from './board-args'
 import { NOT_IN_A_CARD } from './board-commands'
 import { readClaudeUsage } from './claude-usage'
+import { filesReport } from './changed-files'
+import { readChangedFiles } from './transcript-changed-files'
 import { checkSendText } from './board-send'
 import { checkPost } from './message-board'
 import { readDescriptionFile, readProcessStdin, readTextFile, STDIN_PATH } from './description-file'
@@ -66,7 +68,8 @@ export function sendBoardRequest(
 
 /**
  * Runs `board <argv>` with `env`'s `BIKUBE_CARD_ID` and `BIKUBE_SOCKET`; resolves with the exit code.
- * `board usage` reads its transcript first (#50 D5): one that can't be read sends nothing.
+ * `board usage` reads its transcript first (#50 D5): one that can't be read sends nothing; so
+ * does `board files`, sending the session's changed files, nothing for none (#85 D6).
  * `board describe` and `board create --description-file` read their file, `readStdin` for `-`,
  * first (#69 D5, D8): one refused sends nothing. `board send` cleans its text (`-` read from
  * stdin) and refuses one over 100,000 characters before sending (#81 D19). `board post` reads
@@ -104,6 +107,18 @@ export async function runBoard(
       out.stderr(`board: can't read ${args.path}\n`)
       return 1
     }
+  } else if (args.kind === 'changedFiles') {
+    // The session's changed files (#85 D6): none sends nothing.
+    let paths: string[]
+    try {
+      paths = await readChangedFiles(args.path)
+    } catch {
+      out.stderr(`board: can't read ${args.path}\n`)
+      return 1
+    }
+    const report = filesReport(args.card, paths)
+    if (!report) return 0
+    command = report
   } else if (args.kind === 'descriptionFile' || args.kind === 'createWithDescription') {
     const read = await readDescriptionFile(args.path, readStdin)
     if (!read.ok) {

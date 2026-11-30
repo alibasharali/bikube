@@ -26,3 +26,9 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 - Fresh review on origin/main...HEAD: 3 findings. SSH temporary-shell folder guard fixed (auto-fix). Writer racing the launch reopen fixed by holding the writer until `reopenFromLaunchRecord()` settles (`e919daa..cc92af2`), but this changes D6's wording: pending a developer ruling. Trigger shells re-run at launch (D1.2 includes them): pending a developer ruling.
 - Next: apply the rulings (spec commit first if D6 or D1.2 change), then ship (checks were green at cc92af2; verification and UX review done).
+
+## S6 verification (2026-11-30)
+
+- Verifier: ALL PASS (reopen e2e + ssh #84 14/14, reopen Vitest 46/46).
+- UX review: CLEAN (polish: agent logos not dimmed on pending rows; Nord dark muted close to text; close button 2 px taller than the Nested row).
+- Next: ship (fresh review, retro, PR).

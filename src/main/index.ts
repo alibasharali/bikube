@@ -20,6 +20,7 @@ import { registerEditors } from './editors'
 import { registerAgentSetup } from './agent-setup'
 import { registerEditorFiles } from './editor-files'
 import { registerDrafts, workspaceIds } from './drafts'
+import { registerMessageBoards } from './message-boards'
 import { registerAgentTab } from './agent-tab'
 import { registerClaudeRetention } from './claude-retention'
 import { enableGlobalShortcutsPortal, registerGlobalShortcut } from './global-shortcut'
@@ -196,6 +197,9 @@ function startApp(): void {
   // Dirty editor tabs' drafts of workspaces on neither board go (#83 D11).
   const drafts = registerDrafts()
   void sync.launched.then(() => drafts.store.prune(workspaceIds(localBoard, state.load())))
+  // Message boards of workspaces on neither board go (#85 D14).
+  const messages = registerMessageBoards()
+  void sync.launched.then(() => messages.store.prune(workspaceIds(localBoard, state.load())))
   registerAgentTab()
   registerClaudeRetention()
   const updates = registerUpdates(() => terminals.sessionCount)
@@ -229,6 +233,7 @@ function startApp(): void {
     }
     state.flush()
     settings.flush()
+    messages.store.flush()
     const syncBusy = sync.busy()
     const synced = sync.flush()
     if (holds > 0) terminals.forceKillAll()

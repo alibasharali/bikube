@@ -15,6 +15,7 @@ import {
 } from './board-args'
 import type { BoardCommand } from './board-args'
 import type { ClaudeUsage } from './claude-usage-types'
+import { isPostKind, MAX_FILE_PATH, MAX_MESSAGE_FILES } from './message-board'
 
 export const BOARD_PROTOCOL_VERSION = 1
 /**
@@ -114,7 +115,9 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   wait: ['card'],
   reply: ['card'],
   terminal: ['line'],
-  palette: ['action']
+  palette: ['action'],
+  post: ['text'],
+  messages: ['format']
 }
 
 /** The commands that take a `workspace` (#69 D6). */
@@ -135,6 +138,7 @@ const TAKES_WORKSPACE = new Set([
 function optionalFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['workspace', 'agent', 'description', 'branch']
   if (command === 'palette') return ['label']
+  if (command === 'post') return ['kind']
   return TAKES_WORKSPACE.has(command) ? ['workspace'] : []
 }
 
@@ -143,6 +147,8 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['worktree']
   if (command === 'wait') return ['timeout']
   if (command === 'terminal') return ['show']
+  if (command === 'post') return ['files']
+  if (command === 'messages') return ['all', 'allTime', 'new']
   return []
 }
 
@@ -228,7 +234,7 @@ export function parseRequestLine(line: string): ParsedRequest {
   // Only a description and a send's text get the 512 KiB line's room (#69 D5, #81 D19); every
   // other string keeps 8 KiB.
   const roomy = (key: string): boolean =>
-    key === 'description' || (name === 'send' && key === 'text')
+    key === 'description' || ((name === 'send' || name === 'post') && key === 'text')
   const overLong = keys.some((key) => {
     const field = (value as Record<string, unknown>)[key]
     return !roomy(key) && typeof field === 'string' && isOverBytes(field, MAX_FIELD_BYTES)
@@ -327,8 +333,42 @@ function asRequest(
         return { v: 1, cardId, command, action: 'run', label: str('label') }
       }
       return null
+    case 'post': {
+      // Checked again by the board (#85 D5): here only its shape, and the files' 50 and 1,024.
+      const { kind, files } = value
+      if (kind !== undefined && !isPostKind(kind)) return null
+      if (files !== undefined && !isPostFiles(files)) return null
+      return {
+        v: 1,
+        cardId,
+        command,
+        text: str('text'),
+        ...(kind !== undefined && { kind }),
+        ...(files !== undefined && { files })
+      }
+    }
+    case 'messages': {
+      if (!isListFormat(value.format)) return null
+      const flags = ['all', 'allTime', 'new'] as const
+      if (flags.some((flag) => value[flag] !== undefined && value[flag] !== true)) return null
+      return {
+        v: 1,
+        cardId,
+        command,
+        format: value.format,
+        ...(value.all === true && { all: true as const }),
+        ...(value.allTime === true && { allTime: true as const }),
+        ...(value.new === true && { new: true as const })
+      }
+    }
   }
 }
+
+/** A post's `files` (#85 D5): at most 50 strings of at most 1,024 characters. */
+const isPostFiles = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= MAX_MESSAGE_FILES &&
+  value.every((f) => typeof f === 'string' && Array.from(f).length <= MAX_FILE_PATH)
 
 /** The reply line main writes, newline included. */
 export function serializeReply(reply: BoardReply): string {

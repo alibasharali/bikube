@@ -533,3 +533,53 @@ describe("send's text (#81 D19)", () => {
     expect(parseRequestLine(status)).toEqual({ ok: false, error: 'board: request too long' })
   })
 })
+
+describe('post and messages (#85 D5, D7)', () => {
+  it('round-trips a post with its kind and files, and messages with its flags', () => {
+    const post: BoardCommand = {
+      command: 'post',
+      text: 'Add login',
+      kind: 'plan',
+      files: ['src/a.ts', 'src/b.ts']
+    }
+    expect(parseRequestLine(serializeRequest('c', post))).toEqual({
+      ok: true,
+      request: { v: 1, cardId: 'c', ...post }
+    })
+    const plain: BoardCommand = { command: 'post', text: 'x' }
+    expect(parseRequestLine(serializeRequest('c', plain))).toEqual({
+      ok: true,
+      request: { v: 1, cardId: 'c', ...plain }
+    })
+    const read: BoardCommand = {
+      command: 'messages',
+      format: 'json',
+      all: true,
+      allTime: true,
+      new: true
+    }
+    expect(parseRequestLine(serializeRequest('c', read))).toEqual({
+      ok: true,
+      request: { v: 1, cardId: 'c', ...read }
+    })
+    expect(answerTimeoutMs(post)).toBe(ANSWER_TIMEOUT_MS)
+  })
+
+  it('refuses a bad kind, files, flags or a workspace', () => {
+    const base = { v: 1, cardId: 'c', command: 'post', text: 'x' }
+    for (const bad of [
+      { ...base, kind: 'files' },
+      { ...base, kind: 3 },
+      { ...base, files: 'a' },
+      { ...base, files: [1] },
+      { ...base, files: Array.from({ length: 51 }, (_, i) => `f${i}`) },
+      { ...base, files: ['x'.repeat(1025)] },
+      { ...base, workspace: 'P' },
+      { v: 1, cardId: 'c', command: 'messages', format: 'text', all: false },
+      { v: 1, cardId: 'c', command: 'messages', format: 'yaml' },
+      { v: 1, cardId: 'c', command: 'messages', format: 'text', workspace: 'P' }
+    ]) {
+      expect(parseRequestLine(line(bad))).toEqual({ ok: false, error: INVALID_REQUEST })
+    }
+  })
+})

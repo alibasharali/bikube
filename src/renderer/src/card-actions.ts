@@ -10,6 +10,7 @@ import { findTerminal, rememberOrchestratorStart } from './orchestrator'
 import { forgetPendingWorktree, makePendingWorktree } from './pending-worktrees'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
+import { deleteMessageBoard } from './message-boards'
 import { clearShellAgent } from './shell-agents'
 import { clearCardUsage } from './usage'
 
@@ -202,12 +203,17 @@ export function restartCard(workspaceId: string, cardId: string): void {
   closeCard(cardId)
 }
 
-/** Deletes a workspace and stops every one of its cards' and shells' processes (#4 D15, #11 D6). */
+/**
+ * Deletes a workspace and stops every one of its cards' and shells' processes (#4 D15, #11 D6);
+ * its message board is deleted too (#85 D13).
+ */
 export function removeWorkspace(workspace: Workspace): void {
   workspace.cards.forEach((card) => disposeCard(card.id))
   shellCards(workspace).forEach((shell) => disposeCard(shell.id))
   disposeCard(orchestratorId(workspace.id))
   workspaceStore.deleteWorkspace(workspace.id)
+  // Its message board goes with it (#85 D13).
+  deleteMessageBoard(workspace.id)
 }
 
 /**

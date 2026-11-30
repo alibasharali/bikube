@@ -39,6 +39,11 @@ import { checkSendText } from './board-send'
 import type { StartOutcome } from './board-start'
 import { waitTimedOut, type WaitResult } from './board-wait'
 import { transcriptBackupTarget } from './transcript-backup-target'
+import {
+  answerMessageBoard,
+  isMessageBoardCommand,
+  type MessageBoardAnswers
+} from './message-board-answer'
 import type { ClaudeUsage } from './claude-usage-types'
 import { orchestratorGuide } from './orchestrator-guide'
 import {
@@ -398,7 +403,8 @@ type AnswerArgs = [
   setUsage?: (cardId: string, usage: ClaudeUsage) => void,
   runtime?: (cardId: string) => CardRuntime,
   setShellSession?: (shellId: string, sessionId: string) => void,
-  orchestrator?: OrchestratorAnswers
+  orchestrator?: OrchestratorAnswers,
+  messages?: MessageBoardAnswers
 ]
 
 /**
@@ -444,6 +450,10 @@ export function answerBoardCommand(
   if (remote && !servesRemoteCard(command)) return { ok: false, error: INVALID_REQUEST }
   // Every local card and shell may drive the board and the app, as the Orchestrator does (#81 D16).
   if (isDriving(command)) return answerDriving(calling, command, orchestrator)
+  // Answered by `answerBoardRequest`, which reads main's store (#85 D14).
+  if (isMessageBoardCommand(command)) {
+    return { ok: false, error: 'board: the message board is not available' }
+  }
   if (command.command === 'workspaces') {
     const listing = workspacesListing(state, calling.id)
     const output =
@@ -590,17 +600,27 @@ export function answerBoardCommand(
 /**
  * `answerBoardCommand` for every request, with `start`, `open` and `terminal` (#81 D17, D22) from
  * any local card or shell (D16) answered once the start they make is over, and `send`, `wait` and
- * `reply` (D19–D21) once typed, ended or read, as a promise. An SSH card's are refused there.
+ * `reply` (D19–D21) once typed, ended or read, as a promise; `post` and `messages` (#85 D5, D7)
+ * once main's store has added or read. An SSH card's are refused there.
  */
 export function answerBoardRequest(...args: AnswerArgs): BoardReply | Promise<BoardReply> {
   const [store, callingCardId, command, isRunning] = args
   const calling = findCallingWorkspace(store.getState(), callingCardId)
+  // `post` and `messages` from a local terminal, to its own workspace's board (#85 D5, D7).
+  if (
+    isMessageBoardCommand(command) &&
+    calling.ok &&
+    callingTerminal(calling.value, callingCardId).card.host === undefined
+  ) {
+    return answerMessageBoard(calling.value, callingCardId, command, args[11] ?? {})
+  }
   if (
     !isAwaited(command) ||
     !calling.ok ||
     callingTerminal(calling.value, callingCardId).card.host !== undefined
   ) {
-    return answerBoardCommand(...args)
+    // The message board's answers (the last argument) are this function's only.
+    return answerBoardCommand(...(args.slice(0, 11) as Parameters<typeof answerBoardCommand>))
   }
   return answerAwaited(
     store.getState(),

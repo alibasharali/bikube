@@ -252,6 +252,19 @@ describe('BoardRelay: the commands that drive the board and the app (#81 D13, D1
   })
 })
 
+describe('BoardRelay: the message board (#85 D5, D7)', () => {
+  it('forwards post and messages with their fields', () => {
+    const commands: BoardCommand[] = [
+      { command: 'post', text: 'Add login', kind: 'plan', files: ['src/a.ts'] },
+      { command: 'post', text: 'x' },
+      { command: 'messages', format: 'json', all: true, allTime: true, new: true },
+      { command: 'messages', format: 'text' }
+    ]
+    for (const command of commands) void relay.handle({ v: 1, cardId: 'c1', ...command })
+    expect(sent.map((s) => s.command)).toEqual(commands)
+  })
+})
+
 describe('BoardRelay: per-command timeouts (#81 D17, D20)', () => {
   it('waits for each request as long as its command needs, by default', async () => {
     const perCommand = new BoardRelay<Win>(

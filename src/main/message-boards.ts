@@ -1,0 +1,98 @@
+import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { join } from 'node:path'
+import type { MessageBoard } from '../core/message-board'
+import { isBoardId, MessageBoardStore } from '../core/message-board-store'
+import { IPC } from '../shared/api'
+import { appWindow } from './card-windows'
+
+/** The most workspaces one `messages:list` takes. */
+const MAX_LISTED = 10_000
+
+/**
+ * The development build's way to add a user comment (#85 AC4) until the view's comment box
+ * (S4): `__bikubeMessageComment(workspaceId, text, { to, replyTo })` on main's `globalThis`.
+ */
+const COMMENT_HOOK = '__bikubeMessageComment'
+
+/**
+ * Workspaces' message boards (#85 D14) in `<userData>/message-boards`: only the main window's main
+ * frame may list, post, read or delete them, and every change is pushed to it as
+ * `messages:changed`. `flush` at quit writes what the 200 ms delay still holds.
+ */
+export function registerMessageBoards(): { store: MessageBoardStore } {
+  const store = new MessageBoardStore({
+    dir: join(app.getPath('userData'), 'message-boards'),
+    fs: {
+      mkdirSync,
+      chmodSync,
+      openSync,
+      writeFileSync,
+      fsyncSync,
+      closeSync,
+      renameSync,
+      readFileSync,
+      rmSync,
+      readdirSync
+    }
+  })
+
+  const fromMainWindow = (event: IpcMainEvent | IpcMainInvokeEvent): boolean => {
+    const main = appWindow()
+    return (
+      event.senderFrame !== null &&
+      event.senderFrame === event.sender.mainFrame &&
+      main !== undefined &&
+      event.sender === main.webContents
+    )
+  }
+  const refuse = (channel: string): never => {
+    throw new Error(`${channel} rejected: untrusted sender`)
+  }
+
+  store.onChange((workspaceId, board) => {
+    const window = appWindow()
+    if (!window || window.webContents.isDestroyed()) return
+    window.webContents.send(IPC.messagesChanged, workspaceId, board)
+  })
+
+  ipcMain.handle(IPC.messagesList, (event, ids: unknown): Record<string, MessageBoard> => {
+    if (!fromMainWindow(event)) refuse(IPC.messagesList)
+    if (!Array.isArray(ids) || ids.length > MAX_LISTED) return {}
+    const boards: Record<string, MessageBoard> = {}
+    for (const id of ids) if (isBoardId(id)) boards[id] = store.get(id)
+    return boards
+  })
+  ipcMain.handle(IPC.messagesPost, (event, workspaceId: unknown, draft: unknown) => {
+    if (!fromMainWindow(event)) refuse(IPC.messagesPost)
+    return store.post(workspaceId as string, draft)
+  })
+  ipcMain.handle(IPC.messagesRead, (event, workspaceId: unknown, terminalId: unknown) => {
+    if (!fromMainWindow(event)) refuse(IPC.messagesRead)
+    return store.read(workspaceId as string, terminalId as string)
+  })
+  ipcMain.on(IPC.messagesDeleteBoard, (event, workspaceId: unknown) => {
+    if (fromMainWindow(event)) store.deleteBoard(workspaceId as string)
+  })
+  if (!app.isPackaged) {
+    Object.assign(globalThis, {
+      [COMMENT_HOOK]: (
+        workspaceId: string,
+        text: string,
+        options?: { to?: string; replyTo?: string }
+      ) => store.comment(workspaceId, text, options)
+    })
+  }
+  return { store }
+}

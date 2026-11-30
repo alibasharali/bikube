@@ -1,0 +1,364 @@
+import { describe, expect, it } from 'vitest'
+import {
+  addMessage,
+  checkPost,
+  cleanMessageText,
+  emptyMessageBoard,
+  formatMessages,
+  formatStamp,
+  markRead,
+  MAX_BOARD_MESSAGES,
+  newMessage,
+  NEW_MESSAGES_HEADER,
+  nextStamp,
+  parseMessageBoard,
+  parseMessageDraft,
+  selectMessages,
+  type BoardMessage,
+  type MessageAuthor,
+  type MessageBoard
+} from './message-board'
+
+// The workspace message board's Node-free core (#85 D2–D5, D7, D8, D14).
+
+const card = (id: string, title = id.toUpperCase()): MessageAuthor => ({
+  kind: 'card' as const,
+  id,
+  title
+})
+const you = { kind: 'user' as const, title: 'You' }
+
+let ids = 0
+function message(over: Partial<BoardMessage> = {}): BoardMessage {
+  const at = over.updatedAt ?? over.postedAt ?? 1000
+  return {
+    id: `m${++ids}`,
+    workspaceId: 'w1',
+    kind: 'progress',
+    text: 'text',
+    author: card('a'),
+    postedAt: at,
+    updatedAt: at,
+    ...over
+  }
+}
+
+const boardWith = (...messages: BoardMessage[]): MessageBoard => ({
+  ...emptyMessageBoard(),
+  messages
+})
+
+/** The stamp the tests print: the ms as they are, so blocks read the same in any time zone. */
+const stamp = (ms: number): string => `T${ms}`
+
+describe('checkPost (D2, D5)', () => {
+  it('takes a kind, a text and files, progress by default', () => {
+    expect(checkPost({ text: 'Add login' })).toEqual({
+      ok: true,
+      kind: 'progress',
+      text: 'Add login',
+      files: []
+    })
+    expect(
+      checkPost({ kind: 'plan', text: ' Add login\n', files: ['src/a.ts', 'src/b.ts'] })
+    ).toEqual({ ok: true, kind: 'plan', text: 'Add login', files: ['src/a.ts', 'src/b.ts'] })
+  })
+
+  it('refuses an empty text, one over 2,000 characters, an unknown kind and 51 files (AC2)', () => {
+    expect(checkPost({ text: '' })).toEqual({ ok: false, error: 'board: post needs a text' })
+    expect(checkPost({ text: ' \n\t ' })).toEqual({ ok: false, error: 'board: post needs a text' })
+    expect(checkPost({ text: 'x'.repeat(2001) })).toEqual({
+      ok: false,
+      error: 'board: text is over 2,000 characters'
+    })
+    expect(checkPost({ text: 'x'.repeat(2000) }).ok).toBe(true)
+    // Counted in characters, not UTF-16 units.
+    expect(checkPost({ text: '😀'.repeat(2000) }).ok).toBe(true)
+    expect(checkPost({ kind: 'big', text: 'x' })).toEqual({
+      ok: false,
+      error: 'board: unknown kind "big"'
+    })
+    expect(checkPost({ kind: 'files', text: 'x' })).toEqual({
+      ok: false,
+      error: 'board: unknown kind "files"'
+    })
+    const files = Array.from({ length: 51 }, (_, i) => `f${i}`)
+    expect(checkPost({ text: 'x', files })).toEqual({ ok: false, error: 'board: at most 50 files' })
+    expect(checkPost({ text: 'x', files: files.slice(0, 50) }).ok).toBe(true)
+  })
+
+  it('removes control characters but newline and tab, and duplicate paths in order', () => {
+    expect(cleanMessageText('a\u001b[31mb\r\nc\td\u0007')).toBe('a[31mb\nc\td')
+    expect(checkPost({ text: 'x', files: ['b', 'a\u0000', 'b', ' a', '', 'c'] })).toMatchObject({
+      files: ['b', 'a', 'c']
+    })
+    expect(checkPost({ text: 'x', files: ['p'.repeat(1025)] })).toEqual({
+      ok: false,
+      error: 'board: a path is over 1,024 characters'
+    })
+  })
+})
+
+describe('parseMessageDraft', () => {
+  it('takes a terminal author with a checked post, nothing else', () => {
+    const draft = { kind: 'plan', text: 'x', files: ['a'], author: card('a'), branch: 'main' }
+    expect(parseMessageDraft(draft)).toEqual(draft)
+    expect(parseMessageDraft({ ...draft, author: you })).toBeNull()
+    expect(parseMessageDraft({ ...draft, kind: 'files' })).toBeNull()
+    expect(parseMessageDraft({ ...draft, text: '' })).toBeNull()
+    expect(parseMessageDraft({ ...draft, author: { kind: 'card', title: 'A' } })).toBeNull()
+    expect(parseMessageDraft({ ...draft, branch: 3 })).toBeNull()
+    expect(parseMessageDraft(null)).toBeNull()
+  })
+})
+
+describe('addMessage (D3, AC15)', () => {
+  it('keeps the newest 500 by updatedAt, the oldest going with its replies', () => {
+    let board = emptyMessageBoard()
+    for (let i = 0; i < MAX_BOARD_MESSAGES; i++) {
+      board = addMessage(board, message({ id: `n${i}`, updatedAt: 10 + i }))
+    }
+    expect(board.messages).toHaveLength(500)
+    board = addMessage(board, message({ id: 'new', updatedAt: 10_000 }))
+    expect(board.messages).toHaveLength(500)
+    expect(board.messages.some((m) => m.id === 'n0')).toBe(false)
+    expect(board.messages.some((m) => m.id === 'new')).toBe(true)
+
+    // A reply counts, and the parent that goes takes its replies.
+    board = addMessage(
+      board,
+      message({ id: 'r', kind: 'comment', author: you, replyTo: 'n1', updatedAt: 20_000 })
+    )
+    expect(board.messages.some((m) => m.id === 'n1')).toBe(false)
+    expect(board.messages.some((m) => m.id === 'r')).toBe(false)
+    expect(board.messages.length).toBeLessThanOrEqual(500)
+  })
+})
+
+describe('nextStamp and newMessage', () => {
+  it('stamps after every message and read mark, so a mark never hides a later post', () => {
+    const board = { ...boardWith(message({ updatedAt: 5000 })), readMarks: { t: 7000 } }
+    expect(nextStamp(board, 1000)).toBe(7001)
+    expect(nextStamp(board, 9000)).toBe(9000)
+    expect(nextStamp(emptyMessageBoard(), 42)).toBe(42)
+  })
+
+  it('makes a message from a draft', () => {
+    const made = newMessage('w1', 'id1', 50, {
+      kind: 'plan',
+      text: 'x',
+      files: [],
+      author: card('a'),
+      branch: 'main'
+    })
+    expect(made).toEqual({
+      id: 'id1',
+      workspaceId: 'w1',
+      kind: 'plan',
+      text: 'x',
+      author: card('a'),
+      branch: 'main',
+      postedAt: 50,
+      updatedAt: 50
+    })
+  })
+})
+
+describe('selectMessages (D7, D8)', () => {
+  const a1 = message({ id: 'a1', author: card('a'), updatedAt: 100 })
+  const b1 = message({ id: 'b1', author: card('b'), updatedAt: 200 })
+  const toAll = message({ id: 'c1', kind: 'comment', author: you, updatedAt: 300 })
+  const toB = message({ id: 'c2', kind: 'comment', author: you, to: 'b', updatedAt: 400 })
+  const replyA = message({ id: 'r1', kind: 'comment', author: you, replyTo: 'a1', updatedAt: 500 })
+  const board = boardWith(a1, b1, toAll, toB)
+
+  it("shows others' messages and comments to everyone, newest first; --all adds the caller's", () => {
+    const shown = selectMessages(board, 'a', {})
+    expect(shown.forYou.map((m) => m.id)).toEqual([])
+    expect(shown.list.map((m) => m.id)).toEqual(['c1', 'b1'])
+    expect(selectMessages(board, 'a', { all: true }).list.map((m) => m.id)).toEqual([
+      'c2',
+      'c1',
+      'b1',
+      'a1'
+    ])
+  })
+
+  it('puts a comment to the caller first, and its own messages with replies in the list', () => {
+    const replied = boardWith(a1, b1, toAll, toB, replyA)
+    const forB = selectMessages(replied, 'b', {})
+    expect(forB.forYou.map((m) => m.id)).toEqual(['c2'])
+    expect(forB.list.map((m) => m.id)).toEqual(['c1', 'a1'])
+    expect(forB.list[1].replies.map((m) => m.id)).toEqual(['r1'])
+    const forA = selectMessages(replied, 'a', {})
+    expect(forA.list.map((m) => m.id)).toEqual(['c1', 'b1', 'a1'])
+  })
+
+  it('prints the newest 100 unless all time (AC15)', () => {
+    const many = boardWith(
+      ...Array.from({ length: 500 }, (_, i) =>
+        message({ id: `x${i}`, author: card('b'), updatedAt: i + 1 })
+      )
+    )
+    const shown = selectMessages(many, 'a', {})
+    expect(shown.list).toHaveLength(100)
+    expect(shown.list[0].id).toBe('x499')
+    expect(selectMessages(many, 'a', { allTime: true }).list).toHaveLength(500)
+  })
+
+  it('keeps only what is newer than the mark, a reply making its message new (AC4)', () => {
+    const replied = boardWith(a1, b1, toAll, toB, replyA)
+    expect(selectMessages(replied, 'b', { since: 300 }).list.map((m) => m.id)).toEqual(['a1'])
+    expect(selectMessages(replied, 'b', { since: 300 }).forYou.map((m) => m.id)).toEqual(['c2'])
+    expect(selectMessages(replied, 'b', { since: 500 })).toEqual({ forYou: [], list: [] })
+  })
+})
+
+describe('markRead (D8)', () => {
+  it('marks the newest updatedAt and answers with the mark before', () => {
+    const board = boardWith(message({ updatedAt: 100 }), message({ updatedAt: 300 }))
+    const first = markRead(board, 't')
+    expect(first.since).toBeUndefined()
+    expect(first.board.readMarks).toEqual({ t: 300 })
+    const second = markRead(first.board, 't')
+    expect(second.since).toBe(300)
+    expect(markRead(emptyMessageBoard(), 't').board.readMarks).toEqual({ t: 0 })
+  })
+})
+
+describe('formatMessages (D7, D8)', () => {
+  const plan = message({
+    id: 'p',
+    kind: 'plan',
+    text: 'Add login\nthen tests',
+    files: ['src/a.ts', 'src/b.ts'],
+    filesMore: 3,
+    author: { kind: 'card', id: 'card-a', title: 'A' },
+    branch: 'main',
+    updatedAt: 100
+  })
+  const reply = message({
+    id: 'r',
+    kind: 'comment',
+    text: 'Looks good',
+    author: you,
+    replyTo: 'p',
+    updatedAt: 200
+  })
+  const shell = message({
+    id: 's',
+    text: 'up',
+    author: { kind: 'shell', id: 'sh1', title: 'Terminal 1' },
+    updatedAt: 50
+  })
+
+  it('prints each block with its header, text, files and replies', () => {
+    const text = formatMessages(
+      {
+        forYou: [],
+        list: [
+          { ...plan, replies: [reply] },
+          { ...shell, replies: [] }
+        ]
+      },
+      { format: 'text', stamp }
+    )
+    expect(text).toBe(
+      [
+        '[T100] Plan · A (card card-a, branch main)',
+        '  Add login',
+        '  then tests',
+        '  Files: src/a.ts, src/b.ts (+3 more)',
+        '  ↳ You (T200): Looks good',
+        '',
+        '[T50] Progress · Terminal 1 (shell sh1)',
+        '  up',
+        ''
+      ].join('\n')
+    )
+  })
+
+  it('prints a comment to the caller under For you: first', () => {
+    const comment = message({
+      id: 'c',
+      kind: 'comment',
+      text: 'Wait',
+      author: you,
+      to: 'b',
+      updatedAt: 9
+    })
+    const text = formatMessages(
+      { forYou: [{ ...comment, replies: [] }], list: [{ ...shell, replies: [] }] },
+      { format: 'text', stamp }
+    )
+    expect(text).toBe(
+      [
+        'For you:',
+        '[T9] Comment · You (user)',
+        '  Wait',
+        '',
+        '[T50] Progress · Terminal 1 (shell sh1)',
+        '  up',
+        ''
+      ].join('\n')
+    )
+  })
+
+  it('prints No messages. for none, and nothing at all for --new', () => {
+    const none = { forYou: [], list: [] }
+    expect(formatMessages(none, { format: 'text', stamp })).toBe('No messages.\n')
+    expect(formatMessages(none, { format: 'json', stamp })).toBe('{\n  "messages": []\n}\n')
+    expect(formatMessages(none, { format: 'text', stamp, newOnly: true })).toBe('')
+  })
+
+  it('puts the --new header first', () => {
+    const text = formatMessages(
+      { forYou: [], list: [{ ...shell, replies: [] }] },
+      { format: 'text', stamp, newOnly: true }
+    )
+    expect(text.split('\n')[0]).toBe(NEW_MESSAGES_HEADER)
+    expect(NEW_MESSAGES_HEADER).toBe(
+      "New on this workspace's message board since you last read it:"
+    )
+  })
+
+  it('prints JSON with replies nested, in the same order', () => {
+    const json = JSON.parse(
+      formatMessages(
+        { forYou: [], list: [{ ...plan, replies: [reply] }] },
+        { format: 'json', stamp }
+      )
+    )
+    expect(json.messages).toHaveLength(1)
+    expect(json.messages[0]).toMatchObject({ id: 'p', kind: 'plan', author: { title: 'A' } })
+    expect(json.messages[0].replies.map((m: BoardMessage) => m.id)).toEqual(['r'])
+  })
+
+  it('stamps local time as YYYY-MM-DD HH:MM', () => {
+    const at = new Date(2026, 0, 5, 9, 7).getTime()
+    expect(formatStamp(at)).toBe('2026-01-05 09:07')
+  })
+})
+
+describe('parseMessageBoard (D14)', () => {
+  it('reads a saved board, dropping malformed messages', () => {
+    const saved = {
+      version: 1,
+      messages: [message({ id: 'ok' }), { id: 'bad' }],
+      tombstones: { x: 5 },
+      authors: { a: { doneAt: 3, at: 4 } },
+      readMarks: { t: 7 },
+      lastSeen: 9
+    }
+    const board = parseMessageBoard(saved)!
+    expect(board.messages.map((m) => m.id)).toEqual(['ok'])
+    expect(board).toMatchObject({
+      tombstones: { x: 5 },
+      authors: { a: { doneAt: 3, at: 4 } },
+      readMarks: { t: 7 },
+      lastSeen: 9
+    })
+    expect(parseMessageBoard({ version: 2 })).toBeNull()
+    expect(parseMessageBoard('x')).toBeNull()
+  })
+})

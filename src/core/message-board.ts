@@ -1,0 +1,503 @@
+/**
+ * A workspace's message board (#85): its messages, their checks and limits, read marks, and what
+ * `board messages` prints. Node-free plain TS: main's store keeps the boards, the renderer
+ * answers `board post` and `board messages` with it, and both check what crosses IPC with it.
+ */
+
+/** What `board post --kind` takes (D5). */
+export const POST_KINDS = ['plan', 'progress', 'done', 'warning'] as const
+export type PostKind = (typeof POST_KINDS)[number]
+
+/** Every message's kind (D2): `files` is Bikube's own list of changed files, `comment` the user's. */
+export type MessageKind = PostKind | 'files' | 'comment'
+const MESSAGE_KINDS: readonly MessageKind[] = [...POST_KINDS, 'files', 'comment']
+
+/** Each kind as its pill and `board messages` name it (D2). */
+export const KIND_LABELS: Record<MessageKind, string> = {
+  plan: 'Plan',
+  progress: 'Progress',
+  done: 'Done',
+  warning: 'Warning',
+  files: 'Files',
+  comment: 'Comment'
+}
+
+export type AuthorKind = 'card' | 'shell' | 'orchestrator' | 'user'
+const AUTHOR_KINDS: readonly AuthorKind[] = ['card', 'shell', 'orchestrator', 'user']
+
+/**
+ * Who wrote a message (D2): a card, shell or the Orchestrator by its id and its title at posting,
+ * or the user (no id, titled `You`).
+ */
+export interface MessageAuthor {
+  kind: AuthorKind
+  id?: string
+  title: string
+}
+
+/** One message (D2). */
+export interface BoardMessage {
+  id: string
+  workspaceId: string
+  kind: MessageKind
+  /** 1 to 2,000 characters after cleaning; '' only for kind `files`. */
+  text: string
+  /** 1 to 50 paths, each 1 to 1,024 characters, without duplicates; absent for none. */
+  files?: string[]
+  /** Kind `files` only: how many changed files didn't fit in the 50 (D6). */
+  filesMore?: number
+  author: MessageAuthor
+  /** The author's branch at posting (D4); absent for the user and outside a repository. */
+  branch?: string
+  /** A user comment's addressed card or shell id (D10). */
+  to?: string
+  /** A user reply's parent message id (D10). */
+  replyTo?: string
+  postedAt: number
+  updatedAt: number
+}
+
+/** When an author became done or gone (D11), and when that last changed (`at`, for a merge). */
+export interface AuthorClock {
+  doneAt?: number
+  goneAt?: number
+  at: number
+}
+
+/** A workspace's board as main keeps it on disk (D14). */
+export interface MessageBoard {
+  version: 1
+  messages: BoardMessage[]
+  /** Deleted messages' ids with when they were deleted (D13). */
+  tombstones: Record<string, number>
+  authors: Record<string, AuthorClock>
+  /** Each terminal's read mark (D8): the newest `updatedAt` it was shown. */
+  readMarks: Record<string, number>
+  /** When the user last saw the view on this machine (D16). */
+  lastSeen?: number
+}
+
+/** A message with its replies, oldest first, as `board messages` prints it (D7). */
+export type MessageThread = BoardMessage & { replies: BoardMessage[] }
+
+export const MAX_BOARD_MESSAGES = 500
+export const MAX_MESSAGE_TEXT = 2000
+export const MAX_MESSAGE_FILES = 50
+export const MAX_FILE_PATH = 1024
+/** How many messages `board messages` prints without `--all-time` (D7). */
+export const MESSAGES_SHOWN = 100
+/** The longest author title, id or branch kept; anything longer is malformed. */
+const MAX_NAME_LENGTH = 1024
+
+export const NO_MESSAGES = 'No messages.'
+export const NEW_MESSAGES_HEADER = "New on this workspace's message board since you last read it:"
+export const POST_NEEDS_TEXT = 'board: post needs a text'
+export const TEXT_TOO_LONG = 'board: text is over 2,000 characters'
+export const TOO_MANY_FILES = 'board: at most 50 files'
+export const PATH_TOO_LONG = 'board: a path is over 1,024 characters'
+
+export const emptyMessageBoard = (): MessageBoard => ({
+  version: 1,
+  messages: [],
+  tombstones: {},
+  authors: {},
+  readMarks: {}
+})
+
+// Every C0 and C1 control character but tab and newline (D2).
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g
+
+/** `text` without control characters other than newline and tab (a CR LF becomes LF), trimmed. */
+export function cleanMessageText(text: string): string {
+  return text.replace(/\r\n/g, '\n').replace(CONTROL, '').trim()
+}
+
+const length = (text: string): number => Array.from(text).length
+
+export const isPostKind = (value: unknown): value is PostKind =>
+  typeof value === 'string' && (POST_KINDS as readonly string[]).includes(value)
+
+/** A post as `board post` gives it: the kind as typed, the text and the `--file`s. */
+export interface PostInput {
+  kind?: string
+  text: string
+  files?: readonly string[]
+}
+
+export type CheckedPost =
+  { ok: true; kind: PostKind; text: string; files: string[] } | { ok: false; error: string }
+
+/**
+ * `board post`'s checks (D5), run by the CLI, the renderer and main alike: a kind `board post`
+ * takes (`progress` when none), at most 50 files, a text of 1 to 2,000 characters once cleaned,
+ * and each path cleaned, empty ones dropped, at most 1,024 characters, duplicates removed in
+ * order.
+ */
+export function checkPost(input: PostInput): CheckedPost {
+  const kind = input.kind ?? 'progress'
+  if (!isPostKind(kind)) return { ok: false, error: `board: unknown kind "${kind}"` }
+  const given = input.files ?? []
+  if (given.length > MAX_MESSAGE_FILES) return { ok: false, error: TOO_MANY_FILES }
+  const text = cleanMessageText(input.text)
+  if (!text) return { ok: false, error: POST_NEEDS_TEXT }
+  if (length(text) > MAX_MESSAGE_TEXT) return { ok: false, error: TEXT_TOO_LONG }
+  const files: string[] = []
+  for (const path of given) {
+    const cleaned = cleanMessageText(path)
+    if (!cleaned) continue
+    if (length(cleaned) > MAX_FILE_PATH) return { ok: false, error: PATH_TOO_LONG }
+    if (!files.includes(cleaned)) files.push(cleaned)
+  }
+  return { ok: true, kind, text, files }
+}
+
+/** A post the renderer hands main for the calling terminal (D14): checked, with its author. */
+export interface MessageDraft {
+  kind: PostKind
+  text: string
+  files: string[]
+  author: MessageAuthor
+  branch?: string
+}
+
+/** What a post through main's store answers: the message as added, or the refusal. */
+export type PostResult = { ok: true; message: BoardMessage } | { ok: false; error: string }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= MAX_NAME_LENGTH
+
+const isTime = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+function parseAuthor(value: unknown): MessageAuthor | null {
+  if (!isRecord(value)) return null
+  const { kind, id, title } = value
+  if (!AUTHOR_KINDS.includes(kind as AuthorKind) || !isName(title)) return null
+  if (kind === 'user') return id === undefined ? { kind, title } : null
+  return isName(id) ? { kind: kind as AuthorKind, id, title } : null
+}
+
+/**
+ * A draft as the renderer sent it: a post `checkPost` takes unchanged, by a card, shell or the
+ * Orchestrator with its id, an optional branch; null for anything else.
+ */
+export function parseMessageDraft(value: unknown): MessageDraft | null {
+  if (!isRecord(value)) return null
+  const { kind, text, files, branch } = value
+  const author = parseAuthor(value.author)
+  if (!author || author.kind === 'user') return null
+  if (typeof text !== 'string' || !Array.isArray(files)) return null
+  if (!files.every((f) => typeof f === 'string')) return null
+  if (branch !== undefined && !isName(branch)) return null
+  const checked = checkPost({ kind: typeof kind === 'string' ? kind : '', text, files })
+  if (!checked.ok || checked.text !== text || checked.files.length !== files.length) return null
+  return {
+    kind: checked.kind,
+    text,
+    files: checked.files,
+    author,
+    ...(branch !== undefined && { branch })
+  }
+}
+
+/** A stamp after every message's `updatedAt` and every read mark, and never before `now`. */
+export function nextStamp(board: MessageBoard, now: number): number {
+  let stamp = now
+  for (const m of board.messages) stamp = Math.max(stamp, m.updatedAt + 1)
+  for (const mark of Object.values(board.readMarks)) stamp = Math.max(stamp, mark + 1)
+  return stamp
+}
+
+/** The message a draft makes, posted at `at`. */
+export function newMessage(
+  workspaceId: string,
+  id: string,
+  at: number,
+  draft: MessageDraft
+): BoardMessage {
+  return {
+    id,
+    workspaceId,
+    kind: draft.kind,
+    text: draft.text,
+    ...(draft.files.length > 0 && { files: draft.files }),
+    author: draft.author,
+    ...(draft.branch !== undefined && { branch: draft.branch }),
+    postedAt: at,
+    updatedAt: at
+  }
+}
+
+/** A user comment (D10): to everyone, or to one card or shell, or a reply under a message. */
+export function userComment(
+  workspaceId: string,
+  id: string,
+  at: number,
+  text: string,
+  options: { to?: string; replyTo?: string } = {}
+): BoardMessage | null {
+  const cleaned = cleanMessageText(text)
+  if (!cleaned || length(cleaned) > MAX_MESSAGE_TEXT) return null
+  return {
+    id,
+    workspaceId,
+    kind: 'comment',
+    text: cleaned,
+    author: { kind: 'user', title: 'You' },
+    ...(options.to !== undefined && { to: options.to }),
+    ...(options.replyTo !== undefined && { replyTo: options.replyTo }),
+    postedAt: at,
+    updatedAt: at
+  }
+}
+
+const newestFirst = (a: BoardMessage, b: BoardMessage): number =>
+  b.updatedAt - a.updatedAt || b.postedAt - a.postedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+
+/** `messages` without `id` and the replies to it. */
+const withoutMessage = (messages: BoardMessage[], id: string): BoardMessage[] =>
+  messages.filter((m) => m.id !== id && m.replyTo !== id)
+
+/**
+ * `board` with `message` added (D3): while it holds over 500 messages, the oldest by `updatedAt`
+ * (replies count) goes, its replies with it.
+ */
+export function addMessage(board: MessageBoard, message: BoardMessage): MessageBoard {
+  let messages = [...board.messages.filter((m) => m.id !== message.id), message]
+  while (messages.length > MAX_BOARD_MESSAGES) {
+    const oldest = messages.reduce((a, b) => (newestFirst(a, b) > 0 ? a : b))
+    messages = withoutMessage(messages, oldest.id)
+  }
+  return { ...board, messages }
+}
+
+/**
+ * Marks `terminalId` as having read the whole board (D7, D8): its mark becomes the newest
+ * `updatedAt` on it (0 on an empty board), never earlier than before. Answers with the mark it had.
+ */
+export function markRead(
+  board: MessageBoard,
+  terminalId: string
+): { board: MessageBoard; since: number | undefined } {
+  const since = board.readMarks[terminalId]
+  let mark = since ?? 0
+  for (const m of board.messages) mark = Math.max(mark, m.updatedAt)
+  return { board: { ...board, readMarks: { ...board.readMarks, [terminalId]: mark } }, since }
+}
+
+export interface SelectOptions {
+  /** `--all`: the caller's own messages without replies and comments to others too. */
+  all?: boolean
+  /** `--all-time`: every message, not the newest 100. */
+  allTime?: boolean
+  /** `--new`: only what is newer than this read mark (a message or one of its replies). */
+  since?: number
+}
+
+/** What `board messages` prints: comments to the caller first, then the rest, newest first. */
+export interface MessageSelection {
+  forYou: MessageThread[]
+  list: MessageThread[]
+}
+
+/**
+ * The messages `board messages` prints for the terminal `callerId` (D7): by default other
+ * authors' messages, the caller's own that have user replies, and the user's comments to
+ * everyone or to the caller; `--all` everything. A comment to the caller goes under `forYou`.
+ * Replies go under their message, oldest first. Newest first, at most the newest 100 unless
+ * `allTime`; with `since`, only those whose `updatedAt` or a reply's is after it (D8).
+ */
+export function selectMessages(
+  board: MessageBoard,
+  callerId: string,
+  options: SelectOptions
+): MessageSelection {
+  const replies = new Map<string, BoardMessage[]>()
+  for (const m of board.messages) {
+    if (m.replyTo === undefined) continue
+    replies.set(m.replyTo, [...(replies.get(m.replyTo) ?? []), m])
+  }
+  const threads: MessageThread[] = []
+  for (const m of board.messages) {
+    if (m.replyTo !== undefined) continue
+    const own = replies.get(m.id) ?? []
+    const thread = {
+      ...m,
+      replies: [...own].sort((a, b) => a.postedAt - b.postedAt || a.updatedAt - b.updatedAt)
+    }
+    if (!options.all && !shownByDefault(thread, callerId)) continue
+    const since = options.since
+    if (since !== undefined && m.updatedAt <= since && !own.some((r) => r.updatedAt > since)) {
+      continue
+    }
+    threads.push(thread)
+  }
+  threads.sort(newestFirst)
+  const kept = options.allTime ? threads : threads.slice(0, MESSAGES_SHOWN)
+  const forYou = kept.filter((t) => isComment(t) && t.to === callerId)
+  return { forYou, list: kept.filter((t) => !forYou.includes(t)) }
+}
+
+const isComment = (m: BoardMessage): boolean => m.author.kind === 'user'
+
+/** D7's default: another author's message, one's own with replies, a comment to all or to it. */
+function shownByDefault(thread: MessageThread, callerId: string): boolean {
+  if (isComment(thread)) return thread.to === undefined || thread.to === callerId
+  if (thread.author.id !== callerId) return true
+  return thread.replies.some(isComment)
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0')
+
+/** `ms` as local `YYYY-MM-DD HH:MM` (D7). */
+export function formatStamp(ms: number): string {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export interface FormatOptions {
+  format: 'text' | 'json'
+  /** `--new` (D8): its header first, and nothing at all when nothing is new. */
+  newOnly?: boolean
+  stamp?: (ms: number) => string
+}
+
+/** Every line of `text` after the first indented by `indent`. */
+const indented = (text: string, indent: string): string =>
+  text
+    .split('\n')
+    .map((line) => `${indent}${line}`)
+    .join('\n')
+
+/** One message's block (D7), without a trailing newline. */
+function formatThread(thread: MessageThread, stamp: (ms: number) => string): string {
+  const { author } = thread
+  const about = [
+    [author.kind, author.id].filter((part) => part !== undefined).join(' '),
+    ...(thread.branch !== undefined ? [`branch ${thread.branch}`] : [])
+  ].join(', ')
+  const lines = [
+    `[${stamp(thread.updatedAt)}] ${KIND_LABELS[thread.kind]} · ${author.title} (${about})`
+  ]
+  if (thread.text) lines.push(indented(thread.text, '  '))
+  if (thread.files?.length) {
+    const more = thread.filesMore ? ` (+${thread.filesMore} more)` : ''
+    lines.push(`  Files: ${thread.files.join(', ')}${more}`)
+  }
+  for (const reply of thread.replies) {
+    const [first, ...rest] = reply.text.split('\n')
+    lines.push(`  ↳ ${reply.author.title} (${stamp(reply.postedAt)}): ${first}`)
+    for (const line of rest) lines.push(`    ${line}`)
+  }
+  return lines.join('\n')
+}
+
+/**
+ * What `board messages` prints (D7, D8): each block followed by a blank line, comments to the
+ * caller first under `For you:`, `No messages.` for none; with `newOnly` its header first and
+ * nothing for none. JSON is `{ "messages": [...] }` in the same order, each with its `replies`.
+ */
+export function formatMessages(selection: MessageSelection, options: FormatOptions): string {
+  const threads = [...selection.forYou, ...selection.list]
+  if (options.format === 'json') {
+    return `${JSON.stringify({ messages: threads }, null, 2)}\n`
+  }
+  if (threads.length === 0) return options.newOnly ? '' : `${NO_MESSAGES}\n`
+  const stamp = options.stamp ?? formatStamp
+  const parts: string[] = []
+  if (options.newOnly) parts.push(`${NEW_MESSAGES_HEADER}\n`)
+  if (selection.forYou.length > 0) parts.push('For you:\n')
+  for (const thread of threads) parts.push(`${formatThread(thread, stamp)}\n\n`)
+  return parts.join('').replace(/\n\n$/, '\n')
+}
+
+/** A saved or sent message checked for shape (D2); null for anything else. */
+export function parseBoardMessage(value: unknown): BoardMessage | null {
+  if (!isRecord(value)) return null
+  const {
+    id,
+    workspaceId,
+    kind,
+    text,
+    files,
+    filesMore,
+    branch,
+    to,
+    replyTo,
+    postedAt,
+    updatedAt
+  } = value
+  const author = parseAuthor(value.author)
+  if (!isName(id) || !isName(workspaceId) || !author) return null
+  if (!MESSAGE_KINDS.includes(kind as MessageKind) || typeof text !== 'string') return null
+  if (length(text) > MAX_MESSAGE_TEXT || (!text && kind !== 'files')) return null
+  if (!isTime(postedAt) || !isTime(updatedAt)) return null
+  if (files !== undefined) {
+    if (!Array.isArray(files) || files.length === 0 || files.length > MAX_MESSAGE_FILES) return null
+    if (!files.every((f) => typeof f === 'string' && f && length(f) <= MAX_FILE_PATH)) return null
+  }
+  if (filesMore !== undefined && (kind !== 'files' || !isTime(filesMore))) return null
+  for (const name of [branch, to, replyTo]) if (name !== undefined && !isName(name)) return null
+  return {
+    id,
+    workspaceId,
+    kind: kind as MessageKind,
+    text,
+    ...(files !== undefined && { files: files as string[] }),
+    ...(filesMore !== undefined && { filesMore }),
+    author,
+    ...(branch !== undefined && { branch: branch as string }),
+    ...(to !== undefined && { to: to as string }),
+    ...(replyTo !== undefined && { replyTo: replyTo as string }),
+    postedAt,
+    updatedAt
+  }
+}
+
+/** The entries of `value` whose values `check` keeps. */
+function recordOf<T>(value: unknown, check: (v: unknown) => T | null): Record<string, T> {
+  const out: Record<string, T> = {}
+  if (!isRecord(value)) return out
+  for (const [key, entry] of Object.entries(value)) {
+    const checked = check(entry)
+    if (checked !== null) out[key] = checked
+  }
+  return out
+}
+
+function parseClock(value: unknown): AuthorClock | null {
+  if (!isRecord(value) || !isTime(value.at)) return null
+  const { doneAt, goneAt } = value
+  if ((doneAt !== undefined && !isTime(doneAt)) || (goneAt !== undefined && !isTime(goneAt))) {
+    return null
+  }
+  return {
+    ...(doneAt !== undefined && { doneAt: doneAt as number }),
+    ...(goneAt !== undefined && { goneAt: goneAt as number }),
+    at: value.at
+  }
+}
+
+/**
+ * A board file's content (D14): version 1, its malformed messages and entries dropped; null for
+ * anything that isn't a board at all.
+ */
+export function parseMessageBoard(value: unknown): MessageBoard | null {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.messages)) return null
+  const messages = value.messages
+    .map(parseBoardMessage)
+    .filter((m): m is BoardMessage => m !== null)
+  const time = (v: unknown): number | null => (isTime(v) ? v : null)
+  return {
+    version: 1,
+    messages,
+    tombstones: recordOf(value.tombstones, time),
+    authors: recordOf(value.authors, parseClock),
+    readMarks: recordOf(value.readMarks, time),
+    ...(isTime(value.lastSeen) && { lastSeen: value.lastSeen })
+  }
+}

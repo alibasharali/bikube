@@ -11,6 +11,7 @@ import { startTemporaryShells } from './temporary-shells'
 import { startInstalledAgents } from './installed-agents'
 import { startInstalledEditors } from './installed-editors'
 import { listenForBoardRequests } from './board-requests'
+import { startMessageBoards } from './message-boards'
 import { startTranscriptBackups } from './transcript-backups'
 import { startEditorDrafts } from './editor-drafts'
 import { loadGhosttyConfig } from './ghostty'
@@ -40,6 +41,7 @@ void Promise.all([
   followAppTheme()
   followAppFont()
   listenForBoardRequests()
+  startMessageBoards()
   startTranscriptBackups()
   startEditorDrafts()
   listenForSyncBoards()

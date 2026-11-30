@@ -6,10 +6,19 @@ import { openForBoard, startForBoard } from './board-starts'
 import { continueAfterSetup } from './card-actions'
 import { cardTerminals } from './card-terminals'
 import { clearShellAgent, setShellSession, setShellUsage } from './shell-agents'
+import type { MessageBoardAnswers } from '../../core/message-board-answer'
+import { branchOf } from './branches'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
 import { backupTranscript } from './transcript-backups'
 import { setCardUsage } from './usage'
+
+/** What `board post` and `board messages` read and do (#85 D4, D14), through main's store. */
+const messageBoardAnswers: MessageBoardAnswers = {
+  branch: branchOf,
+  post: (workspaceId, draft) => window.bikube.messages.post(workspaceId, draft),
+  read: (workspaceId, terminalId) => window.bikube.messages.read(workspaceId, terminalId)
+}
 
 /** Whether `id` is one of the workspaces' shells (the Default one included), not a card. */
 const isWorkspaceShell = (id: string): boolean =>
@@ -30,6 +39,8 @@ const isWorkspaceShell = (id: string): boolean =>
  * once the start is over (#81 D17, D22); `board send` types into a card, `wait` waits on its
  * activity (one set since the last send) and `reply` asks main for its last reply (D19–D21);
  * `board palette` lists and runs the command palette's rows as the app shows them (D23).
+ * `board post` and `board messages` post to and read the calling terminal's workspace's message
+ * board in main's store (#85 D5, D7, D14).
  */
 export function listenForBoardRequests(): () => void {
   cardTerminals().onEnded(clearShellAgent)
@@ -92,7 +103,9 @@ export function listenForBoardRequests(): () => void {
         // `board palette` (#81 D23): the palette's rows for the view the app shows, run as picked.
         palette: boardPaletteItems,
         runPalette: runBoardPalette
-      }
+      },
+      // `board post` and `board messages` through main's store (#85 D5, D7, D14).
+      messageBoardAnswers
     )
   })
 }

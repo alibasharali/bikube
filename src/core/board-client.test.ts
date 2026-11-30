@@ -449,3 +449,64 @@ describe('runBoard: send and per-command timeouts (#81 D19, D20)', () => {
     expect(seen).toEqual(['wait', 'move'])
   })
 })
+
+describe('runBoard: post (#85 D5, AC2)', () => {
+  async function run(
+    argv: string[],
+    stdin: Uint8Array = new Uint8Array()
+  ): Promise<{ code: number; stdout: string; stderr: string }> {
+    let stdout = ''
+    let stderr = ''
+    const code = await runBoard(
+      argv,
+      { BIKUBE_CARD_ID: 'c1', BIKUBE_SOCKET: socketPath },
+      { stdout: (text) => (stdout += text), stderr: (text) => (stderr += text) },
+      undefined,
+      async () => stdin
+    )
+    return { code, stdout, stderr }
+  }
+
+  it('sends the checked post and prints its id', async () => {
+    const handler = vi.fn(async () => ({ ok: true, output: 'id-1\n' }) as BoardReply)
+    await serve(handler)
+    expect(
+      await run(['post', '--kind', 'plan', '--file', 'a', '--file', 'a', ' Add login '])
+    ).toEqual({
+      code: 0,
+      stdout: 'id-1\n',
+      stderr: ''
+    })
+    expect(handler).toHaveBeenCalledWith({
+      v: 1,
+      cardId: 'c1',
+      command: 'post',
+      text: 'Add login',
+      kind: 'plan',
+      files: ['a']
+    })
+    await run(['post', '-'], new TextEncoder().encode('from stdin\n'))
+    expect(handler).toHaveBeenLastCalledWith({
+      v: 1,
+      cardId: 'c1',
+      command: 'post',
+      text: 'from stdin',
+      kind: 'progress'
+    })
+  })
+
+  it('refuses a bad post with exit 1, sending nothing', async () => {
+    const handler = vi.fn(async () => ({ ok: true }) as BoardReply)
+    await serve(handler)
+    const files = Array.from({ length: 51 }, (_, i) => ['--file', `f${i}`]).flat()
+    for (const [argv, error] of [
+      [['post', ''], 'board: post needs a text'],
+      [['post', 'x'.repeat(2001)], 'board: text is over 2,000 characters'],
+      [['post', '--kind', 'big', 'x'], 'board: unknown kind "big"'],
+      [['post', ...files, 'x'], 'board: at most 50 files']
+    ] as [string[], string][]) {
+      expect(await run(argv)).toEqual({ code: 1, stdout: '', stderr: `${error}\n` })
+    }
+    expect(handler).not.toHaveBeenCalled()
+  })
+})

@@ -16,6 +16,7 @@ import type { GlobalShortcutState } from '../core/global-shortcut'
 import type { AgentChoice } from '../core/installed-agents'
 import type { NamedEditor } from '../core/editor-candidates'
 import type { KeptOutput } from '../core/kept-output'
+import type { MessageBoard, MessageDraft, PostResult } from '../core/message-board'
 import type { OpenResult } from '../core/open-result'
 import type {
   EditorDraft,
@@ -114,6 +115,11 @@ export const IPC = {
   draftsDelete: 'drafts:delete',
   draftsList: 'drafts:list',
   draftsDirty: 'drafts:dirty',
+  messagesList: 'messages:list',
+  messagesPost: 'messages:post',
+  messagesRead: 'messages:read',
+  messagesDeleteBoard: 'messages:deleteBoard',
+  messagesChanged: 'messages:changed',
   agentTabSummary: 'agentTab:summary',
   agentTabSessionSummary: 'agentTab:sessionSummary',
   agentTabOpenOutput: 'agentTab:openOutput',
@@ -484,6 +490,26 @@ export interface DraftsApi {
   dirty(count: number): void
 }
 
+/**
+ * Workspaces' message boards (#85 D14), kept by main in `<userData>/message-boards`; main window's
+ * main frame only. Every change is pushed to `onChanged`.
+ */
+export interface MessagesApi {
+  /** The boards of `workspaceIds` (an empty board for one with none). */
+  list(workspaceIds: string[]): Promise<Record<string, MessageBoard>>
+  /** Adds a terminal's checked post to the workspace's board (D5); resolves with the message. */
+  post(workspaceId: string, draft: MessageDraft): Promise<PostResult>
+  /**
+   * The workspace's board for `board messages` (D7), marking `terminalId` as having read it all;
+   * `since` is its read mark before (D8).
+   */
+  read(workspaceId: string, terminalId: string): Promise<{ board: MessageBoard; since?: number }>
+  /** Deletes the workspace's board and its file (D13: the workspace was deleted). */
+  deleteBoard(workspaceId: string): void
+  /** Called with a workspace and its board after every change; returns an unsubscribe. */
+  onChanged(listener: (workspaceId: string, board: MessageBoard) => void): () => void
+}
+
 export interface AgentSetupApi {
   /**
    * Everything the Agent setup page shows for the workspace folder `folder` (#68 D8, D28): read by
@@ -678,6 +704,7 @@ export interface BikubeApi {
   agentSetup: AgentSetupApi
   editor: EditorApi
   drafts: DraftsApi
+  messages: MessagesApi
   agentTab: AgentTabApi
   claudeRetention: ClaudeRetentionApi
   update: UpdateApi

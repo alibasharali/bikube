@@ -16,5 +16,5 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 ## Verification
 
-- running
-- UX review: todo
+- done (ALL PASS, 2026-11-30)
+- UX review: running

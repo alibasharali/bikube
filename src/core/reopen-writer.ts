@@ -48,10 +48,18 @@ export interface ReopenWriterStart {
    * only once this run has something to offer, so a quit right after still asks at the next launch.
    */
   keepUntilContent?: boolean
+  /**
+   * Settles once the launch has put back what the launch record holds (D6: the views, tabs,
+   * Agent setup rows and pending terminals, some of them only after main answered): nothing is
+   * written or deleted before, not even at a quit, so the file keeps the launch record until then.
+   */
+  after?: Promise<unknown>
 }
 
 export class ReopenWriter {
   private started = false
+  /** Started, but waiting for the launch to be restored (`ReopenWriterStart.after`). */
+  private holding = false
   private quitting = false
   private timer: unknown = null
   /** What the last check saw, null before the first (or after a delete). */
@@ -63,11 +71,18 @@ export class ReopenWriter {
 
   /** Begins keeping the record (after the launch has read it); in delete mode removes it. */
   start(options: ReopenWriterStart = {}): void {
-    if (this.started) return
-    this.started = true
+    if (this.started || this.holding) return
     this.keeping = options.keepUntilContent === true
-    if (this.options.mode() === 'delete') this.options.remove()
-    else this.check()
+    const begin = (): void => {
+      this.holding = false
+      if (this.quitting) return
+      this.started = true
+      if (this.options.mode() === 'delete') this.options.remove()
+      else this.check()
+    }
+    if (!options.after) return begin()
+    this.holding = true
+    void options.after.then(begin, begin)
   }
 
   /** Something the record holds may have changed: a write 1 s after the last change. */

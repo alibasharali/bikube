@@ -21,9 +21,6 @@ import { clearCardUsage } from './usage'
  * conversation checked (#80 D11), by whichever path opens it.
  */
 export function startCard(workspaceId: string, cardId: string): void {
-  // A terminal reopened at launch starts when first shown, by whichever path (#84 D3): no longer
-  // pending, its split layout back once its main pane spawned.
-  reopenPending().starting(cardId)
   // The Orchestrator gets its conversation at its first start (#81 D8).
   if (isOrchestratorId(cardId) && cardTerminals().runState(cardId)?.kind !== 'running') {
     workspaceStore.ensureOrchestrator(workspaceId)
@@ -33,6 +30,9 @@ export function startCard(workspaceId: string, cardId: string): void {
   // Settings' Orchestrator agent.
   const card = workspace && findTerminal(workspace, cardId)
   if (!card) return
+  // A terminal reopened at launch starts when first shown, by whichever path (#84 D3): no longer
+  // pending, its split layout back once its main pane spawned.
+  reopenPending().starting(cardId)
   // A local Claude Code card resuming gets its conversation checked first (#80 D11); a running
   // card types no resume line, so it is never checked.
   const start = (starting: Card): void => {

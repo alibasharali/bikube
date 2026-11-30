@@ -92,4 +92,38 @@ describe('ReopenPending (#84 D3, AC14)', () => {
     expect(pending.forget('t')).toBeUndefined()
     expect(log).toEqual([])
   })
+
+  it("keeps a starting one's entry for the record until its main pane spawned (D6)", async () => {
+    const { pending, spawn } = pendingWith()
+    pending.add('w', { id: 'b', kind: 'card', layout })
+    pending.starting('b')
+    expect(pending.has('b')).toBe(false)
+    expect(pending.recorded('b')).toEqual({ id: 'b', kind: 'card', layout })
+    spawn()
+    await flush()
+    expect(pending.recorded('b')).toBeUndefined()
+  })
+
+  it('drops a starting one from the record once its start ended without a spawn', async () => {
+    const { pending, spawn } = pendingWith()
+    pending.add('w', { id: 'b', kind: 'card' })
+    pending.starting('b')
+    expect(pending.recorded('b')).toEqual({ id: 'b', kind: 'card' })
+    let changes = 0
+    pending.subscribe(() => changes++)
+    spawn(false)
+    await flush()
+    expect(pending.recorded('b')).toBeUndefined()
+    expect(changes).toBe(1)
+  })
+
+  it('records a pending one, and none once forgotten while starting', () => {
+    const { pending } = pendingWith()
+    pending.add('w', { id: 'a', kind: 'card' })
+    expect(pending.recorded('a')).toEqual({ id: 'a', kind: 'card' })
+    pending.starting('a')
+    pending.forget('a')
+    expect(pending.recorded('a')).toBeUndefined()
+    expect(pending.recorded('unknown')).toBeUndefined()
+  })
 })

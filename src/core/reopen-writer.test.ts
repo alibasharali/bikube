@@ -64,6 +64,40 @@ describe('ReopenWriter (#84 D6)', () => {
     expect(saved).toHaveLength(1)
   })
 
+  it("holds every write, the quit's too, until the launch is restored (D6)", async () => {
+    let restored = (): void => {}
+    writer.start({ after: new Promise<void>((resolve) => (restored = resolve)) })
+    running = ['a']
+    writer.check()
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS * 2)
+    expect(saved).toEqual([])
+    restored()
+    await vi.advanceTimersByTimeAsync(0)
+    vi.advanceTimersByTime(REOPEN_WRITE_DELAY_MS)
+    expect(saved).toEqual([record(['a'])])
+  })
+
+  it('writes nothing at a quit while the launch is still being restored, nor after', async () => {
+    let restored = (): void => {}
+    writer.start({ after: new Promise<void>((resolve) => (restored = resolve)) })
+    running = ['a']
+    writer.quit()
+    restored()
+    await vi.advanceTimersByTimeAsync(REOPEN_WRITE_DELAY_MS * 2)
+    expect(saved).toEqual([])
+    expect(removed).toBe(0)
+  })
+
+  it('deletes in delete mode only once the launch is restored', async () => {
+    mode = 'delete'
+    let restored = (): void => {}
+    writer.start({ after: new Promise<void>((resolve) => (restored = resolve)) })
+    expect(removed).toBe(0)
+    restored()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(removed).toBe(1)
+  })
+
   it('writes nothing before it starts', () => {
     running = ['a']
     writer.check()

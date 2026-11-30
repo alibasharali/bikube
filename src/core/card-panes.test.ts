@@ -671,6 +671,37 @@ describe('CardPanes.restore (#84 D1.4, D3)', () => {
     expect(paneIds(panes.layout(API.id).tree)).toHaveLength(4)
   })
 
+  it("tells the folder each pane started in, the card's after a refused one (#84 D6)", async () => {
+    const layout = {
+      tree: {
+        kind: 'split' as const,
+        direction: 'right' as const,
+        first: { kind: 'leaf' as const, id: MAIN_PANE },
+        second: {
+          kind: 'split' as const,
+          direction: 'down' as const,
+          first: { kind: 'leaf' as const, id: 'pane-8' },
+          second: { kind: 'leaf' as const, id: 'pane-9' }
+        }
+      },
+      focused: 'pane-9',
+      panes: { 'pane-8': { directory: '/srv/a' }, 'pane-9': { directory: '/gone' } }
+    }
+    const done = panes.restore(API, layout)
+    const [, first, second] = paneIds(panes.layout(API.id).tree)
+    expect(panes.startedIn(API.id, first)).toBeUndefined()
+    await flush()
+    api.spawns[0].resolve({ ok: true, id: 'r1' })
+    await flush()
+    api.spawns[1].resolve({ ok: false, reason: 'working directory not found' })
+    await flush()
+    api.spawns[2].resolve({ ok: true, id: 'r2' })
+    await done
+    expect(panes.startedIn(API.id, first)).toBe('/srv/a')
+    expect(panes.startedIn(API.id, second)).toBe(API.directory)
+    expect(panes.startedIn(API.id, MAIN_PANE)).toBeUndefined()
+  })
+
   it('restores nothing while the main shell is stopped or already split', async () => {
     const layout = {
       tree: {

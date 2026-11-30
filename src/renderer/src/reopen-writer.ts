@@ -45,10 +45,14 @@ function buildRecord(): ReturnType<typeof buildReopenRecord> {
     now: Date.now(),
     workspaces,
     isRunning: (id) => cardTerminals().runState(id)?.kind === 'running',
-    // Not started yet (#84 D3): kept as the launch record had it, so a quit loses nothing (D6).
-    pending: (id) => reopenPending().get(id)?.entry,
+    // Not started yet (#84 D3), or starting: kept as the launch record had it until it runs, so a
+    // quit loses nothing (D6).
+    pending: (id) => reopenPending().recorded(id),
     layout: (id) => cardPanes().layout(id),
     directory: (id, paneId) => paneDirectory(id, paneId, hosts.get(id)),
+    // A local pane that reported no folder keeps the one it started in (D6); an SSH pane's is remote.
+    startedIn: (id, paneId) =>
+      hosts.get(id) === undefined ? cardPanes().startedIn(id, paneId) : undefined,
     views,
     openSetups,
     tabs: editorFiles.get(),
@@ -68,7 +72,8 @@ export function noteReopenViews(next: ViewMemory, setups: readonly string[]): vo
  * the last change to what it holds and once more as the app starts quitting (before main is told
  * the quit saves were sent), never after; deleted instead while the setting is off and its offer
  * was answered. Call once the board and settings have loaded, after the launch read the record,
- * and only once the one-time prompt (D8) is answered when it shows.
+ * and only once the one-time prompt (D8) is answered when it shows; with `after` the launch's
+ * restore (`launchRestored`), it writes nothing, not even at a quit, until that settles (D6).
  */
 export function startReopenWriter(options: ReopenWriterStart = {}): void {
   if (writer) return

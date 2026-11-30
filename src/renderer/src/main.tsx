@@ -60,8 +60,9 @@ void Promise.all([
     </StrictMode>
   )
   // What was open when Bikube last ran comes back, only the terminal in focus started (#84 D3, D9).
-  reopenAtLaunch()
-  // Reopen at launch's record (#84 D6), kept from here on, or once its one-time prompt (D8) is
-  // answered: until then the record from the last run stays as it is.
-  if (!asking) startReopenWriter()
+  const restored = reopenAtLaunch()
+  // Reopen at launch's record (#84 D6), kept once that is back (so a quit meanwhile keeps the
+  // launch record), or once its one-time prompt (D8) is answered: until then the record from the
+  // last run stays as it is.
+  if (!asking) startReopenWriter({ after: restored })
 })

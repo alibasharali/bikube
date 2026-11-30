@@ -27,7 +27,8 @@ let read = false
 
 /**
  * Reads the previous run's record from main, once. Call before `startReopenWriter`, whose first
- * save would replace it, and before the first render (autostart shells start there).
+ * save would replace it (it waits for the restore, D6), and before the first render (autostart
+ * shells start there).
  */
 export async function readLaunchRecord(): Promise<void> {
   if (read) return
@@ -139,8 +140,29 @@ export async function reopenFromLaunchRecord(): Promise<Map<string, string>> {
   return ids
 }
 
-/** At launch: reopens what was open while Reopen at launch is on (D9); otherwise nothing yet. */
-export function reopenAtLaunch(): void {
-  if (!settingsStore.get().reopenAtLaunch) return
-  void reopenFromLaunchRecord()
+/** The writer waits at most this long for a launch's restore (D6): main may never answer. */
+const RESTORE_HOLD_MS = 15_000
+
+/**
+ * Settles once a launch's restore is over (its views, tabs, Agent setup rows and pending
+ * terminals back, D6), after App has taken the views, or after `RESTORE_HOLD_MS`: the writer's
+ * `after`, so nothing replaces the launch record before what it holds is back.
+ */
+export function launchRestored(restore: Promise<unknown>): Promise<void> {
+  const settled = restore.then(
+    () => undefined,
+    (err: unknown) => console.error('reopen not applied:', err)
+  )
+  const cap = new Promise<void>((resolve) => setTimeout(resolve, RESTORE_HOLD_MS))
+  // A turn more, so App's effects have told the writer the views it was handed.
+  return Promise.race([settled, cap]).then(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+
+/**
+ * At launch: reopens what was open while Reopen at launch is on (D9); otherwise nothing yet.
+ * Settles once that restore is over (`launchRestored`), at once when nothing is reopened.
+ */
+export function reopenAtLaunch(): Promise<void> {
+  if (!settingsStore.get().reopenAtLaunch) return Promise.resolve()
+  return launchRestored(reopenFromLaunchRecord())
 }

@@ -118,3 +118,32 @@ describe('the shells the Shells tab lists (#67 D1)', () => {
     expect(shellCards(withTemporary).map((c) => c.id)).toEqual(['t1', 's1'])
   })
 })
+
+describe("a reopened temporary shell's folder (#84 D1.3)", () => {
+  const temporary = (directory?: string): Workspace => ({
+    ...workspace,
+    shells: [
+      {
+        id: 't1',
+        name: 'Terminal 2',
+        command: '',
+        autostart: false,
+        type: 'shell',
+        temporary: true,
+        ...(directory !== undefined && { directory })
+      }
+    ]
+  })
+
+  it('starts in its folder, falling back to the workspace folder when that is gone', () => {
+    expect(findShellCard(temporary('/tmp/x'), 't1')).toMatchObject({
+      directory: '/tmp/x',
+      fallbackDirectory: '/tmp/alpha'
+    })
+  })
+
+  it('has no fallback in the workspace folder itself', () => {
+    expect(findShellCard(temporary(), 't1')?.fallbackDirectory).toBeUndefined()
+    expect(findShellCard(temporary('/tmp/alpha'), 't1')?.fallbackDirectory).toBeUndefined()
+  })
+})

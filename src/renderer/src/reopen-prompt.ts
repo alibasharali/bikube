@@ -1,7 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { reopenCounts } from '../../core/reopen-record'
 import { showReopenPrompt, type ReopenPromptCounts } from '../../core/reopen-prompt'
-import { dropLaunchRecord, launchPlan, reopenFromLaunchRecord } from './reopen-launch'
+import {
+  dropLaunchRecord,
+  launchPlan,
+  launchRestored,
+  reopenFromLaunchRecord
+} from './reopen-launch'
 import { startReopenWriter } from './reopen-writer'
 import { settingsStore } from './settings'
 
@@ -51,8 +56,7 @@ export function answerReopenPrompt(answer: ReopenAnswer): void {
   pending = null
   if (answer === 'reopen') {
     settingsStore.update({ reopenAtLaunch: true, reopenAsked: true })
-    void reopenFromLaunchRecord()
-    startReopenWriter()
+    startReopenWriter({ after: launchRestored(reopenFromLaunchRecord()) })
   } else if (answer === 'notNow') {
     dropLaunchRecord()
     startReopenWriter({ keepUntilContent: true })

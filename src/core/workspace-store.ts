@@ -143,6 +143,11 @@ export interface Card {
   lastUsage?: ClaudeUsage
   /** Only a workspace shell's card-shaped record (never stored): see `StartupState`. */
   exitAfterStartup?: boolean
+  /**
+   * Only a reopened temporary shell's card-shaped record (never stored): where it starts when its
+   * own folder is refused (#84 D1.3), the workspace folder.
+   */
+  fallbackDirectory?: string
   /** Only the Orchestrator's card-shaped record (never stored): see `StartupState` (#81 D15). */
   firstPrompt?: string
 }

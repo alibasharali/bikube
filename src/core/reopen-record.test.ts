@@ -261,6 +261,67 @@ describe('buildReopenRecord (#84 D1, D5)', () => {
       { id: 't2', kind: 'temporary', name: 'Terminal 2', directory: '/tmp' }
     ])
   })
+  it('writes a pending temporary shell under its live name, which may differ (D1.3)', () => {
+    const record = buildReopenRecord({
+      ...base,
+      workspaces: [
+        { id: 'w1', cards: [], shells: [{ id: 't9', name: 'Terminal 3', temporary: true }] }
+      ],
+      isRunning: () => false,
+      pending: (id) =>
+        id === 't9'
+          ? { id: 't9', kind: 'temporary', name: 'Terminal 2', directory: '/tmp' }
+          : undefined
+    })
+    expect(record.workspaces.w1.running).toEqual([
+      { id: 't9', kind: 'temporary', name: 'Terminal 3', directory: '/tmp' }
+    ])
+  })
+
+  it('keeps the folder a terminal and its panes started in while none was reported (D6)', () => {
+    const layout = splitFocused(initialLayout(), 'right', 'p1')
+    const record = buildReopenRecord({
+      ...base,
+      workspaces: [
+        {
+          id: 'w1',
+          cards: [],
+          shells: [{ id: 't2', name: 'Terminal 2', temporary: true, directory: '/srv/x' }]
+        }
+      ],
+      isRunning: (id) => id === 't2',
+      layout: () => layout,
+      startedIn: (id, pane) => (id === 't2' && pane === 'p1' ? '/srv/y' : undefined)
+    })
+    expect(record.workspaces.w1.running).toEqual([
+      {
+        id: 't2',
+        kind: 'temporary',
+        name: 'Terminal 2',
+        directory: '/srv/x',
+        layout: { tree: layout.tree, focused: 'p1', panes: { p1: { directory: '/srv/y' } } }
+      }
+    ])
+    // A reported folder wins over the one it started in.
+    const reported = buildReopenRecord({
+      ...base,
+      workspaces: [
+        {
+          id: 'w1',
+          cards: [],
+          shells: [{ id: 't2', name: 'Terminal 2', temporary: true, directory: '/srv/x' }]
+        }
+      ],
+      isRunning: (id) => id === 't2',
+      layout: () => layout,
+      directory: () => '/tmp',
+      startedIn: () => '/srv/y'
+    })
+    expect(reported.workspaces.w1.running[0]).toMatchObject({
+      directory: '/tmp',
+      layout: { panes: { p1: { directory: '/tmp' } } }
+    })
+  })
 })
 
 describe('planReopen (#84 D2, D3, D9)', () => {

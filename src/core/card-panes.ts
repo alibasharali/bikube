@@ -34,6 +34,8 @@ interface Pane<S> {
   removed: boolean
   /** A local card's pane, whose output the watcher reads (#49 D6). */
   watched: boolean
+  /** The folder its shell started in, once it did (#84 D6). */
+  directory?: string
 }
 
 /** Reads local extra panes' output (#49 D2, D5): each pane's opening, output and end. */
@@ -79,6 +81,15 @@ export class CardPanes<S extends CardScreen> {
   /** Extra pane `paneId`'s session in main; undefined until it starts or once it is gone. */
   sessionId(cardId: string, paneId: string): string | undefined {
     return this.panes.get(cardId)?.get(paneId)?.sessionId ?? undefined
+  }
+
+  /**
+   * The folder extra pane `paneId`'s shell started in (a restored pane's recorded one, else the
+   * card's), kept by Reopen at launch while the pane reports none (#84 D6); undefined until it
+   * started, and for the main pane or an unknown one.
+   */
+  startedIn(cardId: string, paneId: string): string | undefined {
+    return this.panes.get(cardId)?.get(paneId)?.directory
   }
 
   /** Extra pane `paneId`'s screen; undefined for the main pane or an unknown one. */
@@ -192,6 +203,7 @@ export class CardPanes<S extends CardScreen> {
         return screen.setReadOnly()
       }
       pane.sessionId = result.id
+      pane.directory = directory
       const exited = ({ exitCode }: TerminalExit): void => {
         // An SSH pane whose ssh failed keeps its screen, read-only, until closed (#12 D8).
         if (card.host === undefined || exitCode !== 255) return this.remove(card.id, id)

@@ -252,7 +252,8 @@ export interface ReopenBuildInput {
   workspaces: readonly {
     id: string
     cards: readonly { id: string }[]
-    shells: readonly { id: string; name: string; temporary?: true }[]
+    /** A temporary shell's `directory` is the folder it was added in (D1.3). */
+    shells: readonly { id: string; name: string; temporary?: true; directory?: string }[]
   }[]
   /** Whether the card's, shell's or Orchestrator's main pane runs now. */
   isRunning(id: string): boolean
@@ -265,6 +266,11 @@ export interface ReopenBuildInput {
   layout(id: string): PaneLayout | undefined
   /** A pane's last reported local directory (`splitDirectory`'s rules, #45 D8), else undefined. */
   directory(id: string, paneId: string): string | undefined
+  /**
+   * The local folder an extra pane started in (a restored one's recorded folder), kept while it
+   * reported none (D6: `/bin/sh`, or shell integration off). Undefined when unknown.
+   */
+  startedIn?(id: string, paneId: string): string | undefined
   views: ViewMemory
   /** The workspaces whose Agent setup sidebar row is open (App's `openSetups`). */
   openSetups: readonly string[]
@@ -281,7 +287,7 @@ function recordLayout(input: ReopenBuildInput, id: string): ReopenLayout | undef
   const panes: ReopenLayout['panes'] = {}
   for (const paneId of ids) {
     if (paneId === MAIN_PANE) continue
-    const directory = input.directory(id, paneId)
+    const directory = input.directory(id, paneId) ?? input.startedIn?.(id, paneId)
     panes[paneId] = isAbsolutePath(directory) ? { directory } : {}
   }
   const recorded: ReopenLayout = { tree: layout.tree, focused: layout.focused, panes }
@@ -302,7 +308,14 @@ export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
     const add = (entry: ReopenRunning): void => {
       if (!input.isRunning(entry.id)) {
         const pending = input.pending?.(entry.id)
-        if (pending?.kind === entry.kind) running.push({ ...pending, id: entry.id })
+        if (pending?.kind !== entry.kind) return
+        const kept: ReopenRunning = { ...pending, id: entry.id }
+        // A temporary shell under the name it was added with (another may have taken the old one).
+        if (entry.kind === 'temporary') {
+          kept.name = entry.name
+          if (entry.directory !== undefined) kept.directory = entry.directory
+        }
+        running.push(kept)
         return
       }
       const layout = recordLayout(input, entry.id)
@@ -313,7 +326,8 @@ export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
     for (const shell of workspace.shells) if (!shell.temporary) add({ id: shell.id, kind: 'shell' })
     for (const shell of workspace.shells) {
       if (!shell.temporary) continue
-      const directory = input.directory(shell.id, MAIN_PANE)
+      // Its reported folder, else the one it was added in (D6: none reported under `/bin/sh`).
+      const directory = input.directory(shell.id, MAIN_PANE) ?? shell.directory
       add({
         id: shell.id,
         kind: 'temporary',

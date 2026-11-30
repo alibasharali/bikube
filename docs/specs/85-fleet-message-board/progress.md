@@ -12,14 +12,15 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 | S4 Comments and replies | done | `aa6acf4..a9182a8` | CLEAN | `CommentDraft`, `checkComment(board, value, targets)`; `commentTargets(workspace)`; store `postComment`; IPC `messages:comment` (`window.bikube.messages.comment`); `MessageComposer.tsx`; replies only under top-level messages; test ids `message-comment*`, `message-reply-button`, `message-reply-input*` |
 | S5 Expiry | done | `b35e3cc..aa650c7` | fixed r1 (boardKnows counts clocks) | message-board.ts `MESSAGES_EXPIRY_MS`, `AuthorClockChange` ({done}|{gone:true}), `parseAuthorClockChange`, `setAuthorClock` (sets `at`), `expireBoard(board, now, expiryMs?)`, `nextExpiry`; store option `expiryMs`, `setClock`, `expire(ids)`, `nextExpiry()`; IPC `messages:clock`; pull-requests.ts `onPullRequestRead`, `checkPullRequest`; renderer `subscribeMessageBoards`, `messageBoardRead`; core/message-clocks.ts `doneChanges`, `goneTerminals`, `boardKnows`, `worktreeCardsWithMessages`. Expiry leaves no tombstones; gone clocks + read marks dropped after expiry |
 | S6 Sync | done | `a703b41..8aa8eff` | CLEAN | message-sync-file.ts (`parseMessagesFile`, `serializeMessagesFile`, `mergeSynced`, `syncedPart`); message-sync.ts `MessageSync`; store `applySynced`; `SyncFolder.queue`; MainSync `attachMessages`. File written only when merge adds what the file lacks |
+| S7 Opt-in | todo | | | |
 
 ## Rulings
 
-- Pending (ask before ship): AC18 — SSH card's own `board post x` prints SSH usage, exit 2 (remote client unchanged per Out of scope); `invalid request` exit 1 only through the forwarded socket. Recommend amending AC18. Also `board messages --new --json` with nothing new prints `{"messages":[]}` (recommend keep).
+- Round 3 Q1 (a): amend AC18 (SSH's own `board` prints usage, exit 2; `invalid request` only through the socket) — spec amended. Round 3 Q2: keep `{"messages":[]}` for `--new --json` — D8 amended. Round 3 comment: opt-in per workspace + Settings default (off) with explanation; button stays and prompts to turn on — spec D19–D21, S7. Was: AC18 — SSH card's own `board post x` prints SSH usage, exit 2 (remote client unchanged per Out of scope); `invalid request` exit 1 only through the forwarded socket. Recommend amending AC18. Also `board messages --new --json` with nothing new prints `{"messages":[]}` (recommend keep).
 
 - Note for PR: a card in Done for >72 h that posts loses the new message at once (D12 literal); a failed gh read (pr: null) counts as not merged, delaying expiry only.
 
 ## Verification
 
-- done (ALL PASS; AC18 wording ruling pending)
+- S1–S6: done (ALL PASS). S7: todo — re-verify AC6, AC18, AC20–AC22
 - UX review: done (CLEAN). Polish: icon-only button at 1100 between labelled ones, badge over icon corner at 320; header title truncates at 320; Files message with 50 path buttons is long, targets < 24 px; Kind chips have no label; Author select width varies. Pre-existing: confirm dialog wider than a 377 px window.

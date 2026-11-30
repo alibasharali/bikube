@@ -18,3 +18,8 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 
 - done (ALL PASS, 2026-11-30)
 - UX review: done (CLEAN; polish: prompt buttons wrap at 320 px; pre-existing .modal 338 px at 320 px)
+
+## Ship review (2026-11-30)
+
+- Fresh review on origin/main...HEAD: 3 findings. SSH temporary-shell folder guard fixed (auto-fix). Writer racing the launch reopen fixed by holding the writer until `reopenFromLaunchRecord()` settles (`e919daa..cc92af2`), but this changes D6's wording: pending a developer ruling. Trigger shells re-run at launch (D1.2 includes them): pending a developer ruling.
+- Next: apply the rulings (spec commit first if D6 or D1.2 change), then ship (checks were green at cc92af2; verification and UX review done).

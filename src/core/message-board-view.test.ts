@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Workspace } from './workspace-store'
 import {
   emptyMessageBoard,
   type BoardMessage,
@@ -10,6 +11,8 @@ import {
   badgeLabel,
   boardGroups,
   clearBoardQuestion,
+  commentCounter,
+  commentTargets,
   deleteAuthorQuestion,
   messageCountLabel,
   messageFileTarget,
@@ -110,5 +113,32 @@ describe('messageFileTarget (D18)', () => {
       expect(messageFileTarget('/repo', path), path).toBeNull()
     }
     expect(messageFileTarget('relative', 'a.ts')).toBeNull()
+  })
+})
+
+describe('the comment box (D10, D18)', () => {
+  it('offers each card and named shell by title, never a temporary shell', () => {
+    const workspace = {
+      cards: [
+        { id: 'c2', title: 'beta' },
+        { id: 'c1', title: 'Alpha' }
+      ],
+      shells: [
+        { id: 's1', name: 'Dev server' },
+        { id: 't1', name: 'Terminal 1', temporary: true }
+      ]
+    } as unknown as Workspace
+    expect(commentTargets(workspace)).toEqual([
+      { id: 'c1', title: 'Alpha' },
+      { id: 'c2', title: 'beta' },
+      { id: 's1', title: 'Dev server' }
+    ])
+  })
+
+  it('counts past 1,800 characters once cleaned, over past 2,000', () => {
+    expect(commentCounter('x'.repeat(1800))).toBeNull()
+    expect(commentCounter(` ${'x'.repeat(1800)}\n`)).toBeNull()
+    expect(commentCounter('x'.repeat(1801))).toEqual({ label: '1,801 / 2,000', over: false })
+    expect(commentCounter('é'.repeat(2001))).toEqual({ label: '2,001 / 2,000', over: true })
   })
 })

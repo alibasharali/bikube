@@ -1,4 +1,11 @@
-import { CornerDownRight, GitBranch, MessagesSquare, Trash2, X } from 'lucide-react'
+import {
+  CornerDownRight,
+  GitBranch,
+  MessagesSquare,
+  Reply as ReplyIcon,
+  Trash2,
+  X
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { keymapAction } from '../../core/keymap'
 import {
@@ -13,6 +20,7 @@ import {
   authorOptions,
   boardGroups,
   clearBoardQuestion,
+  commentTargets,
   deleteAuthorQuestion,
   EMPTY_BOARD_TEXT,
   KIND_FILTERS,
@@ -30,6 +38,7 @@ import ConfirmDialog from './ConfirmDialog'
 import { editorFiles } from './editor-files'
 import { ICON, SMALL_ICON } from './icons'
 import MenuButton from './MenuButton'
+import MessageComposer from './MessageComposer'
 import { useMessageBoard } from './message-boards'
 import { findTerminal } from './orchestrator'
 import { currentKeymap } from './settings'
@@ -192,7 +201,7 @@ function MessageBoardView({
             ))}
           </div>
         </div>
-        {/* The comment box (D18, #85 S4) goes here, between the filter and the messages. */}
+        <CommentBox workspace={workspace} />
         {total === 0 ? (
           <p className="message-board-empty" data-testid="message-board-empty">
             {EMPTY_BOARD_TEXT}
@@ -243,6 +252,60 @@ function MessageBoardView({
         />
       )}
     </section>
+  )
+}
+
+/** The `To` select's value for Everyone: no card's or shell's id is empty. */
+const EVERYONE = ''
+
+/**
+ * Posts the view's comment or reply through main (D10), resolving with null once posted, else the
+ * reason it wasn't.
+ */
+async function postComment(
+  workspaceId: string,
+  text: string,
+  options: { to?: string; replyTo?: string }
+): Promise<string | null> {
+  const posted = await window.bikube.messages.comment(workspaceId, { text, ...options })
+  return posted.ok ? null : posted.error
+}
+
+/**
+ * The comment box (D10, D18): a comment to the whole board, or with `To` to one card or named
+ * shell of the workspace. A `To` whose card or shell is gone reads as Everyone.
+ */
+function CommentBox({ workspace }: { workspace: Workspace }): React.JSX.Element {
+  const targets = commentTargets(workspace)
+  const [to, setTo] = useState(EVERYONE)
+  const shownTo = targets.some((t) => t.id === to) ? to : EVERYONE
+  return (
+    <MessageComposer
+      testId="message-comment"
+      label="Comment"
+      placeholder="Write a comment for this workspace's agents"
+      rows={3}
+      onPost={(text) =>
+        postComment(workspace.id, text, shownTo === EVERYONE ? {} : { to: shownTo })
+      }
+    >
+      <label className="message-board-author">
+        <span className="message-board-filter-label">To</span>
+        <select
+          className="settings-input message-board-author-select"
+          data-testid="message-comment-to"
+          value={shownTo}
+          onChange={(e) => setTo(e.target.value)}
+        >
+          <option value={EVERYONE}>Everyone</option>
+          {targets.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.title}
+            </option>
+          ))}
+        </select>
+      </label>
+    </MessageComposer>
   )
 }
 
@@ -371,6 +434,7 @@ function MessageItem({
   workspace: Workspace
   local: boolean
 }): React.JSX.Element {
+  const [replying, setReplying] = useState(false)
   return (
     <li className="message" data-testid="message" data-kind={message.kind}>
       <div className="message-meta">
@@ -379,6 +443,18 @@ function MessageItem({
         </span>
         <Age at={message.updatedAt} testId="message-time" />
         <span className="message-gap" />
+        <Tooltip label="Reply" description="A reply its author reads on its next board messages">
+          <button
+            type="button"
+            className="icon-btn"
+            data-testid="message-reply-button"
+            aria-label="Reply"
+            aria-expanded={replying}
+            onClick={() => setReplying(true)}
+          >
+            <ReplyIcon {...SMALL_ICON} />
+          </button>
+        </Tooltip>
         <Tooltip label="Delete message" description="Removes it and its replies" align="end">
           <button
             type="button"
@@ -403,6 +479,23 @@ function MessageItem({
             <Reply key={reply.id} reply={reply} />
           ))}
         </ul>
+      )}
+      {replying && (
+        <div className="message-reply-compose">
+          <MessageComposer
+            testId="message-reply-input"
+            label={`Reply to ${message.author.title}`}
+            placeholder="Write a reply"
+            rows={2}
+            autoFocus
+            onPost={async (text) => {
+              const refused = await postComment(workspace.id, text, { replyTo: message.id })
+              if (refused === null) setReplying(false)
+              return refused
+            }}
+            onCancel={() => setReplying(false)}
+          />
+        </div>
       )}
     </li>
   )

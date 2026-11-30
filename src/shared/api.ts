@@ -16,7 +16,13 @@ import type { GlobalShortcutState } from '../core/global-shortcut'
 import type { AgentChoice } from '../core/installed-agents'
 import type { NamedEditor } from '../core/editor-candidates'
 import type { KeptOutput } from '../core/kept-output'
-import type { FilesDraft, MessageBoard, MessageDraft, PostResult } from '../core/message-board'
+import type {
+  CommentDraft,
+  FilesDraft,
+  MessageBoard,
+  MessageDraft,
+  PostResult
+} from '../core/message-board'
 import type { OpenResult } from '../core/open-result'
 import type {
   EditorDraft,
@@ -119,6 +125,7 @@ export const IPC = {
   messagesPost: 'messages:post',
   messagesPostFiles: 'messages:postFiles',
   messagesRead: 'messages:read',
+  messagesComment: 'messages:comment',
   messagesDeleteBoard: 'messages:deleteBoard',
   messagesDelete: 'messages:delete',
   messagesDeleteAuthor: 'messages:deleteAuthor',
@@ -514,6 +521,12 @@ export interface MessagesApi {
    * `since` is its read mark before (D8).
    */
   read(workspaceId: string, terminalId: string): Promise<{ board: MessageBoard; since?: number }>
+  /**
+   * The view's comment or reply (D10), checked in main: 1 to 2,000 characters once cleaned, `to`
+   * a card or named shell of the workspace, `replyTo` a message on its board; resolves with the
+   * message, or the reason it wasn't posted.
+   */
+  comment(workspaceId: string, draft: CommentDraft): Promise<PostResult>
   /** Deletes the workspace's board and its file (D13: the workspace was deleted). */
   deleteBoard(workspaceId: string): void
   /** The view's Delete (D13): the message and its replies, each id kept as a tombstone. */

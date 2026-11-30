@@ -6,7 +6,10 @@
 
 import { normalizePath } from './agent-file-changes'
 import { pathInFolder } from './agent-outputs-view'
+import type { Workspace } from './workspace-store'
 import {
+  cleanMessageText,
+  MAX_MESSAGE_TEXT,
   messageAuthorKey,
   type BoardMessage,
   type MessageAuthor,
@@ -135,4 +138,41 @@ export function messageFileTarget(folder: string, path: string): string | null {
   if (!folder.startsWith('/') || path === '' || path.startsWith('~')) return null
   const absolute = path.startsWith('/') ? path : `${folder}/${path}`
   return pathInFolder(folder, normalizePath(absolute))
+}
+
+/**
+ * The comment box's `To` options after `Everyone` (D10): the workspace's cards and named shells
+ * (a temporary shell is never on the saved board, so main couldn't check it), by title. Main
+ * takes the same ids as a comment's `to`.
+ */
+export function commentTargets(
+  workspace: Pick<Workspace, 'cards' | 'shells'>
+): { id: string; title: string }[] {
+  return [
+    ...workspace.cards.map((c) => ({ id: c.id, title: c.title })),
+    ...workspace.shells.filter((s) => !s.temporary).map((s) => ({ id: s.id, title: s.name }))
+  ].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
+}
+
+/** Past this many characters the comment box shows its counter (D18). */
+export const COMMENT_COUNTER_FROM = 1800
+
+const MAX_COMMENT_LABEL = MAX_MESSAGE_TEXT.toLocaleString('en-US')
+
+/** A comment's length as main will count it: cleaned, in characters. */
+export const commentLength = (text: string): number => Array.from(cleanMessageText(text)).length
+
+/**
+ * The comment box's counter (D18): null up to 1,800 characters, else `<n> / 2,000`, `over` past
+ * 2,000, when Post is off.
+ */
+export function commentCounter(text: string): { label: string; over: boolean } | null {
+  // Cleaning can only shorten it: a text this short needs no count.
+  if (text.length <= COMMENT_COUNTER_FROM) return null
+  const n = commentLength(text)
+  if (n <= COMMENT_COUNTER_FROM) return null
+  return {
+    label: `${n.toLocaleString('en-US')} / ${MAX_COMMENT_LABEL}`,
+    over: n > MAX_MESSAGE_TEXT
+  }
 }

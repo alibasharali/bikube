@@ -118,6 +118,38 @@ describe('MessageBoardStore (#85 D14)', () => {
     expect(store.comment('w1', '  ')).toBeNull()
   })
 
+  it("posts the view's comment, to a card or as a reply, refusing what checkComment refuses", () => {
+    clock = 5000
+    const posted = store.post('w1', draft())
+    const parent = posted.ok ? posted.message.id : ''
+    expect(store.postComment('w1', { text: ' Wait for A ', to: 'b' }, ['a', 'b'])).toEqual({
+      ok: true,
+      message: expect.objectContaining({
+        kind: 'comment',
+        text: 'Wait for A',
+        to: 'b',
+        author: { kind: 'user', title: 'You' }
+      })
+    })
+    const reply = store.postComment('w1', { text: 'Looks good', replyTo: parent }, [])
+    expect(reply.ok && reply.message.replyTo).toBe(parent)
+    changes = []
+    expect(store.postComment('w1', { text: 'x', to: 'gone' }, ['a'])).toEqual({
+      ok: false,
+      error: 'the card or shell it is for is gone'
+    })
+    expect(store.postComment('w1', { text: 'x', replyTo: 'nope' }, [])).toEqual({
+      ok: false,
+      error: 'the message it replies to is gone'
+    })
+    expect(store.postComment('\n', { text: 'x' }, [])).toEqual({
+      ok: false,
+      error: 'not a valid comment'
+    })
+    expect(changes).toEqual([])
+    expect(store.get('w1').messages).toHaveLength(3)
+  })
+
   it('deletes a board and its file, and prunes those of other workspaces', () => {
     store.post('w1', draft())
     store.post('w2', draft())

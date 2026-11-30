@@ -169,6 +169,7 @@ const api: BikubeApi = {
       ipcRenderer.invoke(IPC.messagesPostFiles, workspaceId, draft),
     read: (workspaceId, terminalId) =>
       ipcRenderer.invoke(IPC.messagesRead, workspaceId, terminalId),
+    comment: (workspaceId, draft) => ipcRenderer.invoke(IPC.messagesComment, workspaceId, draft),
     deleteBoard: (workspaceId) => ipcRenderer.send(IPC.messagesDeleteBoard, workspaceId),
     deleteMessage: (workspaceId, messageId) =>
       ipcRenderer.send(IPC.messagesDelete, workspaceId, messageId),

@@ -338,6 +338,53 @@ export function userComment(
   }
 }
 
+/** A user comment or reply as the view sends it (D10): its text, and whom or what it answers. */
+export interface CommentDraft {
+  text: string
+  /** A card or shell of the workspace, by id; absent for everyone. */
+  to?: string
+  /** The message it replies under, by id. */
+  replyTo?: string
+}
+
+export const COMMENT_INVALID = 'not a valid comment'
+export const COMMENT_TARGET_GONE = 'the card or shell it is for is gone'
+export const REPLY_PARENT_GONE = 'the message it replies to is gone'
+
+export type CheckedComment = { ok: true; draft: CommentDraft } | { ok: false; error: string }
+
+/**
+ * A comment from the view checked against `board` (D10): a text of 1 to 2,000 characters once
+ * cleaned, at most one of `to` (one of `targets`, the workspace's cards and named shells) and
+ * `replyTo` (a message on the board that is no reply itself). The draft carries the cleaned text.
+ */
+export function checkComment(
+  board: MessageBoard,
+  value: unknown,
+  targets: readonly string[]
+): CheckedComment {
+  const invalid = { ok: false as const, error: COMMENT_INVALID }
+  if (!isRecord(value) || typeof value.text !== 'string') return invalid
+  const { to, replyTo } = value
+  if ((to !== undefined && !isName(to)) || (replyTo !== undefined && !isName(replyTo))) {
+    return invalid
+  }
+  if (to !== undefined && replyTo !== undefined) return invalid
+  const text = cleanMessageText(value.text)
+  if (!text || length(text) > MAX_MESSAGE_TEXT) return invalid
+  if (to !== undefined && !targets.includes(to)) return { ok: false, error: COMMENT_TARGET_GONE }
+  if (
+    replyTo !== undefined &&
+    !board.messages.some((m) => m.id === replyTo && m.replyTo === undefined)
+  ) {
+    return { ok: false, error: REPLY_PARENT_GONE }
+  }
+  return {
+    ok: true,
+    draft: { text, ...(to !== undefined && { to }), ...(replyTo !== undefined && { replyTo }) }
+  }
+}
+
 const newestFirst = (a: BoardMessage, b: BoardMessage): number =>
   b.updatedAt - a.updatedAt || b.postedAt - a.postedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 

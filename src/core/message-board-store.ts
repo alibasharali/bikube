@@ -10,7 +10,9 @@ import { join } from 'node:path'
 import { INVALID_REQUEST } from './board-protocol'
 import {
   addMessage,
+  checkComment,
   clearMessages,
+  COMMENT_INVALID,
   deleteAuthorMessages,
   deleteMessage,
   emptyMessageBoard,
@@ -144,6 +146,19 @@ export class MessageBoardStore {
     if (!message) return null
     this.set(workspaceId, addMessage(board, message))
     return message
+  }
+
+  /**
+   * The view's comment or reply (D10), checked by `checkComment` against the board and `targets`,
+   * the workspace's cards and named shells; a refused one changes nothing.
+   */
+  postComment(workspaceId: string, value: unknown, targets: readonly string[]): PostResult {
+    if (!isBoardId(workspaceId)) return { ok: false, error: COMMENT_INVALID }
+    const checked = checkComment(this.get(workspaceId), value, targets)
+    if (!checked.ok) return checked
+    const { text, ...options } = checked.draft
+    const message = this.comment(workspaceId, text, options)
+    return message ? { ok: true, message } : { ok: false, error: COMMENT_INVALID }
   }
 
   /**

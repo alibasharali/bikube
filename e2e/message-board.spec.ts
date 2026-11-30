@@ -268,15 +268,9 @@ test("AC4: --new prints what's new since the last read once, a user comment incl
   await newCard('A')
   expect((await board('board post one')).code).toBe(0)
   await back()
-  await expect.poll(() => existsSync(join(dataDir, 'bikube-state.json'))).toBe(true)
-  const id = workspaceId()
-  await app!.evaluate(
-    (_, [ws, text]) =>
-      (
-        globalThis as unknown as { __bikubeMessageComment: (w: string, t: string) => unknown }
-      ).__bikubeMessageComment(ws, text),
-    [id, 'hi all']
-  )
+  await openMessageBoard()
+  await commentFromView('hi all')
+  await back()
 
   await openCard('B')
   const fresh = await board('board messages --new')
@@ -517,6 +511,107 @@ async function postFrom(title: string, ...posts: string[]): Promise<void> {
   await back()
 }
 
+const MOD_ENTER = process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'
+const commentBox = (): Locator => view().getByTestId('message-comment')
+const toSelect = (): Locator => view().getByTestId('message-comment-to')
+
+/** Posts `text` from the view's comment box to `to` (`Everyone`, or a card's or shell's title). */
+async function commentFromView(text: string, to = 'Everyone'): Promise<void> {
+  await toSelect().selectOption({ label: to })
+  await commentBox().fill(text)
+  await view().getByTestId('message-comment-post').click()
+  await expect(commentBox()).toHaveValue('')
+}
+
+/** `board messages` text with each stamp as `T`, so it reads the same whenever it runs. */
+const unstamped = (text: string): string => text.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, 'T')
+
+test('AC8: comments and a reply posted in the view reach board messages in B and A', async () => {
+  await launch()
+  await createWorkspace('P')
+  await newCard('A')
+  const a = await terminalId()
+  expect((await board("board post 'Login form'")).code).toBe(0)
+  await back()
+  await postFrom('B', "'Signup'")
+  await openMessageBoard()
+  await expect(toSelect().locator('option')).toHaveText(['Everyone', 'A', 'B'])
+  await expect(toSelect()).toHaveValue('')
+
+  await commentFromView('Use the new API')
+  // Mod+Enter posts too; Enter alone types a new line.
+  await toSelect().selectOption({ label: 'B' })
+  await commentBox().fill('Wait for A')
+  await commentBox().press(MOD_ENTER)
+  await expect(commentBox()).toHaveValue('')
+  await expect(group('You').getByTestId('message-text')).toHaveText([
+    'Wait for A',
+    'Use the new API'
+  ])
+
+  // Reply under A's message: an inline box, focused, gone once posted.
+  const aMessage = group('A').getByTestId('message')
+  await aMessage.getByTestId('message-reply-button').click()
+  const replyBox = aMessage.getByTestId('message-reply-input')
+  await expect(replyBox).toBeFocused()
+  await replyBox.fill('Looks good')
+  await aMessage.getByTestId('message-reply-input-post').click()
+  await expect(replyBox).toHaveCount(0)
+  await expect(aMessage.getByTestId('message-reply')).toHaveCount(1)
+  await expect(aMessage.getByTestId('message-reply')).toContainText('You')
+  await expect(aMessage.getByTestId('message-reply').locator('.message-text')).toHaveText(
+    'Looks good'
+  )
+  // Esc closes a reply box without posting.
+  await aMessage.getByTestId('message-reply-button').click()
+  await replyBox.fill('never sent')
+  await replyBox.press('Escape')
+  await expect(replyBox).toHaveCount(0)
+  await expect(view()).toBeVisible()
+  await expect(aMessage.getByTestId('message-reply')).toHaveCount(1)
+
+  // The counter past 1,800 characters; Post off past 2,000.
+  await commentBox().fill('x'.repeat(1800))
+  await expect(view().getByTestId('message-comment-count')).toHaveCount(0)
+  await commentBox().fill('x'.repeat(1801))
+  await expect(view().getByTestId('message-comment-count')).toHaveText('1,801 / 2,000')
+  await expect(view().getByTestId('message-comment-post')).toBeEnabled()
+  await commentBox().fill('x'.repeat(2001))
+  await expect(view().getByTestId('message-comment-count')).toHaveText('2,001 / 2,000')
+  await expect(view().getByTestId('message-comment-post')).toBeDisabled()
+  await commentBox().fill('')
+  await expect(view().getByTestId('message-comment-post')).toBeDisabled()
+  await back()
+
+  await openCard('B')
+  const inB = await board('board messages')
+  expect(inB).toMatchObject({ code: 0, stderr: '' })
+  expect(unstamped(inB.stdout)).toBe(
+    [
+      'For you:',
+      '[T] Comment · You (user)',
+      '  Wait for A',
+      '',
+      '[T] Comment · You (user)',
+      '  Use the new API',
+      '',
+      `[T] Progress · A (card ${a}, branch main)`,
+      '  Login form',
+      '  ↳ You (T): Looks good',
+      ''
+    ].join('\n')
+  )
+  await back()
+
+  await openCard('A')
+  const inA = await board('board messages')
+  expect(inA).toMatchObject({ code: 0, stderr: '' })
+  expect(unstamped(inA.stdout)).toMatch(
+    /^\[T\] Comment · You \(user\)\n {2}Use the new API\n\n\[T\] Progress · B \(card [^)]+\)\n {2}Signup\n\n\[T\] Progress · A \(card [^)]+\)\n {2}Login form\n {2}↳ You \(T\): Looks good\n$/
+  )
+  expect(inA.stdout).not.toContain('Wait for A')
+})
+
 test('AC9: the badge counts agents’ posts; the view groups them; its sidebar row, Back, the palette and close', async () => {
   await launch()
   await createWorkspace('P')
@@ -696,15 +791,18 @@ test('AC19: text, muted text and pills readable in Dark, Light and Nord; nothing
   writeFileSync(transcript, changed(1, 'Write', join(repo, 'src/x.ts')))
   expect((await board(`board files . '${transcript}'`)).code).toBe(0)
   await back()
-  await app!.evaluate(
-    (_, [ws, text]) =>
-      (
-        globalThis as unknown as { __bikubeMessageComment: (w: string, t: string) => unknown }
-      ).__bikubeMessageComment(ws, text),
-    [workspaceId(), 'a comment']
-  )
   await openMessageBoard()
+  await commentFromView('a comment')
   await expect(view().getByTestId('message')).toHaveCount(6)
+  // A reply, a reply box open, and text in the comment box, so Post is on.
+  const plan = view().locator('[data-testid=message][data-kind=plan]')
+  await plan.getByTestId('message-reply-button').click()
+  await plan.getByTestId('message-reply-input').fill('a reply')
+  await plan.getByTestId('message-reply-input-post').click()
+  await expect(plan.getByTestId('message-reply')).toHaveCount(1)
+  await plan.getByTestId('message-reply-button').click()
+  await plan.getByTestId('message-reply-input').fill('a-long-reply-without-breaks'.repeat(12))
+  await commentBox().fill('a draft')
 
   const selectors = [
     '[data-testid=message-board-title]',
@@ -716,6 +814,13 @@ test('AC19: text, muted text and pills readable in Dark, Light and Nord; nothing
     '[data-testid=message-time]',
     'button[data-testid=message-file]',
     'span[data-testid=message-file]',
+    '[data-testid=message-comment]',
+    '[data-testid=message-comment-post]',
+    '[data-testid=message-reply] .message-reply-author',
+    '[data-testid=message-reply] .message-text',
+    '[data-testid=message-reply-time]',
+    '[data-testid=message-reply-input]',
+    '[data-testid=message-reply-input-cancel]',
     ...['plan', 'progress', 'done', 'warning', 'files', 'comment'].map(
       (kind) => `[data-testid=message][data-kind=${kind}] [data-testid=message-kind]`
     )
@@ -757,7 +862,7 @@ test('AC19: text, muted text and pills readable in Dark, Light and Nord; nothing
         [
           document.documentElement,
           ...document.querySelectorAll(
-            'main.main, .message-board, .message-board-body, .message-group, .message'
+            'main.main, .message-board, .message-board-body, .message-group, .message, .message-compose'
           )
         ].every((el) => el.scrollWidth <= el.clientWidth)
       )

@@ -7,8 +7,12 @@ import {
   markSeen,
   messageAuthorKey,
   unseenCount,
+  checkComment,
   checkPost,
   cleanMessageText,
+  COMMENT_INVALID,
+  COMMENT_TARGET_GONE,
+  REPLY_PARENT_GONE,
   emptyMessageBoard,
   formatMessages,
   formatStamp,
@@ -343,6 +347,117 @@ describe('formatMessages (D7, D8)', () => {
   it('stamps local time as YYYY-MM-DD HH:MM', () => {
     const at = new Date(2026, 0, 5, 9, 7).getTime()
     expect(formatStamp(at)).toBe('2026-01-05 09:07')
+  })
+})
+
+describe('comments and replies in board messages (D7, D10, AC8)', () => {
+  const a1 = message({ id: 'a1', text: 'Login form', author: card('a', 'A'), updatedAt: 100 })
+  const b1 = message({ id: 'b1', text: 'Signup', author: card('b', 'B'), updatedAt: 200 })
+  const toAll = message({
+    id: 'c1',
+    kind: 'comment',
+    text: 'Use the new API',
+    author: you,
+    updatedAt: 300
+  })
+  const toB = message({
+    id: 'c2',
+    kind: 'comment',
+    text: 'Wait for A',
+    author: you,
+    to: 'b',
+    updatedAt: 400
+  })
+  const reply = message({
+    id: 'r1',
+    kind: 'comment',
+    text: 'Looks good',
+    author: you,
+    replyTo: 'a1',
+    updatedAt: 500
+  })
+  const board = boardWith(a1, b1, toAll, toB, reply)
+  const print = (caller: string): string =>
+    formatMessages(selectMessages(board, caller, {}), { format: 'text', stamp })
+
+  it("prints B's comment first under For you:, the rest with A's reply nested", () => {
+    expect(print('b')).toBe(
+      [
+        'For you:',
+        '[T400] Comment · You (user)',
+        '  Wait for A',
+        '',
+        '[T300] Comment · You (user)',
+        '  Use the new API',
+        '',
+        '[T100] Progress · A (card a)',
+        '  Login form',
+        '  ↳ You (T500): Looks good',
+        ''
+      ].join('\n')
+    )
+  })
+
+  it("prints A's own message with its reply and the comment to everyone, not B's", () => {
+    const text = print('a')
+    expect(text).toBe(
+      [
+        '[T300] Comment · You (user)',
+        '  Use the new API',
+        '',
+        '[T200] Progress · B (card b)',
+        '  Signup',
+        '',
+        '[T100] Progress · A (card a)',
+        '  Login form',
+        '  ↳ You (T500): Looks good',
+        ''
+      ].join('\n')
+    )
+    expect(text).not.toContain('Wait for A')
+  })
+})
+
+describe('checkComment (D10)', () => {
+  const a1 = message({ id: 'a1', author: card('a') })
+  const reply = message({ id: 'r1', kind: 'comment', author: you, replyTo: 'a1' })
+  const board = boardWith(a1, reply)
+  const targets = ['a', 'sh1']
+
+  it('takes a comment to everyone, to a card or shell of the workspace, or a reply', () => {
+    expect(checkComment(board, { text: '  hi\u0007 all \n' }, targets)).toEqual({
+      ok: true,
+      draft: { text: 'hi all' }
+    })
+    expect(checkComment(board, { text: 'wait', to: 'sh1' }, targets)).toEqual({
+      ok: true,
+      draft: { text: 'wait', to: 'sh1' }
+    })
+    expect(checkComment(board, { text: 'ok', replyTo: 'a1' }, targets)).toEqual({
+      ok: true,
+      draft: { text: 'ok', replyTo: 'a1' }
+    })
+    expect(checkComment(board, { text: 'x'.repeat(2000) }, targets).ok).toBe(true)
+  })
+
+  it('refuses an empty or too long text, a bad shape, and both to and replyTo', () => {
+    const invalid = { ok: false, error: COMMENT_INVALID }
+    expect(checkComment(board, { text: ' \n ' }, targets)).toEqual(invalid)
+    expect(checkComment(board, { text: 'x'.repeat(2001) }, targets)).toEqual(invalid)
+    expect(checkComment(board, null, targets)).toEqual(invalid)
+    expect(checkComment(board, { text: 1 }, targets)).toEqual(invalid)
+    expect(checkComment(board, { text: 'x', to: '' }, targets)).toEqual(invalid)
+    expect(checkComment(board, { text: 'x', to: 'a', replyTo: 'a1' }, targets)).toEqual(invalid)
+  })
+
+  it('refuses a card or shell not in the workspace and a reply to a missing message or a reply', () => {
+    expect(checkComment(board, { text: 'x', to: 'gone' }, targets)).toEqual({
+      ok: false,
+      error: COMMENT_TARGET_GONE
+    })
+    const gone = { ok: false, error: REPLY_PARENT_GONE }
+    expect(checkComment(board, { text: 'x', replyTo: 'nope' }, targets)).toEqual(gone)
+    expect(checkComment(board, { text: 'x', replyTo: 'r1' }, targets)).toEqual(gone)
   })
 })
 

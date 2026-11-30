@@ -32,3 +32,4 @@ Ledger for the orchestrator. Survives compaction and session restarts: the `item
 - Verifier: ALL PASS (reopen e2e + ssh #84 14/14, reopen Vitest 46/46).
 - UX review: CLEAN (polish: agent logos not dimmed on pending rows; Nord dark muted close to text; close button 2 px taller than the Nested row).
 - Next: ship (fresh review, retro, PR).
+- Ship review 2 (round-3 diff): 5 findings, all fixed in the `fix(review)` commit after this ledger's S6 entry (temporary shell folder fallback; writer held only until views, tabs and temporary shells are restored, D6 sentence added; starting terminals and restored folders kept in the record; live temporary name; `starting()` after the guard). Checks green (root-only updater failure), reopen e2e 13/13, ssh #84 1/1.

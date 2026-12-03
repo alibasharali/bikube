@@ -143,6 +143,7 @@ export const IPC = {
   agentTabOpenOutput: 'agentTab:openOutput',
   agentTabRevealOutput: 'agentTab:revealOutput',
   agentTabReply: 'agentTab:reply',
+  agentTabTurnEnded: 'agentTab:turnEnded',
   claudeRetentionRead: 'claudeRetention:read',
   claudeRetentionSet: 'claudeRetention:set',
   transcriptsBackup: 'transcripts:backup',
@@ -459,6 +460,11 @@ export interface AgentTabApi {
    * transcript for a card in `folder`, read by main as `summary` reads it, and checked the same way.
    */
   reply(folder: string, sessionId: string): Promise<ReplyRead>
+  /**
+   * Whether the session's last turn is over by its transcript (a turn's end or an interrupt), its
+   * file found by session id alone; false when it isn't, there is none, or the id is no UUID.
+   */
+  turnEnded(sessionId: string): Promise<boolean>
 }
 
 /** Claude Code's conversation retention in the user's `~/.claude/settings.json` (#80 D2–D5). */

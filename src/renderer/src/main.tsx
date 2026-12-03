@@ -7,6 +7,7 @@ import { followAppFont } from './app-font'
 import { applyLaunchAppTheme, followAppTheme } from './app-theme'
 import { startAttention } from './attention'
 import { startAutoMoves } from './auto-move'
+import { startStaleWorking } from './stale-working'
 import { startTemporaryShells } from './temporary-shells'
 import { startInstalledAgents } from './installed-agents'
 import { startInstalledEditors } from './installed-editors'
@@ -56,6 +57,7 @@ void Promise.all([
   startInstalledAgents()
   startInstalledEditors()
   startAutoMoves()
+  startStaleWorking()
   startTemporaryShells()
   const asking = askReopenAtLaunch()
   createRoot(document.getElementById('root')!).render(

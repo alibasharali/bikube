@@ -28,7 +28,11 @@ export function cutReply(text: string): string {
 }
 
 /** The file's lines from the last to the first, read `chunk` bytes at a time. */
-async function* linesFromEnd(path: string, size: number, chunk: number): AsyncGenerator<string> {
+export async function* linesFromEnd(
+  path: string,
+  size: number,
+  chunk: number
+): AsyncGenerator<string> {
   const handle = await open(path, 'r')
   try {
     let position = size

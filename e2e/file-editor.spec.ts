@@ -23,6 +23,8 @@ let app: ElectronApplication | undefined
 let page: Page
 let root: string
 let folder: string
+let launchedDir = ''
+const dataDirOf = (): string => launchedDir
 
 /** A plain PNG: 1×1, one pixel. */
 const PNG = Buffer.from(
@@ -74,6 +76,7 @@ async function launch(dataDir = newDataDir(), create = true): Promise<void> {
   chmodSync(join(bin, 'code'), 0o755)
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value
+  launchedDir = dataDir
   ;({ app, page } = await launchApp({
     dataDir,
     env: { ...env, SHELL: '/bin/sh', HOME: home, BIKUBE_HOME_DIR: home }
@@ -95,6 +98,13 @@ const tabs = (): Locator => editor().getByTestId('file-editor-tab')
 const activeTab = (): Locator =>
   editor().locator('[data-testid=file-editor-tab][aria-selected=true]')
 const fileRows = (): Locator => page.getByTestId('sidebar').getByTestId('workspace-file')
+const fileCount = (): Locator => fileRows().getByTestId('workspace-file-count')
+
+/** The sidebar's File editor row, then `name`'s tab in front. */
+async function showTab(name: string): Promise<void> {
+  await fileRows().click()
+  await tabs().filter({ hasText: name }).click()
+}
 
 /** Opens `path` from the Files tab with a double-click, expanding `src` first when needed. */
 async function openFromFiles(path: string): Promise<void> {
@@ -143,10 +153,11 @@ test('AC1: a double-click or Enter in the Files tab opens the file in the editor
   expect(content.size).toBe(`${font.size}px`)
   expect(content.family.replace(/\s+/g, '')).toBe(font.family.replace(/\s+/g, ''))
 
-  // Its sidebar row, under the workspace, marked current.
-  await expect(fileRows()).toHaveText(['a.ts'])
-  await expect(fileRows().first()).toHaveAttribute('aria-current', 'true')
-  await expect(fileRows().first()).toHaveAttribute('title', 'src/a.ts')
+  // The workspace's one File editor row, under the workspace, marked current.
+  await expect(fileRows()).toHaveCount(1)
+  await expect(fileCount()).toHaveText('1')
+  await expect(fileRows()).toHaveAttribute('aria-current', 'true')
+  await expect(fileRows()).toHaveAttribute('title', 'File editor · 1 open file')
 
   // Enter on the selected file in the tree does the same: the one tab, in front.
   await row('src/a.ts').click()
@@ -166,36 +177,82 @@ test('AC3: tabs and sidebar rows, a row bringing the editor back after a card, B
   await expect(tabs()).toHaveCount(2)
   await expect(tabs()).toContainText(['a.ts', 'b.md'])
   await expect(activeTab()).toContainText('a.ts')
-  await expect(fileRows()).toHaveText(['a.ts', 'b.md'])
-  await expect(fileRows().nth(0)).toHaveAttribute('aria-current', 'true')
+  // One row for both files, with their count.
+  await expect(fileRows()).toHaveCount(1)
+  await expect(fileCount()).toHaveText('2')
+  await expect(fileRows()).toHaveAttribute('aria-current', 'true')
 
-  await fileRows().nth(1).click()
+  await tabs().filter({ hasText: 'b.md' }).click()
   await expect(activeTab()).toContainText('b.md')
   // A Markdown file opens in Preview (D10); its source in Edit.
   await editor().getByTestId('file-editor-mode-edit').click()
   await expect(editor().locator('.cm-content')).toHaveText('# Notes')
-  await expect(fileRows().nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(fileRows()).toHaveAttribute('aria-current', 'true')
 
-  // A card opened, then a's row: the editor back with both tabs.
+  // A card opened, then the row: the editor back with both tabs, b.md still in front.
   await page.keyboard.press(NEW_SHELL)
   await expectCardOpen(page, 'Terminal 1')
   await expect(editor()).toHaveCount(0)
-  await expect(fileRows().nth(0)).not.toHaveAttribute('aria-current', 'true')
-  await fileRows().nth(0).click()
+  await expect(fileRows()).not.toHaveAttribute('aria-current', 'true')
+  await fileRows().click()
   await expect(editor()).toBeVisible()
   await expect(tabs()).toHaveCount(2)
-  await expect(activeTab()).toContainText('a.ts')
+  await expect(activeTab()).toContainText('b.md')
 
-  // Back: the board, both rows still listed.
+  // Back: the board, the row still listed.
   await backToBoard(page)
   await expect(editor()).toHaveCount(0)
-  await expect(fileRows()).toHaveText(['a.ts', 'b.md'])
+  await expect(fileCount()).toHaveText('2')
 
-  // The view's close button closes every tab: the board, no rows.
-  await fileRows().nth(1).click()
+  // The view's close button closes every tab: the board, no row.
+  await fileRows().click()
   await editor().getByTestId('file-editor-close').click()
   await expect(page.getByTestId('board')).toBeVisible()
   await expect(fileRows()).toHaveCount(0)
+
+  // The row's ×, from the board, closes every clean tab at once.
+  await openFromFiles('src/a.ts')
+  await openFromFiles('b.md')
+  await backToBoard(page)
+  await fileRows().hover()
+  await page.getByTestId('sidebar').getByTestId('workspace-file-close').click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(fileRows()).toHaveCount(0)
+})
+
+test('Settings: A row per file lists each open file in the sidebar, One row the editor', async () => {
+  await launch()
+  const fileTabRows = (): Locator => page.getByTestId('sidebar').getByTestId('workspace-file-tab')
+  const settings = page.getByTestId('settings-dialog')
+  const pick = async (choice: 'each' | 'editor'): Promise<void> => {
+    await page.getByTestId('settings-open').click()
+    await settings.getByTestId('settings-section-appearance').click()
+    await settings.getByTestId(`settings-sidebar-files-${choice}`).check()
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+  }
+  await openFromFiles('src/a.ts')
+  await openFromFiles('b.md')
+  await expect(fileTabRows()).toHaveCount(0)
+
+  await pick('each')
+  await expect
+    .poll(() => {
+      const file = join(dataDirOf(), 'bikube-settings.json')
+      return existsSync(file) ? readFileSync(file, 'utf8') : ''
+    })
+    .toContain('"sidebarFiles":"each"')
+  await expect(fileRows()).toHaveCount(0)
+  await expect(fileTabRows()).toHaveText(['a.ts', 'b.md'])
+  await expect(fileTabRows().nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(fileTabRows().nth(0)).toHaveAttribute('title', 'src/a.ts')
+  await fileTabRows().nth(0).click()
+  await expect(activeTab()).toContainText('a.ts')
+  await expect(fileTabRows().nth(0)).toHaveAttribute('aria-current', 'true')
+
+  await pick('editor')
+  await expect(fileTabRows()).toHaveCount(0)
+  await expect(fileCount()).toHaveText('2')
 })
 
 test('AC8: a picture, a binary and a too-large file, each with Open in VS Code', async () => {
@@ -529,7 +586,7 @@ test('AC5: Close pane on a dirty tab asks; Cancel keeps it, Discard closes it un
   // Save in the question writes it, then closes; a clean tab closes with no question.
   await openFromFiles('src/a.ts')
   await openFromFiles('b.md')
-  await fileRows().nth(0).click()
+  await showTab('a.ts')
   await cursorToStart()
   await page.keyboard.type('y')
   await page.keyboard.press(SHORTCUTS.closePane)
@@ -598,10 +655,10 @@ test('D12: deleting a workspace with dirty tabs names its unsaved files', async 
   await expect(page.getByTestId('confirm-detail')).toHaveCount(0)
   await page.getByTestId('confirm-cancel').click()
 
-  await fileRows().nth(0).click()
+  await showTab('a.ts')
   await cursorToStart()
   await page.keyboard.type('x')
-  await fileRows().nth(1).click()
+  await showTab('b.md')
   // b.md opens in Preview (D10): typed into in Edit.
   await editor().getByTestId('file-editor-mode-edit').click()
   await cursorToStart()
@@ -786,7 +843,7 @@ test('AC11: Find in the editor, Back, the palette rows and file rows; board pale
     `sleep 3; "$BIKUBE_BIN/board" palette list > ${listed} 2>&1; echo "rc=$?" > ${listed}.rc`
   )
   await page.keyboard.press('Enter')
-  await fileRows().first().click()
+  await fileRows().click()
   await expect(editor()).toBeVisible()
   await expect.poll(() => existsSync(`${listed}.rc`), { timeout: 10_000 }).toBe(true)
   const labels = readFileSync(listed, 'utf8').trimEnd().split('\n')

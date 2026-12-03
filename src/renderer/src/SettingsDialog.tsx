@@ -2,7 +2,9 @@ import { MESSAGE_BOARD_EXPLANATION } from '../../core/message-board-view'
 import {
   Bot,
   ChevronRight,
+  FileCode2,
   FilePen,
+  Files,
   FolderSync,
   Info,
   Keyboard,
@@ -54,6 +56,7 @@ import {
   type CursorStyle,
   type Editor,
   type ResolvedTheme,
+  type SidebarFiles,
   type SidebarLayout,
   type Theme
 } from '../../core/settings'
@@ -362,6 +365,30 @@ function AppearanceSection({
           </p>
         </div>
       </fieldset>
+      <fieldset className="settings-row">
+        <legend className="settings-label">Open files in sidebar</legend>
+        <div className="settings-control">
+          <div className="segmented">
+            {SIDEBAR_FILES_CHOICES.map(([files, label, Icon]) => (
+              <label key={files} className="radio">
+                <input
+                  type="radio"
+                  name={`${id}-sidebar-files`}
+                  value={files}
+                  data-testid={`settings-sidebar-files-${files}`}
+                  checked={settings.sidebarFiles === files}
+                  onChange={() => settingsStore.update({ sidebarFiles: files })}
+                />
+                <Icon {...SMALL_ICON} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="field-hint">
+            One row opens the file editor with its tabs; a row per file lists each open file.
+          </p>
+        </div>
+      </fieldset>
       <CardsPerColumnRow />
     </>
   )
@@ -371,6 +398,12 @@ function AppearanceSection({
 const SIDEBAR_LAYOUT_CHOICES: [SidebarLayout, string, LucideIcon][] = [
   ['nested', 'Nested', ListTree],
   ['split', 'Split', Rows2]
+]
+
+/** The Open files in sidebar row's choices. */
+const SIDEBAR_FILES_CHOICES: [SidebarFiles, string, LucideIcon][] = [
+  ['editor', 'One row', FileCode2],
+  ['each', 'A row per file', Files]
 ]
 
 /**

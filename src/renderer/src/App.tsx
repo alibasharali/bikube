@@ -241,6 +241,25 @@ function App(): React.JSX.Element {
     },
     [activeId, setViews]
   )
+  // The workspace's File editor sidebar row (D4): its editor, the tab in front as it was.
+  const showFiles = useCallback(
+    (workspaceId: string) => {
+      setViews((v) => rememberFiles(v, workspaceId))
+      if (workspaceId !== activeId) workspaceStore.selectWorkspace(workspaceId)
+    },
+    [activeId, setViews]
+  )
+  // Its ×: every tab closed; with a dirty one the editor shows first, for the question (D12).
+  const closeFiles = useCallback(
+    (workspaceId: string) => {
+      if (editorFiles.dirtyCount(workspaceId) > 0) showFiles(workspaceId)
+      editorFiles.askClose(
+        workspaceId,
+        workspaceTabs(editorFiles.get(), workspaceId).tabs.map((t) => t.id)
+      )
+    },
+    [showFiles]
+  )
   // The view's close button (D9): every tab closed, asking for each dirty one first (D12).
   const closeEditor = useCallback(() => {
     if (!activeId) return
@@ -676,8 +695,11 @@ function App(): React.JSX.Element {
             }
           }}
           editorTabs={editorTabs}
-          fileShown={shownFile && activeId ? { workspaceId: activeId, tabId: shownFile.id } : null}
+          filesShown={shownFile ? activeId : null}
+          onOpenFiles={showFiles}
+          onCloseFiles={closeFiles}
           onOpenFileTab={showFileTab}
+          fileShownId={shownFile?.id ?? null}
           heldNumbers={held}
         />
         <main className="main">

@@ -65,6 +65,8 @@ const code = (): Locator => editor().locator('.cm-content')
 const tabDirty = (): Locator => editor().getByTestId('file-editor-tab-dirty')
 const bar = (): Locator => editor().getByTestId('file-editor-bar')
 const fileRows = (): Locator => page.getByTestId('sidebar').getByTestId('workspace-file')
+const fileCount = (): Locator => fileRows().getByTestId('workspace-file-count')
+const tabs = (): Locator => editor().getByTestId('file-editor-tab')
 const draftsDir = (): string => join(dataDir, 'drafts')
 const drafts = (): string[] => (existsSync(draftsDir()) ? readdirSync(draftsDir()) : [])
 const mode = (path: string): number => statSync(path).mode & 0o777
@@ -101,8 +103,8 @@ test('AC9: a dirty tab’s draft survives a quit, only on this machine; saving d
 
   await openFromFiles('src/a.ts')
   await openFromFiles('b.md')
-  await expect(fileRows()).toHaveText(['a.ts', 'b.md'])
-  await fileRows().nth(0).click()
+  await expect(fileCount()).toHaveText('2')
+  await tabs().filter({ hasText: 'a.ts' }).click()
   await typeAtStart('draft')
   await expect(tabDirty()).toBeVisible()
   // Quit at once, well inside the 2 s: the quit save writes the draft.
@@ -121,12 +123,12 @@ test('AC9: a dirty tab’s draft survives a quit, only on this machine; saving d
   }
 
   await launch()
-  // The board in front, only a.ts in the sidebar, dirty.
+  // The board in front, only a.ts open, dirty.
   await expect(page.getByTestId('board')).toBeVisible()
   await expect(editor()).toHaveCount(0)
-  await expect(fileRows()).toHaveText(['a.ts'])
+  await expect(fileCount()).toHaveText('1')
   await expect(fileRows().getByTestId('workspace-file-dirty')).toBeVisible()
-  await fileRows().nth(0).click()
+  await fileRows().click()
   await expect(code()).toHaveText("draftexport const a = 'hello'")
   await expect(tabDirty()).toBeVisible()
   await expect(bar()).toHaveCount(0)
@@ -153,8 +155,8 @@ test('AC9: a draft saved 2 s after the edit, whose file changed before the next 
   writeFileSync(join(folder, 'src', 'a.ts'), 'outside\n')
 
   await launch()
-  await expect(fileRows()).toHaveText(['a.ts'])
-  await fileRows().nth(0).click()
+  await expect(fileCount()).toHaveText('1')
+  await fileRows().click()
   await expect(code()).toHaveText("mineexport const a = 'hello'")
   await expect(bar()).toHaveText(/a\.ts changed on disk/)
   // Reload drops the draft: the disk text, clean, no draft kept.

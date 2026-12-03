@@ -907,8 +907,8 @@ test('#83 AC10: a changed file inside the folder opens in the editor, no externa
   await expect(editorView().getByTestId('file-editor-path')).toHaveText('src/x.ts')
   await expect(editorView().locator('.cm-content')).toHaveText('export const x = 1')
   await expect(
-    page.getByTestId('sidebar').getByTestId('workspace-file').filter({ hasText: 'x.ts' })
-  ).toHaveCount(1)
+    page.getByTestId('sidebar').getByTestId('workspace-file').getByTestId('workspace-file-count')
+  ).toHaveText('2')
   await page.waitForTimeout(500)
   expect(runs()).toEqual([])
   expect(await openedPaths(app!)).toEqual([])

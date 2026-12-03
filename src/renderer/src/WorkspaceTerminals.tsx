@@ -1,4 +1,4 @@
-import { AppWindow, Blocks, MessagesSquare, X } from 'lucide-react'
+import { AppWindow, Blocks, FileCode2, MessagesSquare, X } from 'lucide-react'
 import { AGENT_PRESETS, isAgentKind } from '../../core/agent-presets'
 import { terminalStatusLabel, type OpenTerminal } from '../../core/open-terminals'
 import { formatAge } from '../../core/status-time'
@@ -8,6 +8,7 @@ import { useCardStatus } from './card-terminals'
 import { useInWindow } from './card-windows'
 import { SMALL_ICON } from './icons'
 import StatusIcon from './StatusIcon'
+import { useDirtyCount } from './editor-files'
 import { baseName, tabPath, type EditorTab } from '../../core/editor-tabs'
 import FileIcon from './FileIcon'
 import DirtyDot from './DirtyDot'
@@ -28,16 +29,31 @@ interface WorkspaceTerminalsProps {
   agentSetup?: { current: boolean; onOpen: () => void } | null
   /** The workspace's Message board row while it is open (#85 D17), else null. */
   messageBoard?: { current: boolean; onOpen: () => void } | null
-  /** The workspace's open files (#83 D4), a row each after the rest, in tab order. */
-  files?: {
-    workspaceId: string
-    tabs: readonly EditorTab[]
-    /** The workspace's folder, for each row's tooltip path. */
-    folder: string
-    /** The tab in front in the editor on screen, its row marked current; else null. */
-    currentId: string | null
-    onOpen: (tabId: string) => void
-  }
+  /** The workspace's file editor while it has open files (#83 D4): one row after the rest. */
+  files?: FileEditorRowProps | null
+  /** Settings' A row per file: each open file's row in tab order, in place of `files`' row. */
+  fileTabs?: FileTabRows | null
+}
+
+interface FileEditorRowProps {
+  workspaceId: string
+  /** How many files are open; no row at 0. */
+  count: number
+  /** The editor is on screen, its row marked current. */
+  current: boolean
+  onOpen: () => void
+  /** Closes every open file, asking for each dirty one first. */
+  onClose: () => void
+}
+
+interface FileTabRows {
+  workspaceId: string
+  tabs: readonly EditorTab[]
+  /** The workspace's folder, for each row's tooltip path. */
+  folder: string
+  /** The tab in front in the editor on screen, its row marked current; else null. */
+  currentId: string | null
+  onOpen: (tabId: string) => void
 }
 
 /**
@@ -53,10 +69,14 @@ function WorkspaceTerminals({
   numbers,
   agentSetup = null,
   messageBoard = null,
-  files
+  files = null,
+  fileTabs = null
 }: WorkspaceTerminalsProps): React.JSX.Element | null {
-  const fileTabs = files?.tabs ?? []
-  if (terminals.length === 0 && !agentSetup && !messageBoard && fileTabs.length === 0) return null
+  const editor = !fileTabs && files && files.count > 0 ? files : null
+  const tabRows = fileTabs?.tabs ?? []
+  if (terminals.length === 0 && !agentSetup && !messageBoard && !editor && tabRows.length === 0) {
+    return null
+  }
   return (
     <ul className="workspace-terminals" data-testid="workspace-terminals">
       {terminals.map((row) => (
@@ -70,15 +90,16 @@ function WorkspaceTerminals({
       ))}
       {agentSetup && <AgentSetupRow {...agentSetup} />}
       {messageBoard && <MessageBoardRow {...messageBoard} />}
-      {files &&
-        fileTabs.map((tab) => (
+      {editor && <FileEditorRow {...editor} />}
+      {fileTabs &&
+        tabRows.map((tab) => (
           <FileRow
             key={tab.id}
-            workspaceId={files.workspaceId}
+            workspaceId={fileTabs.workspaceId}
             tab={tab}
-            folder={files.folder}
-            current={tab.id === files.currentId}
-            onOpen={() => files.onOpen(tab.id)}
+            folder={fileTabs.folder}
+            current={tab.id === fileTabs.currentId}
+            onOpen={() => fileTabs.onOpen(tab.id)}
           />
         ))}
     </ul>
@@ -146,8 +167,64 @@ function MessageBoardRow({
 }
 
 /**
- * An open file (#83 D4): its icon and name, a dot while dirty, its path as the tooltip; no number,
- * no status. A click shows its tab in the editor.
+ * The workspace's file editor (#83 D4): one row for all its open files, their count, a dot while
+ * any is dirty; a click shows the editor with its tab in front, its × closes every file.
+ */
+function FileEditorRow({
+  workspaceId,
+  count,
+  current,
+  onOpen,
+  onClose
+}: FileEditorRowProps): React.JSX.Element {
+  const dirty = useDirtyCount(workspaceId)
+  const files = count === 1 ? '1 open file' : `${count} open files`
+  return (
+    <li className="workspace-file-item">
+      <button
+        type="button"
+        className={
+          current ? 'workspace-terminal workspace-file active' : 'workspace-terminal workspace-file'
+        }
+        data-testid="workspace-file"
+        aria-current={current ? 'true' : undefined}
+        title={`File editor · ${files}`}
+        onClick={onOpen}
+      >
+        <span className="workspace-terminal-kind">
+          <FileCode2 {...SMALL_ICON} />
+        </span>
+        <span className="workspace-terminal-title">File editor</span>
+        {dirty > 0 && (
+          <span
+            className="file-dirty-dot"
+            data-testid="workspace-file-dirty"
+            role="img"
+            aria-label="Unsaved changes"
+            title="Unsaved changes"
+          />
+        )}
+        <span className="workspace-file-count" data-testid="workspace-file-count">
+          {count}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="icon-btn workspace-terminal-close"
+        data-testid="workspace-file-close"
+        aria-label="Close file editor"
+        title="Close file editor"
+        onClick={onClose}
+      >
+        <X {...SMALL_ICON} />
+      </button>
+    </li>
+  )
+}
+
+/**
+ * An open file, with Settings' A row per file: its icon and name, a dot while dirty, its path as
+ * the tooltip; no number, no status. A click shows its tab in the editor.
  */
 function FileRow({
   workspaceId,
@@ -168,9 +245,11 @@ function FileRow({
       <button
         type="button"
         className={
-          current ? 'workspace-terminal workspace-file active' : 'workspace-terminal workspace-file'
+          current
+            ? 'workspace-terminal workspace-file workspace-file-tab active'
+            : 'workspace-terminal workspace-file workspace-file-tab'
         }
-        data-testid="workspace-file"
+        data-testid="workspace-file-tab"
         aria-current={current ? 'true' : undefined}
         title={tabPath(tab.ref, folder, homeDir())}
         onClick={onOpen}
@@ -179,7 +258,7 @@ function FileRow({
           <FileIcon name={name} kind="file" />
         </span>
         <span className="workspace-terminal-title">{name}</span>
-        <DirtyDot workspaceId={workspaceId} id={tab.id} testId="workspace-file-dirty" />
+        <DirtyDot workspaceId={workspaceId} id={tab.id} testId="workspace-file-tab-dirty" />
       </button>
     </li>
   )

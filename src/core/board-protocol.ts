@@ -10,6 +10,8 @@ import {
   isSessionId,
   isSetupResult,
   isWaitTimeout,
+  isTurnsCount,
+  isScreenLines,
   WAIT_DEFAULT_SECONDS,
   WAIT_MAX_SECONDS
 } from './board-args'
@@ -122,6 +124,8 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   send: ['card', 'text'],
   wait: ['card'],
   reply: ['card'],
+  turns: ['card'],
+  screen: ['card'],
   terminal: ['line'],
   palette: ['action'],
   post: ['text'],
@@ -141,6 +145,8 @@ const TAKES_WORKSPACE = new Set([
   'start',
   'open',
   'close',
+  'turns',
+  'screen',
   'terminal'
 ])
 
@@ -156,6 +162,8 @@ function optionalFields(command: BoardCommand['command']): readonly string[] {
 function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['worktree']
   if (command === 'wait') return ['timeout']
+  if (command === 'turns') return ['last']
+  if (command === 'screen') return ['lines']
   if (command === 'terminal') return ['show']
   if (command === 'post') return ['files']
   if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
@@ -325,6 +333,16 @@ function asRequest(
       return { v: 1, cardId, command, card, ...where }
     case 'reply':
       return { v: 1, cardId, command, card }
+    case 'turns': {
+      const { last } = value
+      if (last !== undefined && !isTurnsCount(last)) return null
+      return { v: 1, cardId, command, card, ...where, ...(last !== undefined && { last }) }
+    }
+    case 'screen': {
+      const { lines } = value
+      if (lines !== undefined && !isScreenLines(lines)) return null
+      return { v: 1, cardId, command, card, ...where, ...(lines !== undefined && { lines }) }
+    }
     case 'send':
       return { v: 1, cardId, command, card, text: str('text') }
     case 'wait': {

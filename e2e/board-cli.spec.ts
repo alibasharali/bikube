@@ -1005,3 +1005,62 @@ test('board close closes a running card and a temporary terminal; their sidebar 
   // The calling card is still open.
   await expect(page.getByTestId('card-view')).toHaveAttribute('aria-label', 'Driver')
 })
+
+test('board turns, reply and screen read what another session was asked, answered and shows', async () => {
+  const home = join(root, 'home')
+  const session = '5d0b3f6c-2a41-4e8b-9c7d-1e2f3a4b5c6d'
+  const folder = join(home, '.claude', 'projects', '-some-project')
+  mkdirSync(folder, { recursive: true })
+  const entry = (value: object): string => `${JSON.stringify(value)}\n`
+  writeFileSync(
+    join(folder, `${session}.jsonl`),
+    entry({
+      type: 'user',
+      timestamp: '2026-12-07T10:00:00Z',
+      message: { content: 'Fix the login bug' }
+    }) +
+      entry({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Looking at it.' }] }
+      }) +
+      entry({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }]
+        }
+      }) +
+      entry({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] }
+      }) +
+      entry({ type: 'assistant', message: { content: [{ type: 'text', text: 'Fixed it.' }] } }) +
+      entry({ type: 'system', subtype: 'turn_duration' })
+  )
+  const vars: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) vars[key] = value
+  vars.BIKUBE_HOME_DIR = home
+  await launch(vars)
+  const proj = makeDir('proj')
+  await createWorkspace(proj, 'Proj')
+  await newCard('Backlog', 'Driver')
+
+  // A session typed by hand in a plain card, as Claude Code's hooks report it.
+  expect(await board(proj, `board session . ${session}`)).toEqual(ok)
+  const turns = await board(proj, 'board turns Driver')
+  expect(turns.code).toBe(0)
+  expect(turns.stdout).toContain(
+    'Fix the login bug\n\n── Response ──\nLooking at it.\n\n→ Bash: npm test\n\nFixed it.\n'
+  )
+  expect(await board(proj, 'board reply Driver')).toEqual({
+    code: 0,
+    stdout: 'Fixed it.\n',
+    stderr: ''
+  })
+
+  await run('echo screen-marker-$((40+2))')
+  const screen = await board(proj, 'board screen Driver --lines 20')
+  expect(screen.stderr).toBe('')
+  expect(screen.code).toBe(0)
+  expect(screen.stdout.split('\n')).toContain('screen-marker-42')
+  expect((await board(proj, 'board screen Driver --lines 0')).code).toBe(2)
+})

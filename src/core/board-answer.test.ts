@@ -1854,3 +1854,104 @@ describe('board send, wait and reply (#81 D19–D21)', () => {
     expect(sent).toEqual(['c-web'])
   })
 })
+
+describe('board turns, screen and reply for terminals', () => {
+  const FROM = 'orchestrator:alpha'
+  const SESSION = '0b6c3a4e-1f2d-4c5b-9a8e-7d6c5b4a3f21'
+  const store = (): InMemoryWorkspaceStore => {
+    const s = setup()
+    s.ensureOrchestrator('alpha')
+    return s
+  }
+  const ask = (
+    s: InMemoryWorkspaceStore,
+    command: BoardCommand,
+    answers: OrchestratorAnswers,
+    isRunning: (id: string) => boolean = () => true
+  ): Promise<unknown> | unknown =>
+    answerBoardRequest(
+      s,
+      FROM,
+      command,
+      isRunning,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      answers
+    )
+
+  it("prints a Claude Code card's last turns by its own session, the count passed on", async () => {
+    const s = store()
+    const created = s.createCard('alpha', 'backlog', 'Review', { kind: 'claude' })
+    if (!created.ok) throw new Error('not created')
+    s.setAgentSession('alpha', created.value.id, SESSION)
+    const reads: string[] = []
+    const answers: OrchestratorAnswers = {
+      turns: async (sessionId, last) => {
+        reads.push(`${sessionId}:${last}`)
+        return { state: 'turns', text: 'the turns\n' }
+      }
+    }
+    expect(await ask(s, { command: 'turns', card: 'Review', workspace: 'alpha' }, answers)).toEqual(
+      { ok: true, output: 'the turns\n' }
+    )
+    expect(await ask(s, { command: 'turns', card: created.value.id, last: 3 }, answers)).toEqual({
+      ok: true,
+      output: 'the turns\n'
+    })
+    expect(reads).toEqual([`${SESSION}:1`, `${SESSION}:3`])
+  })
+
+  it("reads a terminal's reported session for turns and reply; none without one", async () => {
+    const s = store()
+    const added = s.createTemporaryShell('beta', '')
+    if (!added.ok) throw new Error(added.error.message)
+    const id = added.value.id
+    const answers: OrchestratorAnswers = {
+      sessionOf: (cardId) => (cardId === id ? SESSION : undefined),
+      turns: async () => ({ state: 'turns', text: 't\n' }),
+      sessionReply: async (sessionId) =>
+        sessionId === SESSION ? { state: 'reply', text: 'Done.' } : { state: 'none' }
+    }
+    expect(await ask(s, { command: 'turns', card: 'Terminal 1' }, answers)).toEqual({
+      ok: true,
+      output: 't\n'
+    })
+    expect(await ask(s, { command: 'reply', card: id }, answers)).toEqual({
+      ok: true,
+      output: 'Done.\n'
+    })
+    // A plain card with no session keeps its message; a terminal without one has its own.
+    expect(await ask(s, { command: 'reply', card: 'c-api' }, answers)).toEqual({
+      ok: false,
+      error: 'board: "api" is not a Claude Code card'
+    })
+    expect(await ask(s, { command: 'turns', card: 'c-api' }, answers)).toEqual({
+      ok: false,
+      error: 'board: "api" has no Claude Code conversation'
+    })
+  })
+
+  it('prints what a running terminal shows, the lines passed on; refuses one not running', async () => {
+    const s = store()
+    const asked: string[] = []
+    const answers: OrchestratorAnswers = {
+      screen: (id, lines) => {
+        asked.push(`${id}:${lines}`)
+        return '$ npm test\nok'
+      }
+    }
+    expect(await ask(s, { command: 'screen', card: 'c-web', lines: 10 }, answers)).toEqual({
+      ok: true,
+      output: '$ npm test\nok\n'
+    })
+    expect(await ask(s, { command: 'screen', card: 'c-web' }, answers)).toMatchObject({ ok: true })
+    expect(asked).toEqual(['c-web:10', 'c-web:50'])
+    expect(await ask(s, { command: 'screen', card: 'c-web' }, answers, () => false)).toMatchObject({
+      ok: false
+    })
+  })
+})

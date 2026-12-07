@@ -4,6 +4,7 @@ import type {
   AgentSetupSwitch,
   SettingsWriteResult
 } from '../core/agent-setup-snapshot'
+import type { TurnsRead } from '../core/agent-turns-types'
 import type { ClaudeVersion } from '../core/claude-version'
 import type { ClaudeRetention, ConversationPrepare } from '../core/claude-retention-types'
 import type { ClaudeStatsRead } from '../core/claude-stats-types'
@@ -144,6 +145,8 @@ export const IPC = {
   agentTabRevealOutput: 'agentTab:revealOutput',
   agentTabReply: 'agentTab:reply',
   agentTabTurnEnded: 'agentTab:turnEnded',
+  agentTabSessionReply: 'agentTab:sessionReply',
+  agentTabTurns: 'agentTab:turns',
   claudeRetentionRead: 'claudeRetention:read',
   claudeRetentionSet: 'claudeRetention:set',
   transcriptsBackup: 'transcripts:backup',
@@ -465,6 +468,10 @@ export interface AgentTabApi {
    * file found by session id alone; false when it isn't, there is none, or the id is no UUID.
    */
   turnEnded(sessionId: string): Promise<boolean>
+  /** `board reply` for a terminal: the session's last reply, its transcript found by id alone. */
+  sessionReply(sessionId: string): Promise<ReplyRead>
+  /** `board turns`: the session's last `last` turns (1 to 20), formatted. */
+  turns(sessionId: string, last: number): Promise<TurnsRead>
 }
 
 /** Claude Code's conversation retention in the user's `~/.claude/settings.json` (#80 D2–D5). */

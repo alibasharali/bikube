@@ -2,6 +2,7 @@ import { answerBoardRequest, checkCreateWorktree } from '../../core/board-answer
 import { findShellCard } from '../../core/workspace-shells'
 import { boardPaletteItems, runBoardPalette } from './board-palette'
 import { boardActivitySet, sendToCard, waitOnCard } from './board-send-wait'
+import { terminalSession } from './terminal-sessions'
 import { closeForBoard, openForBoard, startForBoard } from './board-starts'
 import { continueAfterSetup } from './card-actions'
 import { cardTerminals } from './card-terminals'
@@ -105,6 +106,11 @@ export function listenForBoardRequests(): () => void {
         send: sendToCard,
         wait: (id, seconds) => waitOnCard(id, seconds, gone.signal),
         reply: (folder, sessionId) => window.bikube.agentTab.reply(folder, sessionId),
+        // `board reply`, `turns` and `screen` for any terminal, a shell or the Orchestrator too.
+        sessionOf: terminalSession,
+        sessionReply: (sessionId) => window.bikube.agentTab.sessionReply(sessionId),
+        turns: (sessionId, last) => window.bikube.agentTab.turns(sessionId, last),
+        screen: (id, lines) => cardTerminals().screen(id)?.recentText(lines) ?? null,
         // `board palette` (#81 D23): the palette's rows for the view the app shows, run as picked.
         palette: boardPaletteItems,
         runPalette: runBoardPalette

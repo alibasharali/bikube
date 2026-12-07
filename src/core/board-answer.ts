@@ -4,7 +4,13 @@
  */
 import type { Activity } from './activity'
 import type { ReplyRead } from './agent-tab'
-import { WAIT_DEFAULT_SECONDS, type BoardCommand, type SetupResult } from './board-args'
+import {
+  SCREEN_DEFAULT_LINES,
+  WAIT_DEFAULT_SECONDS,
+  type BoardCommand,
+  type SetupResult
+} from './board-args'
+import { TURNS_DEFAULT, type TurnsRead } from './agent-turns-types'
 import {
   boardListing,
   formatBoardListing,
@@ -173,6 +179,17 @@ export interface OrchestratorAnswers {
   wait?: (cardId: string, seconds: number) => Promise<WaitResult | 'timeout'>
   /** Main's read of the last reply in the Claude Code session's transcript in `folder` (D21). */
   reply?: (folder: string, sessionId: string) => Promise<ReplyRead>
+  /**
+   * The Claude Code session a terminal last reported (`board session .`): a shell's, the
+   * Orchestrator's, or a card's where Claude Code was typed by hand; undefined for none.
+   */
+  sessionOf?: (cardId: string) => string | undefined
+  /** Main's read of the last reply by session id alone, the transcript found in any folder. */
+  sessionReply?: (sessionId: string) => Promise<ReplyRead>
+  /** Main's read of the session's last `last` turns, formatted (`board turns`). */
+  turns?: (sessionId: string, last: number) => Promise<TurnsRead>
+  /** The last `lines` lines a running terminal's main pane shows; null when it shows none. */
+  screen?: (cardId: string, lines: number) => string | null
   /** The palette's rows for the user's current view, as the palette would show them (D23). */
   palette?: () => PaletteItems
   /** Runs an action row exactly as picking it in the palette would (D23). */
@@ -184,7 +201,17 @@ type DrivingCommand = Extract<
   BoardCommand,
   {
     command:
-      'guide' | 'start' | 'open' | 'close' | 'send' | 'wait' | 'reply' | 'terminal' | 'palette'
+      | 'guide'
+      | 'start'
+      | 'open'
+      | 'close'
+      | 'send'
+      | 'wait'
+      | 'reply'
+      | 'turns'
+      | 'screen'
+      | 'terminal'
+      | 'palette'
   }
 >
 
@@ -196,6 +223,8 @@ const DRIVING: ReadonlySet<BoardCommand['command']> = new Set([
   'send',
   'wait',
   'reply',
+  'turns',
+  'screen',
   'terminal',
   'palette'
 ])
@@ -247,7 +276,10 @@ function answerDriving(
 /** The commands answered once something has happened, not at once (#81 D17, D19–D22). */
 type AwaitedCommand = Extract<
   BoardCommand,
-  { command: 'start' | 'open' | 'close' | 'terminal' | 'send' | 'wait' | 'reply' }
+  {
+    command:
+      'start' | 'open' | 'close' | 'terminal' | 'send' | 'wait' | 'reply' | 'turns' | 'screen'
+  }
 >
 
 const AWAITED: ReadonlySet<BoardCommand['command']> = new Set([
@@ -257,7 +289,9 @@ const AWAITED: ReadonlySet<BoardCommand['command']> = new Set([
   'terminal',
   'send',
   'wait',
-  'reply'
+  'reply',
+  'turns',
+  'screen'
 ])
 
 const isAwaited = (command: BoardCommand): command is AwaitedCommand => AWAITED.has(command.command)
@@ -342,6 +376,20 @@ function answerAwaited(
   if (command.command === 'close') {
     return answerClose(state, named.value, callingCardId, command.card, isRunning, answers)
   }
+  if (command.command === 'turns' || command.command === 'screen') {
+    return answerReading(state, named.value, callingCardId, command, isRunning, answers)
+  }
+  if (command.command === 'reply') {
+    const placed = resolveAnyCard(state, named.value, callingCardId, command.card)
+    // Not a local Claude Code card: a terminal (a shell, the Orchestrator) by its reported session.
+    if (!placed.ok || !transcriptBackupTarget(placed.value.card)) {
+      const terminal = resolveTerminal(state, named.value, callingCardId, command.card)
+      if (terminal.ok && sessionFor(terminal.value, answers)) {
+        return answerSessionReply(terminal.value, answers)
+      }
+      if (!placed.ok) return terminal.ok ? noConversation(terminal.value) : terminal
+    }
+  }
   const placed = resolveAnyCard(state, named.value, callingCardId, command.card)
   if (!placed.ok) return placed
   const { workspace: ws, card } = placed.value
@@ -386,6 +434,67 @@ async function answerClose(
   if (!answers.close) return { ok: false, error: 'board: close is not available' }
   const closed = await answers.close(terminal.id)
   return closed ? { ok: true } : { ok: true, output: `${terminal.title} is still closing\n` }
+}
+
+/** A terminal with no Claude Code conversation to read. */
+const noConversation = (terminal: Card): BoardReply => ({
+  ok: false,
+  error: `board: "${terminal.title}" has no Claude Code conversation`
+})
+
+/**
+ * The Claude Code session a terminal's transcript is read by: a local Claude Code card's own, else
+ * the one it last reported; none over SSH, where the transcript is on the other machine.
+ */
+function sessionFor(terminal: Card, answers: OrchestratorAnswers): string | undefined {
+  if (terminal.host !== undefined) return undefined
+  return transcriptBackupTarget(terminal)?.sessionId ?? answers.sessionOf?.(terminal.id)
+}
+
+/** `board reply` for a terminal with a reported session, read by its id alone. */
+async function answerSessionReply(
+  terminal: Card,
+  answers: OrchestratorAnswers
+): Promise<BoardReply> {
+  const sessionId = sessionFor(terminal, answers)
+  const read =
+    sessionId && answers.sessionReply
+      ? await answers.sessionReply(sessionId)
+      : ({ state: 'none' } as const)
+  return read.state === 'reply'
+    ? { ok: true, output: `${read.text}\n` }
+    : { ok: false, error: `board: "${terminal.title}" has no reply yet` }
+}
+
+/**
+ * `board turns` and `board screen` on a card or terminal found as `close` finds it: `turns` its
+ * Claude Code session's last turns, read by main; `screen` what its main pane shows, running only.
+ */
+async function answerReading(
+  state: WorkspaceState,
+  titles: Workspace,
+  callingCardId: string,
+  command: Extract<BoardCommand, { command: 'turns' | 'screen' }>,
+  isRunning: (cardId: string) => boolean,
+  answers: OrchestratorAnswers
+): Promise<BoardReply> {
+  const target = resolveTerminal(state, titles, callingCardId, command.card)
+  if (!target.ok) return target
+  const terminal = target.value
+  if (command.command === 'screen') {
+    if (!isRunning(terminal.id)) return { ok: false, error: notRunningError(terminal) }
+    const text = answers.screen?.(terminal.id, command.lines ?? SCREEN_DEFAULT_LINES) ?? null
+    if (text === null || text === '') return { ok: true }
+    return { ok: true, output: text.endsWith('\n') ? text : `${text}\n` }
+  }
+  const sessionId = sessionFor(terminal, answers)
+  if (!sessionId) return noConversation(terminal)
+  const read = answers.turns
+    ? await answers.turns(sessionId, command.last ?? TURNS_DEFAULT)
+    : ({ state: 'none' } as const)
+  if (read.state === 'turns') return { ok: true, output: read.text }
+  if (read.state === 'error') return { ok: false, error: `board: ${read.reason}` }
+  return { ok: false, error: `board: "${terminal.title}" has no prompt yet` }
 }
 
 /** A card as `resolveAnyCard` finds it, else a workspace shell by id anywhere or by name. */

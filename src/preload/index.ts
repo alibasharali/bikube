@@ -206,7 +206,9 @@ const api: BikubeApi = {
     revealOutput: (sessionId, path) =>
       ipcRenderer.invoke(IPC.agentTabRevealOutput, sessionId, path),
     reply: (folder, sessionId) => ipcRenderer.invoke(IPC.agentTabReply, folder, sessionId),
-    turnEnded: (sessionId) => ipcRenderer.invoke(IPC.agentTabTurnEnded, sessionId)
+    turnEnded: (sessionId) => ipcRenderer.invoke(IPC.agentTabTurnEnded, sessionId),
+    sessionReply: (sessionId) => ipcRenderer.invoke(IPC.agentTabSessionReply, sessionId),
+    turns: (sessionId, last) => ipcRenderer.invoke(IPC.agentTabTurns, sessionId, last)
   },
   update: {
     state: () => ipcRenderer.invoke(IPC.updateState),

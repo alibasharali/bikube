@@ -43,6 +43,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board send <card> <text>|-
        board wait <card> [--timeout <s>]
        board reply <card>
+       board turns <card> [--last <n>]
+       board screen <card> [--lines <n>]
        board terminal [--show] <command>
        board palette list
        board palette run <label>
@@ -56,8 +58,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   --workspace <w>
                on list, create, rename, move, status, description and describe: the workspace
                (its id, or its name in any case) whose card and column titles to use; this
-               card's workspace when left out; on start, open, close and terminal: the
-               workspace, the one shown when left out
+               card's workspace when left out; on start, open, close, turns, screen and
+               terminal: the workspace, the one shown when left out
   --agent <agent>
                claude, codex, gemini, opencode or pi; this card's agent when left out
                (the workspace's default when this card runs a custom command or a shell)
@@ -81,7 +83,11 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
                a card is Stopped on the board and a terminal leaves the sidebar
   send         types the text (- reads stdin) into a running card, then Enter
   wait         waits until the card stops, waits for you or asks (default 600 s)
-  reply        prints a Claude Code card's last reply
+  reply        prints a Claude Code card's or terminal's last reply
+  turns        prints a Claude Code card's or terminal's last turns (default 1, at most 20):
+               each prompt, then everything the agent wrote and one line per tool it used
+  screen       prints the last lines a running card or terminal shows, scrollback included
+               (default 50, at most 2000): any agent, a shell or a dev server
   terminal     opens a new terminal running <command> (--show also shows it)
   palette      lists the command palette's rows, or runs one by its label
   post         posts to this workspace's message board (- reads stdin) and prints its id;
@@ -149,6 +155,10 @@ export type BoardCommand =
   | { command: 'wait'; card: string; timeout?: number }
   /** Prints a Claude Code card's last reply (#81 D21). */
   | { command: 'reply'; card: string }
+  /** Prints a Claude Code card's or terminal's last `last` turns: prompt, response, tools. */
+  | { command: 'turns'; card: string; last?: number; workspace?: string }
+  /** Prints the last `lines` lines a running card or terminal shows, scrollback included. */
+  | { command: 'screen'; card: string; lines?: number; workspace?: string }
   /** A new temporary terminal typing `line` (#81 D22), shown with `show`. */
   | { command: 'terminal'; line: string; workspace?: string; show?: true }
   /** Lists the palette's rows, or runs the one labelled `label` (#81 D23). */
@@ -171,6 +181,17 @@ export type BoardCommand =
       /** The hidden `--guide` (#85 D21): the message board's instruction while it is on. */
       guide?: true
     }
+
+/** `board turns`' count: whole turns, 1 to 20. */
+export const TURNS_LIMIT = 20
+export const isTurnsCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= TURNS_LIMIT
+
+/** `board screen`'s lines: the default, and whole lines 1 to 2000. */
+export const SCREEN_DEFAULT_LINES = 50
+export const SCREEN_MAX_LINES = 2000
+export const isScreenLines = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= SCREEN_MAX_LINES
 
 /** `board wait`'s timeout in seconds (#81 D20): the default, and the range it takes. */
 export const WAIT_DEFAULT_SECONDS = 600
@@ -231,6 +252,8 @@ const TAKES_WORKSPACE = new Set([
   'start',
   'open',
   'close',
+  'turns',
+  'screen',
   'terminal'
 ])
 
@@ -240,6 +263,8 @@ interface Options {
   descriptionFile?: string
   branch?: string
   timeout?: string
+  last?: string
+  lines?: string
   json?: true
   worktree?: true
   show?: true
@@ -268,6 +293,8 @@ function splitOptions(
     valued['--branch'] = 'branch'
   }
   if (name === 'wait') valued['--timeout'] = 'timeout'
+  if (name === 'turns') valued['--last'] = 'last'
+  if (name === 'screen') valued['--lines'] = 'lines'
   if (name === 'post') valued['--kind'] = 'kind'
   const takesJson = name === 'list' || name === 'workspaces' || name === 'messages'
   // `board messages`' flags (#85 D7, D8).
@@ -332,6 +359,8 @@ const KNOWN_OPTIONS = new Set([
   '--worktree',
   '--branch',
   '--timeout',
+  '--last',
+  '--lines',
   '--show',
   '--kind',
   '--file',
@@ -446,6 +475,18 @@ function parseOrchestratorCommand(
       return one === undefined ? null : { command: name, card: one, ...where }
     case 'reply':
       return one === undefined ? null : { command: 'reply', card: one }
+    case 'turns': {
+      if (one === undefined) return null
+      if (options.last === undefined) return { command: 'turns', card: one, ...where }
+      const last = /^[0-9]+$/.test(options.last) ? Number(options.last) : NaN
+      return isTurnsCount(last) ? { command: 'turns', card: one, last, ...where } : null
+    }
+    case 'screen': {
+      if (one === undefined) return null
+      if (options.lines === undefined) return { command: 'screen', card: one, ...where }
+      const lines = /^[0-9]+$/.test(options.lines) ? Number(options.lines) : NaN
+      return isScreenLines(lines) ? { command: 'screen', card: one, lines, ...where } : null
+    }
     case 'send':
       return operands.length === 2
         ? { command: 'send', card: operands[0], text: operands[1] }

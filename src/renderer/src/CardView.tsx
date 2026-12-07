@@ -372,6 +372,7 @@ function CardView({
   card,
   workspaceId,
   onBack,
+  onClosed,
   onOpenInWindow,
   onOpenShell
 }: {
@@ -379,6 +380,8 @@ function CardView({
   /** The workspace the card or shell is in. */
   workspaceId: string
   onBack: () => void
+  /** Its shell stopped (an exit, Close card): the main window shows the terminal shown before; else `onBack`. */
+  onClosed?: () => void
   /** Opens a shell from the side panel's Shells tab. */
   onOpenShell: (shellId: string) => void
   /** Opens the card in its own window (#53 D6); none in a card window, where it does nothing (D5). */
@@ -424,8 +427,8 @@ function CardView({
     conversation === undefined &&
     !reopenPending
   useEffect(() => {
-    if (stopped) onBack()
-  }, [stopped, onBack])
+    if (stopped) (onClosed ?? onBack)()
+  }, [stopped, onBack, onClosed])
 
   const running = runState.kind === 'running'
   const splittable = running && canSplit(layout)

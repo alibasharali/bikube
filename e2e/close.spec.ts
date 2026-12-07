@@ -301,6 +301,9 @@ test('AC4: a closed card resumes with its startup command when opened again', as
   const pid = await shellPid()
   await closeCard(page)
   await confirmClose()
+  // agent, shown before it and still running, takes its place.
+  await expectCardOpen(page, 'agent')
+  await back()
   await expect(status('api')).toHaveText('Stopped')
   await openCard('api')
   await expectStatusOnBoard(page, 'api', 'Running')

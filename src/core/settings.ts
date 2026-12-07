@@ -18,6 +18,7 @@
  * becomes the default (D4), so the file and every reader see the actual family.
  */
 
+import { SWITCHER_ORDERS, type SwitcherOrder } from './switcher'
 import { APP_THEME_IDS, type AppThemeId } from './app-themes'
 import { isGlobalShortcut } from './global-hotkey'
 import { readShortcuts, resolveKeymap, validateShortcuts, type ShortcutOverrides } from './keymap'
@@ -198,6 +199,8 @@ export interface Preferences {
   sidebarLayout: SidebarLayout
   /** A workspace's open files in the sidebar: one File editor row, or a row per file. */
   sidebarFiles: SidebarFiles
+  /** The session switcher's rows: grouped by workspace, or most recently shown first. */
+  switcherOrder: SwitcherOrder
   /**
    * Your orchestrator instructions (#81 D14): the user's own text `board guide` prints after the
    * shipped guide; '' for none. At most 20,000 characters, trailing whitespace trimmed.
@@ -261,6 +264,7 @@ export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
   columnCardLimit: COLUMN_CARD_LIMIT,
   sidebarLayout: 'nested',
   sidebarFiles: 'editor',
+  switcherOrder: 'workspace',
   orchestratorInstructions: '',
   editorWrap: false,
   messageBoardDefault: false,
@@ -335,6 +339,7 @@ const PREFERENCE_CHECKS: { [K in keyof Preferences]: (v: unknown) => v is Prefer
   columnCardLimit: isColumnCardLimit,
   sidebarLayout: oneOf(SIDEBAR_LAYOUTS),
   sidebarFiles: oneOf(SIDEBAR_FILES),
+  switcherOrder: oneOf(SWITCHER_ORDERS),
   orchestratorInstructions: (v): v is string =>
     typeof v === 'string' && v.length <= MAX_ORCHESTRATOR_INSTRUCTIONS && v === v.trimEnd(),
   editorWrap: isBoolean,

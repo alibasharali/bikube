@@ -18,6 +18,7 @@ export const SHORTCUT_ACTIONS = [
   'find',
   'palette',
   'nextWaiting',
+  'switcher',
   'previousPrompt',
   'nextPrompt',
   'zoomPane',
@@ -57,6 +58,8 @@ const MAC_DEFAULTS: Readonly<Keymap> = Object.freeze({
   find: 'Cmd+F',
   palette: 'Cmd+K',
   nextWaiting: 'Cmd+J',
+  // Option+Tab: Cmd+Tab is macOS's own app switcher.
+  switcher: 'Alt+Tab',
   previousPrompt: 'Cmd+ArrowUp',
   nextPrompt: 'Cmd+ArrowDown',
   // Ghostty's and iTerm2's key; not Shift+Cmd+Z, redo in editors (#48 D3).
@@ -93,6 +96,8 @@ const OTHER_DEFAULTS: Readonly<Keymap> = Object.freeze({
   palette: 'Ctrl+Shift+P',
   // Not Ctrl+J: it stays the shell's (a newline) (#41 D3).
   nextWaiting: 'Ctrl+Shift+J',
+  // Not Alt+Tab: the desktop's own window switcher.
+  switcher: 'Ctrl+Tab',
   // Not Ctrl+Up/Down: they stay the shell's (#45 D5).
   previousPrompt: 'Ctrl+Shift+ArrowUp',
   nextPrompt: 'Ctrl+Shift+ArrowDown',
@@ -328,6 +333,7 @@ export const SHORTCUT_LABELS: Readonly<Record<ShortcutAction, string>> = Object.
   find: 'Find',
   palette: 'Command palette',
   nextWaiting: 'Next waiting card',
+  switcher: 'Switch session',
   previousPrompt: 'Previous prompt',
   nextPrompt: 'Next prompt',
   zoomPane: 'Zoom pane',

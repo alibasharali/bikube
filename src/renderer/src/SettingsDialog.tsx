@@ -4,6 +4,7 @@ import {
   ChevronRight,
   FileCode2,
   FilePen,
+  History,
   Files,
   FolderSync,
   Info,
@@ -82,7 +83,14 @@ import { useInstalledEditors } from './installed-editors'
 import { ICON, SMALL_ICON } from './icons'
 import Modal from './Modal'
 import ShortcutKeys from './ShortcutKeys'
-import { ghosttyKeymap, settingsStore, useEffectiveSettings, useSettings } from './settings'
+import {
+  currentKeymap,
+  ghosttyKeymap,
+  settingsStore,
+  useEffectiveSettings,
+  useSettings
+} from './settings'
+import type { SwitcherOrder } from '../../core/switcher'
 import type { GhosttyTerminalSettings } from '../../core/ghostty-config'
 import TerminalPreview from './TerminalPreview'
 import ThemePicker from './ThemePicker'
@@ -389,6 +397,31 @@ function AppearanceSection({
           </p>
         </div>
       </fieldset>
+      <fieldset className="settings-row">
+        <legend className="settings-label">Session switcher order</legend>
+        <div className="settings-control">
+          <div className="segmented">
+            {SWITCHER_ORDER_CHOICES.map(([order, label, Icon]) => (
+              <label key={order} className="radio">
+                <input
+                  type="radio"
+                  name={`${id}-switcher-order`}
+                  value={order}
+                  data-testid={`settings-switcher-order-${order}`}
+                  checked={settings.switcherOrder === order}
+                  onChange={() => settingsStore.update({ switcherOrder: order })}
+                />
+                <Icon {...SMALL_ICON} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="field-hint">
+            How the session switcher ({switcherKeys()}) lists open sessions: grouped by workspace,
+            or the most recently opened first.
+          </p>
+        </div>
+      </fieldset>
       <CardsPerColumnRow />
     </>
   )
@@ -399,6 +432,17 @@ const SIDEBAR_LAYOUT_CHOICES: [SidebarLayout, string, LucideIcon][] = [
   ['nested', 'Nested', ListTree],
   ['split', 'Split', Rows2]
 ]
+
+/** The Session switcher order row's choices. */
+const SWITCHER_ORDER_CHOICES: [SwitcherOrder, string, LucideIcon][] = [
+  ['workspace', 'By workspace', ListTree],
+  ['recent', 'Recent first', History]
+]
+
+/** The switcher's shortcut as Settings shows it, e.g. `Alt+Tab`. */
+function switcherKeys(): string {
+  return currentKeymap().switcher
+}
 
 /** The Open files in sidebar row's choices. */
 const SIDEBAR_FILES_CHOICES: [SidebarFiles, string, LucideIcon][] = [

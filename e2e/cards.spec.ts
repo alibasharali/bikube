@@ -736,7 +736,10 @@ test('AC12: deleting a workspace names its running terminals and stops them', as
   await newCard('In Progress', 'old')
   await expect.poll(terminalFocused).toBe(true)
   await run('exit 0')
-  await stoppedToBoard('old')
+  // A closed card gives way to the one shown before it, still running.
+  await expectCardOpen(page, 'two')
+  await back()
+  await expect(card('old').getByTestId('card-status-label')).toHaveText('Stopped')
 
   const row = page.locator('.workspace-row').first()
   await row.getByTestId('workspace-item').click()

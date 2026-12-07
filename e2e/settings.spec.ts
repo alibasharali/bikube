@@ -933,6 +933,8 @@ test('#66 AC6: Appearance has no terminal font rows; Terminal has them above the
     'App font',
     'Default view',
     'Sidebar layout',
+    'Open files in sidebar',
+    'Session switcher order',
     'Card display limit'
   ])
 

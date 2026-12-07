@@ -236,7 +236,9 @@ async function board(command: string): Promise<void> {
 /** Waits for the board after the open card's shell exited: it is Stopped (#5 D6). */
 async function exitToBoard(title: string): Promise<void> {
   await run('exit')
-  await expect(page.getByTestId('card-view')).toHaveCount(0)
+  await expect(page.locator(`[data-testid=card-view][aria-label="${title}"]`)).toHaveCount(0)
+  // A card shown before it and still running takes its place: back to the board.
+  if ((await page.getByTestId('card-view').count()) > 0) await backToBoard(page)
   await expect(card(title).getByTestId('card-status-label')).toHaveText('Stopped')
 }
 

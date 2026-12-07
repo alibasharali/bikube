@@ -75,6 +75,9 @@ import SettingsDialog from './SettingsDialog'
 import { useHeldNumbers } from './held-numbers'
 import { requestNewCard } from './new-card-request'
 import { useOpenTerminals } from './open-terminals'
+import { noteTerminalShown, recentTerminals } from './recent-terminals'
+import { useSessionSwitcher } from './session-switcher'
+import { previousInWorkspace } from '../../core/switcher'
 import { currentKeymap, settingsStore, useSettings } from './settings'
 import Sidebar from './Sidebar'
 import TitleBar from './TitleBar'
@@ -655,6 +658,52 @@ function App(): React.JSX.Element {
   }, [terminalKeys, onPaletteOpen])
   const held = useHeldNumbers(window.bikube?.platform ?? '')
 
+  // The terminal in view is the most recent for the switcher and for a close (below).
+  useEffect(() => {
+    if (openId) noteTerminalShown(openId)
+  }, [openId])
+  const switcher = useSessionSwitcher({
+    workspaces,
+    terminals,
+    currentId: openId,
+    onOpen: onPaletteOpen
+  })
+  // A closed terminal (its shell ended, Close card, or a temporary shell gone with it) gives way
+  // to the one shown before it in its workspace, as a closed tab does; Back still shows the board.
+  const openTerminalsRef = useRef(terminals)
+  useEffect(() => {
+    openTerminalsRef.current = terminals
+  })
+  const closeToPrevious = useCallback(
+    (closedId: string) => {
+      if (!activeId) return
+      setViews((v) => forgetView(v, activeId))
+      const open = (openTerminalsRef.current.get(activeId) ?? []).filter(
+        (t) => t.cardId !== closedId && !t.pending
+      )
+      const previous = previousInWorkspace(recentTerminals(), closedId, open, activeId)
+      if (previous) onPaletteOpen(activeId, previous)
+    },
+    [activeId, setViews, onPaletteOpen]
+  )
+  const onCardClosed = useCallback(() => {
+    if (openId) closeToPrevious(openId)
+  }, [openId, closeToPrevious])
+  // The terminal in view gone from its workspace (a temporary shell removed when it ends).
+  const viewed = useRef({ activeId, openedId })
+  useEffect(() => {
+    viewed.current = { activeId, openedId }
+  })
+  useEffect(
+    () =>
+      workspaceStore.subscribe(() => {
+        const { activeId: workspaceId, openedId: id } = viewed.current
+        const workspace = workspaceStore.getState().workspaces.find((w) => w.id === workspaceId)
+        if (workspace && id && !findTerminal(workspace, id)) closeToPrevious(id)
+      }),
+    [closeToPrevious]
+  )
+
   return (
     <div className={darwin ? 'app app-darwin' : 'app'} data-testid="app">
       <TitleBar
@@ -709,6 +758,7 @@ function App(): React.JSX.Element {
               card={openCard}
               workspaceId={active.id}
               onBack={closeCard}
+              onClosed={onCardClosed}
               onOpenInWindow={onOpenInWindow}
               onOpenShell={onOpenCard}
             />
@@ -808,6 +858,7 @@ function App(): React.JSX.Element {
           onRunAction={onRunAction}
         />
       )}
+      {switcher}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {viewPrompt && <ViewPrompt />}
       {reopenPrompt && !viewPrompt && <ReopenPrompt counts={reopenPrompt} />}

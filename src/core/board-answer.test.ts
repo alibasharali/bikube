@@ -1648,6 +1648,82 @@ describe('board start, open and terminal (#81 D17, D22)', () => {
   })
 })
 
+describe('board close', () => {
+  const FROM = 'orchestrator:alpha'
+  function asker(
+    store: InMemoryWorkspaceStore,
+    isRunning: (id: string) => boolean,
+    closed = true
+  ): { ask: (command: BoardCommand) => Promise<unknown>; closes: string[] } {
+    const closes: string[] = []
+    const ask = async (command: BoardCommand): Promise<unknown> =>
+      answerBoardRequest(
+        store,
+        FROM,
+        command,
+        isRunning,
+        () => {},
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          close: async (cardId) => {
+            closes.push(cardId)
+            return closed
+          }
+        }
+      )
+    return { ask, closes }
+  }
+  const store = (): InMemoryWorkspaceStore => {
+    const s = setup()
+    s.ensureOrchestrator('alpha')
+    return s
+  }
+
+  it('closes a running card by id in any workspace, or by title', async () => {
+    const { ask, closes } = asker(store(), () => true)
+    expect(await ask({ command: 'close', card: 'c-web' })).toEqual({ ok: true })
+    expect(await ask({ command: 'close', card: 'other' })).toEqual({ ok: true })
+    expect(closes).toEqual(['c-web', 'c-other'])
+  })
+
+  it('closes a temporary terminal by its name or id', async () => {
+    const s = store()
+    const added = s.createTemporaryShell('beta', '')
+    if (!added.ok) throw new Error(added.error.message)
+    const { ask, closes } = asker(s, () => true)
+    expect(await ask({ command: 'close', card: 'Terminal 1' })).toEqual({ ok: true })
+    expect(await ask({ command: 'close', card: added.value.id })).toEqual({ ok: true })
+    expect(closes).toEqual([added.value.id, added.value.id])
+  })
+
+  it('says a card not running is not running, closing nothing', async () => {
+    const { ask, closes } = asker(store(), () => false)
+    expect(await ask({ command: 'close', card: 'c-web' })).toEqual({
+      ok: true,
+      output: 'web is not running\n'
+    })
+    expect(closes).toEqual([])
+  })
+
+  it('refuses the calling terminal and an unknown card; says one still closing', async () => {
+    const { ask, closes } = asker(store(), () => true, false)
+    expect(await ask({ command: 'close', card: '.' })).toMatchObject({ ok: false })
+    expect(await ask({ command: 'close', card: 'nope' })).toEqual({
+      ok: false,
+      error: 'board: no card or terminal "nope" in this workspace'
+    })
+    expect(await ask({ command: 'close', card: 'c-web' })).toEqual({
+      ok: true,
+      output: 'web is still closing\n'
+    })
+    expect(closes).toEqual(['c-web'])
+  })
+})
+
 describe('board send, wait and reply (#81 D19–D21)', () => {
   const FROM = 'orchestrator:alpha'
   const SESSION = '11111111-2222-4333-8444-555555555555'

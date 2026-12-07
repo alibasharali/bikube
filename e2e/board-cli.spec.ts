@@ -974,3 +974,34 @@ test('#81 AC7: every terminal runs guide, palette and start; help lists them wit
   await expect.poll(terminalFocused).toBe(true)
   await drive('Y')
 })
+
+test('board close closes a running card and a temporary terminal; their sidebar rows go', async () => {
+  await launch()
+  const proj = makeDir('proj')
+  await createWorkspace(proj, 'Proj')
+  const rows = (): Locator => page.getByTestId('sidebar').getByTestId('workspace-terminal')
+  await newCard('Backlog', 'Driver')
+  expect((await board(proj, 'board create Backlog Worker')).code).toBe(0)
+  expect(await board(proj, 'board start Worker')).toEqual(ok)
+  const extra = await board(proj, 'board terminal "sleep 600"')
+  expect(extra.code).toBe(0)
+  await expect(rows()).toHaveText(['Driver', 'Worker', 'Terminal 1'])
+
+  expect(await board(proj, 'board close Worker')).toEqual(ok)
+  expect(await board(proj, "board close 'Terminal 1'")).toEqual(ok)
+  await expect(rows()).toHaveText(['Driver'])
+  const listed = JSON.parse((await board(proj, 'board list --json')).stdout) as {
+    columns: { cards: { title: string; state: string }[] }[]
+  }
+  expect(listed.columns.flatMap((c) => c.cards).find((c) => c.title === 'Worker')?.state).toBe(
+    'stopped'
+  )
+  expect(await board(proj, 'board close Worker')).toEqual({
+    code: 0,
+    stdout: 'Worker is not running\n',
+    stderr: ''
+  })
+  expect((await board(proj, 'board close .')).code).toBe(1)
+  // The calling card is still open.
+  await expect(page.getByTestId('card-view')).toHaveAttribute('aria-label', 'Driver')
+})

@@ -74,6 +74,11 @@ characters) saying what you did or what you are waiting for. Do it silently.
 - board open [--workspace <w>] <card>: shows the card to the user at full size (its workspace
   made active), starting it if needed.
   Example: board open 'Fix the login bug'
+- board close [--workspace <w>] <card>: closes a running card or terminal as the user's Close
+  card does: its agent and shell stop, a card shows Stopped on the board and a terminal leaves
+  the sidebar. Typing /exit into an agent leaves its shell running; close ends it. Not this
+  terminal itself.
+  Example: board close 'Fix the login bug'
 - board send <card> <text>|-: types the text (- reads stdin) into a running card's agent as one
   paste, then Enter.
   Example: board send 'Fix the login bug' 'Also add a test for it.'
@@ -121,6 +126,7 @@ characters) saying what you did or what you are waiting for. Do it silently.
   board wait <id>
   board reply <id>
   Send it more with board send <id>, then wait and read the reply again.
+- Finish a card once its work is merged: board move <id> Done, then board close <id>.
 - Work on an issue in its own worktree: write the task from the issue, then
   printf '<the task>' | board create --worktree --description-file - Todo '<short title>'
   board start <id>

@@ -32,8 +32,10 @@ import {
   noSetupError,
   notRunningError,
   resolveCard,
-  resolveColumn
+  resolveColumn,
+  type BoardResult
 } from './board-commands'
+import { findShellCard, shellCards } from './workspace-shells'
 import { INVALID_REQUEST, type BoardReply } from './board-protocol'
 import { checkSendText } from './board-send'
 import type { StartOutcome } from './board-start'
@@ -158,6 +160,11 @@ export interface OrchestratorAnswers {
    */
   open?: (workspaceId: string, cardId: string) => void
   /**
+   * Closes a running card or shell as Close card does (every pane's process stopped); resolves
+   * true once it stopped, false when it was still closing at `CLOSE_WAIT_MS`.
+   */
+  close?: (cardId: string) => Promise<boolean>
+  /**
    * Types the cleaned text into the running card's main pane as one paste, then Enter 50 ms later
    * (D19); resolves once the Enter is typed.
    */
@@ -175,13 +182,17 @@ export interface OrchestratorAnswers {
 /** A command that drives the board and the app (#81 D13, D17–D23), from any local terminal (D16). */
 type DrivingCommand = Extract<
   BoardCommand,
-  { command: 'guide' | 'start' | 'open' | 'send' | 'wait' | 'reply' | 'terminal' | 'palette' }
+  {
+    command:
+      'guide' | 'start' | 'open' | 'close' | 'send' | 'wait' | 'reply' | 'terminal' | 'palette'
+  }
 >
 
 const DRIVING: ReadonlySet<BoardCommand['command']> = new Set([
   'guide',
   'start',
   'open',
+  'close',
   'send',
   'wait',
   'reply',
@@ -236,12 +247,13 @@ function answerDriving(
 /** The commands answered once something has happened, not at once (#81 D17, D19–D22). */
 type AwaitedCommand = Extract<
   BoardCommand,
-  { command: 'start' | 'open' | 'terminal' | 'send' | 'wait' | 'reply' }
+  { command: 'start' | 'open' | 'close' | 'terminal' | 'send' | 'wait' | 'reply' }
 >
 
 const AWAITED: ReadonlySet<BoardCommand['command']> = new Set([
   'start',
   'open',
+  'close',
   'terminal',
   'send',
   'wait',
@@ -327,6 +339,9 @@ function answerAwaited(
       return { ok: true, output: `${shell.name} ${shell.id}\n` }
     })
   }
+  if (command.command === 'close') {
+    return answerClose(state, named.value, callingCardId, command.card, isRunning, answers)
+  }
   const placed = resolveAnyCard(state, named.value, callingCardId, command.card)
   if (!placed.ok) return placed
   const { workspace: ws, card } = placed.value
@@ -345,6 +360,54 @@ function answerAwaited(
     if (command.command === 'open') open(ws.id, card.id)
     return started(card.title, outcome)
   })
+}
+
+/**
+ * `board close`: a card found as `start` finds it, else a workspace shell (a named or temporary
+ * terminal) by id in any workspace or by name in `titles`' workspace. The calling terminal is
+ * refused (it would end the very shell asking); one not running only says so; a running one is
+ * closed as Close card does, answered once it stopped.
+ */
+async function answerClose(
+  state: WorkspaceState,
+  titles: Workspace,
+  callingCardId: string,
+  ref: string,
+  isRunning: (cardId: string) => boolean,
+  answers: OrchestratorAnswers
+): Promise<BoardReply> {
+  const target = resolveTerminal(state, titles, callingCardId, ref)
+  if (!target.ok) return target
+  const terminal = target.value
+  if (terminal.id === callingCardId) {
+    return { ok: false, error: "board: a terminal can't close itself; run exit instead" }
+  }
+  if (!isRunning(terminal.id)) return { ok: true, output: `${terminal.title} is not running\n` }
+  if (!answers.close) return { ok: false, error: 'board: close is not available' }
+  const closed = await answers.close(terminal.id)
+  return closed ? { ok: true } : { ok: true, output: `${terminal.title} is still closing\n` }
+}
+
+/** A card as `resolveAnyCard` finds it, else a workspace shell by id anywhere or by name. */
+function resolveTerminal(
+  state: WorkspaceState,
+  titles: Workspace,
+  callingCardId: string,
+  ref: string
+): BoardResult<Card> {
+  const placed = resolveAnyCard(state, titles, callingCardId, ref)
+  if (placed.ok) return { ok: true, value: placed.value.card }
+  const id = ref === CALLING_CARD ? callingCardId : ref
+  for (const workspace of state.workspaces) {
+    const shell = findShellCard(workspace, id)
+    if (shell) return { ok: true, value: shell }
+  }
+  const byName = shellCards(titles).filter((s) => s.title === ref)
+  if (byName.length === 1) return { ok: true, value: byName[0] }
+  if (byName.length > 1) {
+    return { ok: false, error: `board: ${byName.length} terminals are named "${ref}"; use the id` }
+  }
+  return { ok: false, error: `board: no card or terminal "${ref}" in this workspace` }
 }
 
 /**

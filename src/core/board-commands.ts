@@ -171,6 +171,7 @@ const REMOTE_REFUSED: ReadonlySet<BoardCommand['command']> = new Set([
   'guide',
   'start',
   'open',
+  'close',
   'send',
   'wait',
   'reply',

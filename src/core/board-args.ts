@@ -39,6 +39,7 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board guide
        board start <card>
        board open <card>
+       board close <card>
        board send <card> <text>|-
        board wait <card> [--timeout <s>]
        board reply <card>
@@ -55,8 +56,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   --workspace <w>
                on list, create, rename, move, status, description and describe: the workspace
                (its id, or its name in any case) whose card and column titles to use; this
-               card's workspace when left out; on start, open and terminal: the workspace,
-               the one shown when left out
+               card's workspace when left out; on start, open, close and terminal: the
+               workspace, the one shown when left out
   --agent <agent>
                claude, codex, gemini, opencode or pi; this card's agent when left out
                (the workspace's default when this card runs a custom command or a shell)
@@ -76,6 +77,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   guide        prints the orchestrator's guide for this workspace
   start        starts a stopped card in the background
   open         shows a card at full size, starting it if needed
+  close        closes a running card or terminal, as Close card does: its processes stop,
+               a card is Stopped on the board and a terminal leaves the sidebar
   send         types the text (- reads stdin) into a running card, then Enter
   wait         waits until the card stops, waits for you or asks (default 600 s)
   reply        prints a Claude Code card's last reply
@@ -138,6 +141,8 @@ export type BoardCommand =
   | { command: 'start'; card: string; workspace?: string }
   /** Starts it if needed and shows it (#81 D17). */
   | { command: 'open'; card: string; workspace?: string }
+  /** Closes a running card or terminal as Close card does: every pane's process stopped. */
+  | { command: 'close'; card: string; workspace?: string }
   /** Types `text` into a running card's main pane, then Enter (#81 D19). */
   | { command: 'send'; card: string; text: string }
   /** Waits for the card to stop, wait or ask, `timeout` seconds at most (#81 D20). */
@@ -225,6 +230,7 @@ const TAKES_WORKSPACE = new Set([
   'describe',
   'start',
   'open',
+  'close',
   'terminal'
 ])
 
@@ -436,6 +442,7 @@ function parseOrchestratorCommand(
       return operands.length === 0 ? { command: 'guide' } : null
     case 'start':
     case 'open':
+    case 'close':
       return one === undefined ? null : { command: name, card: one, ...where }
     case 'reply':
       return one === undefined ? null : { command: 'reply', card: one }

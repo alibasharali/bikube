@@ -43,6 +43,12 @@ export const ANSWER_TIMEOUT_MS = 5000
 export const START_WAIT_MS = 60_000
 
 /**
+ * The longest the renderer waits for `board close`'s terminal to stop before answering that it is
+ * still closing: a shell ignoring the hangup is killed after a few seconds.
+ */
+export const CLOSE_WAIT_MS = 15_000
+
+/**
  * How long `board` waits for main's reply to `command`: #9's 5 s, a `wait`'s timeout plus 5 s
  * (#81 D20, never over 3600 s however the value came), and 65 s for a start (D17).
  */
@@ -56,6 +62,7 @@ export function answerTimeoutMs(command: BoardCommand): number {
   if (command.command === 'start' || command.command === 'open' || command.command === 'terminal') {
     return START_WAIT_MS + ANSWER_TIMEOUT_MS
   }
+  if (command.command === 'close') return CLOSE_WAIT_MS + ANSWER_TIMEOUT_MS
   return ANSWER_TIMEOUT_MS
 }
 
@@ -111,6 +118,7 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   guide: [],
   start: ['card'],
   open: ['card'],
+  close: ['card'],
   send: ['card', 'text'],
   wait: ['card'],
   reply: ['card'],
@@ -132,6 +140,7 @@ const TAKES_WORKSPACE = new Set([
   'describe',
   'start',
   'open',
+  'close',
   'terminal'
 ])
 
@@ -312,6 +321,7 @@ function asRequest(
       return { v: 1, cardId, command }
     case 'start':
     case 'open':
+    case 'close':
       return { v: 1, cardId, command, card, ...where }
     case 'reply':
       return { v: 1, cardId, command, card }

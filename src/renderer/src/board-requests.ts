@@ -2,7 +2,7 @@ import { answerBoardRequest, checkCreateWorktree } from '../../core/board-answer
 import { findShellCard } from '../../core/workspace-shells'
 import { boardPaletteItems, runBoardPalette } from './board-palette'
 import { boardActivitySet, sendToCard, waitOnCard } from './board-send-wait'
-import { openForBoard, startForBoard } from './board-starts'
+import { closeForBoard, openForBoard, startForBoard } from './board-starts'
 import { continueAfterSetup } from './card-actions'
 import { cardTerminals } from './card-terminals'
 import { clearShellAgent, setShellSession, setShellUsage } from './shell-agents'
@@ -100,6 +100,7 @@ export function listenForBoardRequests(): () => void {
         // `board start`, `open` and `terminal` (#81 D17, D22).
         start: startForBoard,
         open: openForBoard,
+        close: closeForBoard,
         // `board send`, `wait` and `reply` (#81 D19–D21); main reads the transcript.
         send: sendToCard,
         wait: (id, seconds) => waitOnCard(id, seconds, gone.signal),

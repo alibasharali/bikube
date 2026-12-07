@@ -107,6 +107,7 @@ function commandOf(request: BoardRequest): BoardCommand {
       return { command: 'guide' }
     case 'start':
     case 'open':
+    case 'close':
       return { command: request.command, card: request.card, ...where }
     case 'send':
       return { command: 'send', card: request.card, text: request.text }

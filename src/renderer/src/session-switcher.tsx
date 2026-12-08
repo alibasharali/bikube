@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { matchesShortcut, parseShortcut } from '../../core/keymap'
+import { eventKey, matchesShortcut, parseShortcut } from '../../core/keymap'
 import type { OpenTerminal } from '../../core/open-terminals'
 import { initialPick, stepPick, switcherGroups, type SwitcherOrder } from '../../core/switcher'
 import type { Workspace } from '../../core/workspace-store'
@@ -102,10 +102,13 @@ export function useSessionSwitcher({
         return
       }
       const key = event.key
-      if (key === 'Tab' || key === 'ArrowDown' || key === 'ArrowUp') {
+      // The shortcut's own key steps too, so a rebound shortcut (Ctrl+J) works as Tab does.
+      const parsed = parseShortcut(shortcut)
+      const own = parsed !== null && eventKey(event)?.toUpperCase() === parsed.key.toUpperCase()
+      if (key === 'Tab' || own || key === 'ArrowDown' || key === 'ArrowUp') {
         event.preventDefault()
         event.stopPropagation()
-        move(key === 'ArrowUp' || (key === 'Tab' && event.shiftKey) ? -1 : 1)
+        move(key === 'ArrowUp' || ((key === 'Tab' || own) && event.shiftKey) ? -1 : 1)
       } else if (key === 'Enter') {
         event.preventDefault()
         event.stopPropagation()

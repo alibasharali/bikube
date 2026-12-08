@@ -107,6 +107,7 @@ function commandOf(request: BoardRequest): BoardCommand {
       return { command: 'guide' }
     case 'start':
     case 'open':
+    case 'close':
       return { command: request.command, card: request.card, ...where }
     case 'send':
       return { command: 'send', card: request.card, text: request.text }
@@ -118,6 +119,20 @@ function commandOf(request: BoardRequest): BoardCommand {
       }
     case 'reply':
       return { command: 'reply', card: request.card }
+    case 'turns':
+      return {
+        command: 'turns',
+        card: request.card,
+        ...where,
+        ...(request.last !== undefined && { last: request.last })
+      }
+    case 'screen':
+      return {
+        command: 'screen',
+        card: request.card,
+        ...where,
+        ...(request.lines !== undefined && { lines: request.lines })
+      }
     case 'terminal':
       return {
         command: 'terminal',

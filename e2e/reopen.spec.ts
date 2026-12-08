@@ -399,7 +399,10 @@ test('#84 AC4: named shells, the Orchestrator and a temporary terminal in its fo
     .click()
   await expectCardOpen(page, 'Terminal 1')
   await run('exit')
-  await expect(cardView(page)).toHaveCount(0)
+  // Terminal 2, shown before it, takes its place.
+  await expectCardOpen(page, 'Terminal 2')
+  // The board in view at quit, so nothing starts at launch.
+  await backToBoard(page)
   await expect
     .poll(() => {
       if (!existsSync(sessionPath())) return undefined

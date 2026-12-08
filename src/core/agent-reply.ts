@@ -6,7 +6,7 @@
 import { open, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isSessionId, type ReplyRead } from './agent-tab'
-import { transcriptPath } from './agent-transcript'
+import { findSessionTranscript, transcriptPath } from './agent-transcript'
 import { isDirectory, isPathArg } from './directories'
 
 /** The most characters a reply prints; a longer one keeps its end, `…` first. */
@@ -28,7 +28,11 @@ export function cutReply(text: string): string {
 }
 
 /** The file's lines from the last to the first, read `chunk` bytes at a time. */
-async function* linesFromEnd(path: string, size: number, chunk: number): AsyncGenerator<string> {
+export async function* linesFromEnd(
+  path: string,
+  size: number,
+  chunk: number
+): AsyncGenerator<string> {
   const handle = await open(path, 'r')
   try {
     let position = size
@@ -151,6 +155,27 @@ export async function readLastReply(
   }
   try {
     const text = await lastReply(linesFromEnd(path, size, deps.chunk ?? CHUNK))
+    return text === null ? { state: 'none' } : { state: 'reply', text: cutReply(text) }
+  } catch {
+    return { state: 'none' }
+  }
+}
+
+/**
+ * `board reply`'s read by session id alone (a card's, a terminal's or the Orchestrator's), its
+ * transcript found as a shell's is (`findSessionTranscript`); as `readLastReply` otherwise.
+ */
+export async function readSessionReply(
+  sessionId: unknown,
+  deps: { home: string; chunk?: number }
+): Promise<ReplyRead> {
+  if (!isSessionId(sessionId)) return { state: 'error', reason: 'invalid session id' }
+  const path = await findSessionTranscript(deps.home, sessionId)
+  if (path === null) return { state: 'none' }
+  try {
+    const info = await stat(path)
+    if (!info.isFile()) return { state: 'none' }
+    const text = await lastReply(linesFromEnd(path, info.size, deps.chunk ?? CHUNK))
     return text === null ? { state: 'none' } : { state: 'reply', text: cutReply(text) }
   } catch {
     return { state: 'none' }

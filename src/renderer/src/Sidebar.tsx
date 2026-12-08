@@ -62,10 +62,16 @@ interface SidebarProps {
   heldNumbers: HeldNumbers
   /** Every workspace's open files (#83 D3), each a row under its workspace (D4). */
   editorTabs: EditorTabsMemory
-  /** The file editor's tab in front, its row marked current; null while none shows. */
-  fileShown: { workspaceId: string; tabId: string } | null
-  /** Shows a file's tab in its workspace's editor, from its row. */
+  /** The workspace whose file editor is on screen, its row marked current; null while none. */
+  filesShown: string | null
+  /** Shows a file's tab in its workspace's editor, from its own row (A row per file). */
   onOpenFileTab: (workspaceId: string, tabId: string) => void
+  /** The tab in front while the editor shows, for A row per file's current row. */
+  fileShownId: string | null
+  /** Shows a workspace's file editor, from its row. */
+  onOpenFiles: (workspaceId: string) => void
+  /** Closes every file open in a workspace's editor, from its row's ×. */
+  onCloseFiles: (workspaceId: string) => void
 }
 
 /**
@@ -90,8 +96,11 @@ function Sidebar({
   onOpenAgentSetup,
   messageBoards,
   editorTabs,
-  fileShown,
+  filesShown,
+  onOpenFiles,
+  onCloseFiles,
   onOpenFileTab,
+  fileShownId,
   heldNumbers
 }: SidebarProps): React.JSX.Element {
   // Where a workspace dragged over the list would land (#32 D4), or null.
@@ -109,7 +118,8 @@ function Sidebar({
   const claudeCode = useClaudeCodeTerminals()
   // Split (#79 D3): agent rows leave their workspace for the Agents section below; collapsed,
   // they are icons after the badges (D7).
-  const split = useSettings().sidebarLayout === 'split'
+  const { sidebarLayout, sidebarFiles } = useSettings()
+  const split = sidebarLayout === 'split'
   const rows = useMemo(
     () => workspaces.flatMap((w) => terminals.get(w.id) ?? []),
     [workspaces, terminals]
@@ -345,11 +355,22 @@ function Sidebar({
                   numbers={numbers}
                   files={{
                     workspaceId: w.id,
-                    tabs: workspaceTabs(editorTabs, w.id).tabs,
-                    folder: w.directory,
-                    currentId: fileShown?.workspaceId === w.id ? fileShown.tabId : null,
-                    onOpen: (tabId) => onOpenFileTab(w.id, tabId)
+                    count: workspaceTabs(editorTabs, w.id).tabs.length,
+                    current: filesShown === w.id,
+                    onOpen: () => onOpenFiles(w.id),
+                    onClose: () => onCloseFiles(w.id)
                   }}
+                  fileTabs={
+                    sidebarFiles === 'each'
+                      ? {
+                          workspaceId: w.id,
+                          tabs: workspaceTabs(editorTabs, w.id).tabs,
+                          folder: w.directory,
+                          currentId: filesShown === w.id ? fileShownId : null,
+                          onOpen: (tabId) => onOpenFileTab(w.id, tabId)
+                        }
+                      : null
+                  }
                 />
               )}
             </li>

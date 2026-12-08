@@ -137,7 +137,7 @@ test('AC1: each waiting card is marked in its workspace’s tree, live', async (
   await closeCard(page)
   await page.getByTestId('confirm-close').click()
   await expect(page.getByTestId('confirm-dialog')).toHaveCount(0)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.locator('[data-testid=card-view][aria-label="b1"]')).toHaveCount(0)
   await expect(terminalRow('Beta', 'b1')).toHaveCount(0)
 })
 

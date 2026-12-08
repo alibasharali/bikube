@@ -100,6 +100,11 @@ characters) saying what you did or what you are waiting for. Do it silently.
 - board open [--workspace <w>] <card>: shows the card to the user at full size (its workspace
   made active), starting it if needed.
   Example: board open 'Fix the login bug'
+- board close [--workspace <w>] <card>: closes a running card or terminal as the user's Close
+  card does: its agent and shell stop, a card shows Stopped on the board and a terminal leaves
+  the sidebar. Typing /exit into an agent leaves its shell running; close ends it. Not this
+  terminal itself.
+  Example: board close 'Fix the login bug'
 - board send <card> <text>|-: types the text (- reads stdin) into a running card's agent as one
   paste, then Enter.
   Example: board send 'Fix the login bug' 'Also add a test for it.'
@@ -107,8 +112,15 @@ characters) saying what you did or what you are waiting for. Do it silently.
   question, and prints which: stopped, waiting or question. Default 600 s, 1 to 3600; after it,
   exit 1.
   Example: board wait 'Fix the login bug' --timeout 900
-- board reply <card>: prints a Claude Code card's last reply.
+- board reply <card>: prints a Claude Code card's or terminal's last reply.
   Example: board reply 'Fix the login bug'
+- board turns [--workspace <w>] <card> [--last <n>]: prints a Claude Code card's or terminal's last turns (default
+  1, at most 20): each prompt it was given, then everything the agent wrote and one line per
+  tool it used (failed ones marked), and whether the turn is still going or was interrupted.
+  Example: board turns 'Fix the login bug' --last 3
+- board screen [--workspace <w>] <card> [--lines <n>]: prints the last lines a running card or terminal shows
+  (default 50, at most 2000): for an agent other than Claude Code, a shell or a dev server.
+  Example: board screen 'Terminal 1' --lines 100
 - board terminal [--workspace <w>] [--show] <command>: a new temporary terminal (Terminal N)
   running the command; prints its name and id. --show also shows it to the user.
   Example: board terminal 'npm test'
@@ -147,6 +159,10 @@ characters) saying what you did or what you are waiting for. Do it silently.
   board wait <id>
   board reply <id>
   Send it more with board send <id>, then wait and read the reply again.
+- See what the other sessions are doing: board list for each card's state and status, then
+  board turns <card> for what a Claude Code session was asked and answered, or board screen
+  <card> for any other terminal.
+- Finish a card once its work is merged: board move <id> Done, then board close <id>.
 - Work on an issue in its own worktree: write the task from the issue, then
   printf '<the task>' | board create --worktree --description-file - Todo '<short title>'
   board start <id>

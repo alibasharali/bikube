@@ -1648,6 +1648,82 @@ describe('board start, open and terminal (#81 D17, D22)', () => {
   })
 })
 
+describe('board close', () => {
+  const FROM = 'orchestrator:alpha'
+  function asker(
+    store: InMemoryWorkspaceStore,
+    isRunning: (id: string) => boolean,
+    closed = true
+  ): { ask: (command: BoardCommand) => Promise<unknown>; closes: string[] } {
+    const closes: string[] = []
+    const ask = async (command: BoardCommand): Promise<unknown> =>
+      answerBoardRequest(
+        store,
+        FROM,
+        command,
+        isRunning,
+        () => {},
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          close: async (cardId) => {
+            closes.push(cardId)
+            return closed
+          }
+        }
+      )
+    return { ask, closes }
+  }
+  const store = (): InMemoryWorkspaceStore => {
+    const s = setup()
+    s.ensureOrchestrator('alpha')
+    return s
+  }
+
+  it('closes a running card by id in any workspace, or by title', async () => {
+    const { ask, closes } = asker(store(), () => true)
+    expect(await ask({ command: 'close', card: 'c-web' })).toEqual({ ok: true })
+    expect(await ask({ command: 'close', card: 'other' })).toEqual({ ok: true })
+    expect(closes).toEqual(['c-web', 'c-other'])
+  })
+
+  it('closes a temporary terminal by its name or id', async () => {
+    const s = store()
+    const added = s.createTemporaryShell('beta', '')
+    if (!added.ok) throw new Error(added.error.message)
+    const { ask, closes } = asker(s, () => true)
+    expect(await ask({ command: 'close', card: 'Terminal 1' })).toEqual({ ok: true })
+    expect(await ask({ command: 'close', card: added.value.id })).toEqual({ ok: true })
+    expect(closes).toEqual([added.value.id, added.value.id])
+  })
+
+  it('says a card not running is not running, closing nothing', async () => {
+    const { ask, closes } = asker(store(), () => false)
+    expect(await ask({ command: 'close', card: 'c-web' })).toEqual({
+      ok: true,
+      output: 'web is not running\n'
+    })
+    expect(closes).toEqual([])
+  })
+
+  it('refuses the calling terminal and an unknown card; says one still closing', async () => {
+    const { ask, closes } = asker(store(), () => true, false)
+    expect(await ask({ command: 'close', card: '.' })).toMatchObject({ ok: false })
+    expect(await ask({ command: 'close', card: 'nope' })).toEqual({
+      ok: false,
+      error: 'board: no card or terminal "nope" in this workspace'
+    })
+    expect(await ask({ command: 'close', card: 'c-web' })).toEqual({
+      ok: true,
+      output: 'web is still closing\n'
+    })
+    expect(closes).toEqual(['c-web'])
+  })
+})
+
 describe('board send, wait and reply (#81 D19–D21)', () => {
   const FROM = 'orchestrator:alpha'
   const SESSION = '11111111-2222-4333-8444-555555555555'
@@ -1776,5 +1852,201 @@ describe('board send, wait and reply (#81 D19–D21)', () => {
       error: 'board: "web" is not a Claude Code card'
     })
     expect(sent).toEqual(['c-web'])
+  })
+})
+
+describe('board turns, screen and reply for terminals', () => {
+  const FROM = 'orchestrator:alpha'
+  const SESSION = '0b6c3a4e-1f2d-4c5b-9a8e-7d6c5b4a3f21'
+  const store = (): InMemoryWorkspaceStore => {
+    const s = setup()
+    s.ensureOrchestrator('alpha')
+    return s
+  }
+  const ask = (
+    s: InMemoryWorkspaceStore,
+    command: BoardCommand,
+    answers: OrchestratorAnswers,
+    isRunning: (id: string) => boolean = () => true
+  ): Promise<unknown> | unknown =>
+    answerBoardRequest(
+      s,
+      FROM,
+      command,
+      isRunning,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      answers
+    )
+
+  it("prints a Claude Code card's last turns by its own session, the count passed on", async () => {
+    const s = store()
+    const created = s.createCard('alpha', 'backlog', 'Review', { kind: 'claude' })
+    if (!created.ok) throw new Error('not created')
+    s.setAgentSession('alpha', created.value.id, SESSION)
+    const reads: string[] = []
+    const answers: OrchestratorAnswers = {
+      turns: async (sessionId, last) => {
+        reads.push(`${sessionId}:${last}`)
+        return { state: 'turns', text: 'the turns\n' }
+      }
+    }
+    expect(await ask(s, { command: 'turns', card: 'Review', workspace: 'alpha' }, answers)).toEqual(
+      { ok: true, output: 'the turns\n' }
+    )
+    expect(await ask(s, { command: 'turns', card: created.value.id, last: 3 }, answers)).toEqual({
+      ok: true,
+      output: 'the turns\n'
+    })
+    expect(reads).toEqual([`${SESSION}:1`, `${SESSION}:3`])
+  })
+
+  it("reads a terminal's reported session for turns and reply; none without one", async () => {
+    const s = store()
+    const added = s.createTemporaryShell('beta', '')
+    if (!added.ok) throw new Error(added.error.message)
+    const id = added.value.id
+    const answers: OrchestratorAnswers = {
+      sessionOf: (cardId) => (cardId === id ? SESSION : undefined),
+      turns: async () => ({ state: 'turns', text: 't\n' }),
+      sessionReply: async (sessionId) =>
+        sessionId === SESSION ? { state: 'reply', text: 'Done.' } : { state: 'none' }
+    }
+    expect(await ask(s, { command: 'turns', card: 'Terminal 1' }, answers)).toEqual({
+      ok: true,
+      output: 't\n'
+    })
+    expect(await ask(s, { command: 'reply', card: id }, answers)).toEqual({
+      ok: true,
+      output: 'Done.\n'
+    })
+    // A plain card with no session keeps its message; a terminal without one has its own.
+    expect(await ask(s, { command: 'reply', card: 'c-api' }, answers)).toEqual({
+      ok: false,
+      error: 'board: "api" is not a Claude Code card'
+    })
+    expect(await ask(s, { command: 'turns', card: 'c-api' }, answers)).toEqual({
+      ok: false,
+      error: 'board: "api" has no Claude Code conversation'
+    })
+  })
+
+  it('prints what a running terminal shows, the lines passed on; refuses one not running', async () => {
+    const s = store()
+    const asked: string[] = []
+    const answers: OrchestratorAnswers = {
+      screen: (id, lines) => {
+        asked.push(`${id}:${lines}`)
+        return '$ npm test\nok'
+      }
+    }
+    expect(await ask(s, { command: 'screen', card: 'c-web', lines: 10 }, answers)).toEqual({
+      ok: true,
+      output: '$ npm test\nok\n'
+    })
+    expect(await ask(s, { command: 'screen', card: 'c-web' }, answers)).toMatchObject({ ok: true })
+    expect(asked).toEqual(['c-web:10', 'c-web:50'])
+    expect(await ask(s, { command: 'screen', card: 'c-web' }, answers, () => false)).toMatchObject({
+      ok: false
+    })
+  })
+})
+
+describe('the Orchestrator as a target of turns, reply, screen and close', () => {
+  const SESSION = '0b6c3a4e-1f2d-4c5b-9a8e-7d6c5b4a3f21'
+  const store = (): InMemoryWorkspaceStore => {
+    const s = setup()
+    s.ensureOrchestrator('alpha')
+    const set = s.setAgentSession('alpha', 'orchestrator:alpha', SESSION)
+    if (!set.ok) throw new Error(set.error.message)
+    return s
+  }
+  const ask = (
+    s: InMemoryWorkspaceStore,
+    from: string,
+    command: BoardCommand,
+    answers: OrchestratorAnswers
+  ): Promise<unknown> | unknown =>
+    answerBoardRequest(
+      s,
+      from,
+      command,
+      () => true,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      answers
+    )
+
+  it('reads its turns and reply and screen by id or by its title, from a card', async () => {
+    const s = store()
+    const read: string[] = []
+    const answers: OrchestratorAnswers = {
+      turns: async (sessionId) => {
+        read.push(`turns:${sessionId}`)
+        return { state: 'turns', text: 't\n' }
+      },
+      reply: async (_folder, sessionId) => {
+        read.push(`reply:${sessionId}`)
+        return { state: 'reply', text: 'r' }
+      },
+      sessionReply: async (sessionId) => {
+        read.push(`reply:${sessionId}`)
+        return { state: 'reply', text: 'r' }
+      },
+      screen: (id) => {
+        read.push(`screen:${id}`)
+        return 'shown'
+      }
+    }
+    expect(
+      await ask(s, 'c-api', { command: 'turns', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true,
+      output: 't\n'
+    })
+    expect(
+      await ask(s, 'c-api', { command: 'turns', card: 'Orchestrator', workspace: 'alpha' }, answers)
+    ).toEqual({ ok: true, output: 't\n' })
+    expect(
+      await ask(s, 'c-api', { command: 'reply', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true,
+      output: 'r\n'
+    })
+    expect(
+      await ask(s, 'c-api', { command: 'screen', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true,
+      output: 'shown\n'
+    })
+    expect(read).toEqual([
+      `turns:${SESSION}`,
+      `turns:${SESSION}`,
+      `reply:${SESSION}`,
+      'screen:orchestrator:alpha'
+    ])
+  })
+
+  it('closes it from a card, and refuses the Orchestrator closing itself', async () => {
+    const s = store()
+    const closes: string[] = []
+    const answers: OrchestratorAnswers = { close: async (id) => (closes.push(id), true) }
+    expect(
+      await ask(s, 'c-api', { command: 'close', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true
+    })
+    expect(
+      await ask(s, 'orchestrator:alpha', { command: 'close', card: 'orchestrator:alpha' }, answers)
+    ).toMatchObject({ ok: false })
+    expect(closes).toEqual(['orchestrator:alpha'])
   })
 })

@@ -436,6 +436,7 @@ describe('the commands that drive the board and the app (#81 D13, D16–D24)', (
       'board guide',
       'board start <card>',
       'board open <card>',
+      'board close <card>',
       'board send <card> <text>|-',
       'board wait <card> [--timeout <s>]',
       'board reply <card>',
@@ -445,7 +446,9 @@ describe('the commands that drive the board and the app (#81 D13, D16–D24)', (
     ]) {
       expect(synopsis).toContain(`       ${line}`)
     }
-    expect(BOARD_USAGE).toMatch(/--workspace <w>\n.*start, open and terminal/s)
+    expect(BOARD_USAGE).toMatch(
+      /--workspace <w>\n.*start, open, close, turns, screen and\s+terminal/s
+    )
   })
 
   it("leaves SSH cards' usage as it was (D24)", () => {

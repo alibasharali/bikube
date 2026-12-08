@@ -2,7 +2,9 @@ import { answerBoardRequest, checkCreateWorktree } from '../../core/board-answer
 import { findShellCard } from '../../core/workspace-shells'
 import { boardPaletteItems, runBoardPalette } from './board-palette'
 import { boardActivitySet, sendToCard, waitOnCard } from './board-send-wait'
-import { openForBoard, startForBoard } from './board-starts'
+import { terminalSession } from './terminal-sessions'
+import { noteActivitySet } from './stale-working'
+import { closeForBoard, openForBoard, startForBoard } from './board-starts'
 import { continueAfterSetup } from './card-actions'
 import { cardTerminals } from './card-terminals'
 import { clearShellAgent, setShellSession, setShellUsage } from './shell-agents'
@@ -70,6 +72,8 @@ export function listenForBoardRequests(): () => void {
         cardTerminals().setActivity(id, activity)
         // Any set, the same value too, is newer than the card's last `board send` (#81 D20).
         boardActivitySet(id)
+        // ...and restarts the stuck-spinner check's wait (a new prompt after an interrupt).
+        noteActivitySet(id, activity)
       },
       (card, result) => {
         if (result === 'failed') {
@@ -100,10 +104,16 @@ export function listenForBoardRequests(): () => void {
         // `board start`, `open` and `terminal` (#81 D17, D22).
         start: startForBoard,
         open: openForBoard,
+        close: closeForBoard,
         // `board send`, `wait` and `reply` (#81 D19–D21); main reads the transcript.
         send: sendToCard,
         wait: (id, seconds) => waitOnCard(id, seconds, gone.signal),
         reply: (folder, sessionId) => window.bikube.agentTab.reply(folder, sessionId),
+        // `board reply`, `turns` and `screen` for any terminal, a shell or the Orchestrator too.
+        sessionOf: terminalSession,
+        sessionReply: (sessionId) => window.bikube.agentTab.sessionReply(sessionId),
+        turns: (sessionId, last) => window.bikube.agentTab.turns(sessionId, last),
+        screen: (id, lines) => cardTerminals().screen(id)?.recentText(lines) ?? null,
         // `board palette` (#81 D23): the palette's rows for the view the app shows, run as picked.
         palette: boardPaletteItems,
         runPalette: runBoardPalette

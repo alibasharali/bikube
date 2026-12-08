@@ -555,6 +555,41 @@ test('#75 AC15a: Claude Code in two temporary shells, runtime only', async () =>
   expect(readFileSync(join(dataDir, 'bikube-state.json'), 'utf8')).not.toContain(session)
 })
 
+test('a working shell whose transcript ends in an interrupt (no Stop hook) goes idle', async () => {
+  await launch()
+  await createWorkspace(repo, 'repo')
+  await agentTab().click()
+  const session = randomUUID()
+  const path = writeShellTranscript(session)
+  writeFileSync(
+    path,
+    readFileSync(path, 'utf8') +
+      JSON.stringify({
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: '[Request interrupted by user]' }]
+        }
+      }) +
+      '\n'
+  )
+  await page.getByTestId('toolbar-new-shell').click()
+  await expectCardOpen(page, 'Terminal 1')
+  await typeInCard(`board session . ${session}`)
+  await expect(commandTitles()).toHaveText(['Echo C'], { timeout: 3000 })
+  await typeInCard('board activity . working')
+  const mark = page
+    .getByTestId('sidebar')
+    .getByTestId('workspace-terminal')
+    .filter({ hasText: 'Terminal 1' })
+    .getByTestId('workspace-terminal-activity')
+  await expect(mark).toHaveAttribute('data-activity', 'working')
+  await expect(mainAgent().getByTestId('agent-row-status')).toHaveText('Running')
+  // Checked once it has been working 10 s, every 5 s.
+  await expect(mark).toHaveAttribute('data-activity', 'running', { timeout: 20_000 })
+  await expect(mainAgent().getByTestId('agent-row-status')).toHaveText('Idle')
+})
+
 // S3 (#75 D8): subagents, read from `<session>/subagents/agent-<id>.jsonl` beside the transcript
 // and matched to their Task by prompt, and background commands.
 
@@ -907,8 +942,8 @@ test('#83 AC10: a changed file inside the folder opens in the editor, no externa
   await expect(editorView().getByTestId('file-editor-path')).toHaveText('src/x.ts')
   await expect(editorView().locator('.cm-content')).toHaveText('export const x = 1')
   await expect(
-    page.getByTestId('sidebar').getByTestId('workspace-file').filter({ hasText: 'x.ts' })
-  ).toHaveCount(1)
+    page.getByTestId('sidebar').getByTestId('workspace-file').getByTestId('workspace-file-count')
+  ).toHaveText('2')
   await page.waitForTimeout(500)
   expect(runs()).toEqual([])
   expect(await openedPaths(app!)).toEqual([])

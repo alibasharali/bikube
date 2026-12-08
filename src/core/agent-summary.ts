@@ -786,24 +786,33 @@ const NOT_TYPED =
   /^(?:<(?:command-name|command-message|command-args|local-command-|bash-input|bash-stdout|bash-stderr|task-notification|user-memory-input)|\[Request interrupted)/
 
 /**
- * A main-agent user entry the user typed starts a prompt (D9): text (or image) content, no tool
- * result, not meta, a compact summary or command output.
+ * The text of a main-agent user entry the user typed (a prompt, D9; '' for an image alone), or
+ * null for any other user entry: meta, a compact summary, a tool result or command output.
  */
-function typedPrompt(state: TranscriptState, entry: Json, at: number | null): void {
-  if (entry.isMeta === true || entry.isCompactSummary === true) return
-  if (entry.isVisibleInTranscriptOnly === true || entry.toolUseResult !== undefined) return
+export function typedPromptText(entry: Json): string | null {
+  if (entry.isMeta === true || entry.isCompactSummary === true) return null
+  if (entry.isVisibleInTranscriptOnly === true || entry.toolUseResult !== undefined) return null
   const message = entry.message
-  if (!isObject(message)) return
+  if (!isObject(message)) return null
   let typed: string
   if (typeof message.content === 'string') typed = message.content
   else if (Array.isArray(message.content)) {
     const content = message.content.filter(isObject)
-    if (content.some((b) => b.type === 'tool_result')) return
+    if (content.some((b) => b.type === 'tool_result')) return null
     const texts = content.filter((b) => b.type === 'text' && typeof b.text === 'string')
-    if (texts.length === 0 && !content.some((b) => b.type === 'image')) return
+    if (texts.length === 0 && !content.some((b) => b.type === 'image')) return null
     typed = texts.map((b) => b.text as string).join('\n')
-  } else return
-  if (NOT_TYPED.test(typed.trimStart())) return
+  } else return null
+  return NOT_TYPED.test(typed.trimStart()) ? null : typed
+}
+
+/**
+ * A main-agent user entry the user typed starts a prompt (D9): text (or image) content, no tool
+ * result, not meta, a compact summary or command output.
+ */
+function typedPrompt(state: TranscriptState, entry: Json, at: number | null): void {
+  const typed = typedPromptText(entry)
+  if (typed === null) return
   state.promptCount++
   state.prompts.push({
     number: state.promptCount,

@@ -1270,7 +1270,7 @@ test('#83 AC10: Open file opens ~/.claude/settings.json in the editor; Mod+S sav
   await launch()
   await expect(board()).toBeVisible()
   const fileRow = page.getByTestId('sidebar').getByTestId('workspace-file')
-  await expect(fileRow).toHaveText(['settings.json'])
+  await expect(fileRow.getByTestId('workspace-file-count')).toHaveText('1')
   await fileRow.click()
   await expect(code()).toHaveText('x {}')
   await expect(fileEditor().getByTestId('file-editor-bar')).toHaveCount(0)

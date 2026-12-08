@@ -437,6 +437,10 @@ describe('requests that drive the board and the app (#81 D13, D17–D23)', () =>
       { command: 'wait', card: 'X' },
       { command: 'wait', card: 'X', timeout: 5 },
       { command: 'reply', card: 'X' },
+      { command: 'close', card: 'X', workspace: 'B' },
+      { command: 'turns', card: 'X' },
+      { command: 'turns', card: 'X', last: 3, workspace: 'B' },
+      { command: 'screen', card: 'X', lines: 200 },
       { command: 'terminal', line: 'printf ready' },
       { command: 'terminal', line: 'exec sleep 60', workspace: 'B', show: true },
       { command: 'palette', action: 'list' },
@@ -464,7 +468,11 @@ describe('requests that drive the board and the app (#81 D13, D17–D23)', () =>
       { command: 'palette', action: 'run' },
       { command: 'reply', card: 'X', workspace: 'B' },
       { command: 'send', card: 'X', text: 'x', workspace: 'B' },
-      { command: 'start', card: 'X', timeout: 5 }
+      { command: 'start', card: 'X', timeout: 5 },
+      { command: 'turns', card: 'X', last: 0 },
+      { command: 'turns', card: 'X', last: 21 },
+      { command: 'screen', card: 'X', lines: 2001 },
+      { command: 'screen', card: 'X', last: 3 }
     ]) {
       expect(parseRequestLine(raw(value))).toEqual({ ok: false, error: INVALID_REQUEST })
     }

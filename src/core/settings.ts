@@ -18,6 +18,7 @@
  * becomes the default (D4), so the file and every reader see the actual family.
  */
 
+import { SWITCHER_ORDERS, type SwitcherOrder } from './switcher'
 import { APP_THEME_IDS, type AppThemeId } from './app-themes'
 import { isGlobalShortcut } from './global-hotkey'
 import { readShortcuts, resolveKeymap, validateShortcuts, type ShortcutOverrides } from './keymap'
@@ -100,6 +101,9 @@ export type Editor = (typeof EDITORS)[number]
 /** The sidebar's layouts (#79 D1): one tree, or workspaces above an Agents section. */
 export const SIDEBAR_LAYOUTS = ['nested', 'split'] as const
 export type SidebarLayout = (typeof SIDEBAR_LAYOUTS)[number]
+/** How the sidebar lists a workspace's open files: one File editor row, or a row per file. */
+export const SIDEBAR_FILES = ['editor', 'each'] as const
+export type SidebarFiles = (typeof SIDEBAR_FILES)[number]
 export const MAX_EDITOR_COMMAND_LENGTH = 4096
 
 /**
@@ -193,6 +197,10 @@ export interface Preferences {
   columnCardLimit: number
   /** The sidebar as one tree, or its agents in their own section below the workspaces (#79 D1). */
   sidebarLayout: SidebarLayout
+  /** A workspace's open files in the sidebar: one File editor row, or a row per file. */
+  sidebarFiles: SidebarFiles
+  /** The session switcher's rows: grouped by workspace, or most recently shown first. */
+  switcherOrder: SwitcherOrder
   /**
    * Your orchestrator instructions (#81 D14): the user's own text `board guide` prints after the
    * shipped guide; '' for none. At most 20,000 characters, trailing whitespace trimmed.
@@ -255,6 +263,8 @@ export const PREFERENCE_DEFAULTS: Readonly<Preferences> = Object.freeze({
   viewChosen: false,
   columnCardLimit: COLUMN_CARD_LIMIT,
   sidebarLayout: 'nested',
+  sidebarFiles: 'editor',
+  switcherOrder: 'workspace',
   orchestratorInstructions: '',
   editorWrap: false,
   messageBoardDefault: false,
@@ -328,6 +338,8 @@ const PREFERENCE_CHECKS: { [K in keyof Preferences]: (v: unknown) => v is Prefer
   viewChosen: isBoolean,
   columnCardLimit: isColumnCardLimit,
   sidebarLayout: oneOf(SIDEBAR_LAYOUTS),
+  sidebarFiles: oneOf(SIDEBAR_FILES),
+  switcherOrder: oneOf(SWITCHER_ORDERS),
   orchestratorInstructions: (v): v is string =>
     typeof v === 'string' && v.length <= MAX_ORCHESTRATOR_INSTRUCTIONS && v === v.trimEnd(),
   editorWrap: isBoolean,

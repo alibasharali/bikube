@@ -1,6 +1,6 @@
-import { START_WAIT_MS } from '../../core/board-protocol'
+import { CLOSE_WAIT_MS, START_WAIT_MS } from '../../core/board-protocol'
 import { startOutcome, type StartOutcome } from '../../core/board-start'
-import { startCard } from './card-actions'
+import { closeCard, startCard } from './card-actions'
 import { cardTerminals } from './card-terminals'
 import { conversationCheck } from './conversation-checks'
 import { pendingWorktreeRun } from './pending-worktrees'
@@ -57,4 +57,22 @@ export function onBoardOpen(handler: (workspaceId: string, cardId: string) => vo
 /** Shows the running card or shell: its workspace active, it at full size (D17). */
 export function openForBoard(workspaceId: string, cardId: string): void {
   openHandler?.(workspaceId, cardId)
+}
+
+/**
+ * `board close` (the Orchestrator closing a card or terminal): Close card's own close, every
+ * pane's process stopped; true once it stopped, false if still closing at `CLOSE_WAIT_MS`.
+ */
+export function closeForBoard(cardId: string): Promise<boolean> {
+  const terminals = cardTerminals()
+  closeCard(cardId)
+  return new Promise((resolve) => {
+    const deadline = Date.now() + CLOSE_WAIT_MS
+    const read = (): void => {
+      if (terminals.runState(cardId)?.kind !== 'running') resolve(true)
+      else if (Date.now() >= deadline) resolve(false)
+      else setTimeout(read, POLL_MS)
+    }
+    read()
+  })
 }

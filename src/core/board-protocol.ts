@@ -10,6 +10,8 @@ import {
   isSessionId,
   isSetupResult,
   isWaitTimeout,
+  isTurnsCount,
+  isScreenLines,
   WAIT_DEFAULT_SECONDS,
   WAIT_MAX_SECONDS
 } from './board-args'
@@ -43,6 +45,12 @@ export const ANSWER_TIMEOUT_MS = 5000
 export const START_WAIT_MS = 60_000
 
 /**
+ * The longest the renderer waits for `board close`'s terminal to stop before answering that it is
+ * still closing: a shell ignoring the hangup is killed after a few seconds.
+ */
+export const CLOSE_WAIT_MS = 15_000
+
+/**
  * How long `board` waits for main's reply to `command`: #9's 5 s, a `wait`'s timeout plus 5 s
  * (#81 D20, never over 3600 s however the value came), and 65 s for a start (D17).
  */
@@ -56,6 +64,7 @@ export function answerTimeoutMs(command: BoardCommand): number {
   if (command.command === 'start' || command.command === 'open' || command.command === 'terminal') {
     return START_WAIT_MS + ANSWER_TIMEOUT_MS
   }
+  if (command.command === 'close') return CLOSE_WAIT_MS + ANSWER_TIMEOUT_MS
   return ANSWER_TIMEOUT_MS
 }
 
@@ -111,9 +120,12 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   guide: [],
   start: ['card'],
   open: ['card'],
+  close: ['card'],
   send: ['card', 'text'],
   wait: ['card'],
   reply: ['card'],
+  turns: ['card'],
+  screen: ['card'],
   terminal: ['line'],
   palette: ['action'],
   post: ['text'],
@@ -132,6 +144,9 @@ const TAKES_WORKSPACE = new Set([
   'describe',
   'start',
   'open',
+  'close',
+  'turns',
+  'screen',
   'terminal'
 ])
 
@@ -147,6 +162,8 @@ function optionalFields(command: BoardCommand['command']): readonly string[] {
 function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['worktree']
   if (command === 'wait') return ['timeout']
+  if (command === 'turns') return ['last']
+  if (command === 'screen') return ['lines']
   if (command === 'terminal') return ['show']
   if (command === 'post') return ['files']
   if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
@@ -312,9 +329,20 @@ function asRequest(
       return { v: 1, cardId, command }
     case 'start':
     case 'open':
+    case 'close':
       return { v: 1, cardId, command, card, ...where }
     case 'reply':
       return { v: 1, cardId, command, card }
+    case 'turns': {
+      const { last } = value
+      if (last !== undefined && !isTurnsCount(last)) return null
+      return { v: 1, cardId, command, card, ...where, ...(last !== undefined && { last }) }
+    }
+    case 'screen': {
+      const { lines } = value
+      if (lines !== undefined && !isScreenLines(lines)) return null
+      return { v: 1, cardId, command, card, ...where, ...(lines !== undefined && { lines }) }
+    }
     case 'send':
       return { v: 1, cardId, command, card, text: str('text') }
     case 'wait': {

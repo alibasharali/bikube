@@ -1,6 +1,8 @@
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { ListedOutputs, openListedOutput, revealListedOutput } from '../core/agent-output-open'
-import { readLastReply } from '../core/agent-reply'
+import { readLastReply, readSessionReply } from '../core/agent-reply'
+import { readTurns, type TurnsRead } from '../core/agent-turns'
+import { readTurnEnded } from '../core/agent-turn'
 import type { AgentSummaryRead, ReplyRead } from '../core/agent-tab'
 import { TranscriptTailer, readAgentSummary, readSessionSummary } from '../core/agent-transcript'
 import type { OpenResult } from '../core/open-result'
@@ -62,6 +64,23 @@ export function registerAgentTab(): void {
       return readLastReply({ folder, sessionId }, { home: userHome() })
     }
   )
+  // `board reply` and `board turns` for any terminal by its session id: main only reads.
+  ipcMain.handle(IPC.agentTabSessionReply, (event, sessionId: unknown): Promise<ReplyRead> => {
+    fromMainFrame(event, IPC.agentTabSessionReply)
+    return readSessionReply(sessionId, { home: userHome() })
+  })
+  ipcMain.handle(
+    IPC.agentTabTurns,
+    (event, sessionId: unknown, last: unknown): Promise<TurnsRead> => {
+      fromMainFrame(event, IPC.agentTabTurns)
+      return readTurns({ sessionId, last }, { home: userHome() })
+    }
+  )
+  // A `working` card whose turn may be over (an interrupt runs no Stop hook): main only reads.
+  ipcMain.handle(IPC.agentTabTurnEnded, (event, sessionId: unknown): Promise<boolean> => {
+    fromMainFrame(event, IPC.agentTabTurnEnded)
+    return readTurnEnded(sessionId, { home: userHome() })
+  })
   ipcMain.handle(
     IPC.agentTabOpenOutput,
     (event, sessionId: unknown, path: unknown): Promise<OpenResult> => {

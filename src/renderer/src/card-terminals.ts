@@ -486,6 +486,28 @@ export class XtermScreen implements CardScreen {
     this.term.onResize(listener)
   }
 
+  /**
+   * The last `count` lines it shows as plain text, scrollback included, wrapped rows joined into
+   * one line and the empty rows at the bottom left out (`board screen`).
+   */
+  recentText(count: number): string {
+    const buffer = this.term.buffer.active
+    const lines: string[] = []
+    let current = ''
+    for (let row = 0; row < buffer.length; row++) {
+      const line = buffer.getLine(row)
+      if (!line) continue
+      if (row > 0 && !line.isWrapped) {
+        lines.push(current)
+        current = ''
+      }
+      current += line.translateToString(!buffer.getLine(row + 1)?.isWrapped)
+    }
+    lines.push(current)
+    while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
+    return lines.slice(-count).join('\n')
+  }
+
   screen(withScrollback = false): { lines: string[]; cursorRow: number } {
     const buffer = this.term.buffer.active
     // Rows above the new session's first are a previous run's (#46 D5a); a marker trimmed off

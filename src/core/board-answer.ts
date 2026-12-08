@@ -41,7 +41,8 @@ import {
   resolveColumn,
   type BoardResult
 } from './board-commands'
-import { findShellCard, shellCards } from './workspace-shells'
+import { shellCards } from './workspace-shells'
+import { findTerminalCard, ORCHESTRATOR_TITLE, orchestratorCard } from './orchestrator'
 import { INVALID_REQUEST, type BoardReply } from './board-protocol'
 import { checkSendText } from './board-send'
 import type { StartOutcome } from './board-start'
@@ -497,7 +498,10 @@ async function answerReading(
   return { ok: false, error: `board: "${terminal.title}" has no prompt yet` }
 }
 
-/** A card as `resolveAnyCard` finds it, else a workspace shell by id anywhere or by name. */
+/**
+ * A card as `resolveAnyCard` finds it, else a workspace shell or Orchestrator by id anywhere, or
+ * by name (`Orchestrator` for the workspace's own).
+ */
 function resolveTerminal(
   state: WorkspaceState,
   titles: Workspace,
@@ -508,14 +512,18 @@ function resolveTerminal(
   if (placed.ok) return { ok: true, value: placed.value.card }
   const id = ref === CALLING_CARD ? callingCardId : ref
   for (const workspace of state.workspaces) {
-    const shell = findShellCard(workspace, id)
-    if (shell) return { ok: true, value: shell }
+    // A shell, or the Orchestrator (`orchestrator:<workspace id>`).
+    const terminal = findTerminalCard(workspace, id)
+    if (terminal) return { ok: true, value: terminal }
   }
   const byName = shellCards(titles).filter((s) => s.title === ref)
   if (byName.length === 1) return { ok: true, value: byName[0] }
   if (byName.length > 1) {
     return { ok: false, error: `board: ${byName.length} terminals are named "${ref}"; use the id` }
   }
+  // The workspace's Orchestrator by its title.
+  const orchestrator = ref === ORCHESTRATOR_TITLE ? orchestratorCard(titles) : undefined
+  if (orchestrator) return { ok: true, value: orchestrator }
   return { ok: false, error: `board: no card or terminal "${ref}" in this workspace` }
 }
 

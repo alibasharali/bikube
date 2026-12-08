@@ -1955,3 +1955,98 @@ describe('board turns, screen and reply for terminals', () => {
     })
   })
 })
+
+describe('the Orchestrator as a target of turns, reply, screen and close', () => {
+  const SESSION = '0b6c3a4e-1f2d-4c5b-9a8e-7d6c5b4a3f21'
+  const store = (): InMemoryWorkspaceStore => {
+    const s = setup()
+    s.ensureOrchestrator('alpha')
+    const set = s.setAgentSession('alpha', 'orchestrator:alpha', SESSION)
+    if (!set.ok) throw new Error(set.error.message)
+    return s
+  }
+  const ask = (
+    s: InMemoryWorkspaceStore,
+    from: string,
+    command: BoardCommand,
+    answers: OrchestratorAnswers
+  ): Promise<unknown> | unknown =>
+    answerBoardRequest(
+      s,
+      from,
+      command,
+      () => true,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      answers
+    )
+
+  it('reads its turns and reply and screen by id or by its title, from a card', async () => {
+    const s = store()
+    const read: string[] = []
+    const answers: OrchestratorAnswers = {
+      turns: async (sessionId) => {
+        read.push(`turns:${sessionId}`)
+        return { state: 'turns', text: 't\n' }
+      },
+      reply: async (_folder, sessionId) => {
+        read.push(`reply:${sessionId}`)
+        return { state: 'reply', text: 'r' }
+      },
+      sessionReply: async (sessionId) => {
+        read.push(`reply:${sessionId}`)
+        return { state: 'reply', text: 'r' }
+      },
+      screen: (id) => {
+        read.push(`screen:${id}`)
+        return 'shown'
+      }
+    }
+    expect(
+      await ask(s, 'c-api', { command: 'turns', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true,
+      output: 't\n'
+    })
+    expect(
+      await ask(s, 'c-api', { command: 'turns', card: 'Orchestrator', workspace: 'alpha' }, answers)
+    ).toEqual({ ok: true, output: 't\n' })
+    expect(
+      await ask(s, 'c-api', { command: 'reply', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true,
+      output: 'r\n'
+    })
+    expect(
+      await ask(s, 'c-api', { command: 'screen', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true,
+      output: 'shown\n'
+    })
+    expect(read).toEqual([
+      `turns:${SESSION}`,
+      `turns:${SESSION}`,
+      `reply:${SESSION}`,
+      'screen:orchestrator:alpha'
+    ])
+  })
+
+  it('closes it from a card, and refuses the Orchestrator closing itself', async () => {
+    const s = store()
+    const closes: string[] = []
+    const answers: OrchestratorAnswers = { close: async (id) => (closes.push(id), true) }
+    expect(
+      await ask(s, 'c-api', { command: 'close', card: 'orchestrator:alpha' }, answers)
+    ).toEqual({
+      ok: true
+    })
+    expect(
+      await ask(s, 'orchestrator:alpha', { command: 'close', card: 'orchestrator:alpha' }, answers)
+    ).toMatchObject({ ok: false })
+    expect(closes).toEqual(['orchestrator:alpha'])
+  })
+})

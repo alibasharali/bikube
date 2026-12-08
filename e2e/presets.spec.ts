@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { claudeLogLines, fakeClaudeHome, SETTINGS_ARGS } from './fake-claude'
 import { agentLogLines, fakeAgentsHome } from './fake-agents'
-import { backToBoard, belowSeparator, expectCardOpen, expectStatusOnBoard } from './card-view'
+import {
+  backToBoard,
+  closedToBoard,
+  belowSeparator,
+  expectCardOpen,
+  expectStatusOnBoard
+} from './card-view'
 import { launchApp, newDataDir, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 import { encodeProjectFolder } from '../src/core/claude-stats'
@@ -169,14 +175,14 @@ async function stopAgent(title: string, dir: string): Promise<void> {
   await run('pwd')
   await expect.poll(bufferLines).toContain(dir)
   await run('exit')
-  await expect(page.getByTestId('card-view')).toHaveCount(0)
+  await closedToBoard(page, title)
   await expect(card(title).getByTestId('card-status-label')).toHaveText('Stopped')
 }
 
 /** Exits the open card's plain shell: it is Stopped. */
 async function exitShell(title: string): Promise<void> {
   await run('exit')
-  await expect(page.getByTestId('card-view')).toHaveCount(0)
+  await closedToBoard(page, title)
   await expect(card(title).getByTestId('card-status-label')).toHaveText('Stopped')
 }
 

@@ -41,6 +41,17 @@ export async function openTerminal(page: Page, title = 'Terminal 1'): Promise<vo
   await expectCardOpen(page, title)
 }
 
+/**
+ * After the open card or terminal `title` closed (its shell exited, or Close): its view gone, and
+ * the board (or grid) in front. A closed one gives way to the session shown before it in its
+ * workspace, if one still runs, so that one is left with Back.
+ */
+export async function closedToBoard(page: Page, title: string): Promise<void> {
+  await expect(page.locator(`[data-testid=card-view][aria-label="${title}"]`)).toHaveCount(0)
+  if ((await cardView(page).count()) > 0) await backToBoard(page)
+  else await expect(page.getByTestId('board').or(page.getByTestId('grid-view'))).toBeVisible()
+}
+
 /** Goes back to the board (or a grid view workspace's grid) with the Back shortcut. */
 export async function backToBoard(page: Page): Promise<void> {
   await page.keyboard.press(SHORTCUTS.back)

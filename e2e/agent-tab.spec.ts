@@ -14,7 +14,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encodeProjectFolder } from '../src/core/claude-stats'
 import { pickAppTheme } from './app-theme'
-import { backToBoard, boardCard, cardView, closeCard, expectCardOpen } from './card-view'
+import {
+  backToBoard,
+  closedToBoard,
+  boardCard,
+  cardView,
+  closeCard,
+  expectCardOpen
+} from './card-view'
 import { clipboardWrites, recordClipboardWrites } from './clipboard-writes'
 import { openedPaths, recordOpenPath } from './editors'
 import { claudeLogLines } from './fake-claude'
@@ -545,7 +552,7 @@ test('#75 AC15a: Claude Code in two temporary shells, runtime only', async () =>
   await expect(commandTitles()).toHaveText(['Echo C'])
   await closeCard(page)
   await page.getByTestId('confirm-close').click()
-  await expect(cardView(page)).toHaveCount(0)
+  await closedToBoard(page, 'Terminal 1')
   await page.getByTestId('toolbar-new-shell').click()
   await expectCardOpen(page, 'Terminal 1')
   await expect(message()).toHaveText('Run claude in this shell to see its agent here.')

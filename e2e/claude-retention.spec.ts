@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encodeProjectFolder } from '../src/core/claude-stats'
 import { FIRST_PROMPT } from '../src/core/startup-command'
-import { backToBoard, boardCard, closeCard, expectCardOpen } from './card-view'
+import { backToBoard, closedToBoard, boardCard, closeCard, expectCardOpen } from './card-view'
 import { addFakeAgents } from './fake-agents'
 import { claudeLogLines, SETTINGS_ARGS } from './fake-claude'
 import { fakeSshHome, removeRemoteForwards, type FakeSshHome } from './fake-ssh'
@@ -534,7 +534,7 @@ const logLines = (): string[] => claudeLogLines(fake.log)
 async function stopCard(title: string): Promise<void> {
   await closeCard(page)
   await page.getByTestId('confirm-close').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await closedToBoard(page, title)
   await expect(boardCard(page, title).getByTestId('card-status-label')).toHaveText('Stopped')
 }
 

@@ -1013,7 +1013,7 @@ test('AC12: the editor on --terminal-bg with readable tabs and header in Dark, L
         [
           document.documentElement,
           ...document.querySelectorAll(
-            'main.main, .file-editor, .file-editor-strip, .file-editor-tabs, .file-editor-header'
+            'main.main, .file-editor, .file-editor-strip, .file-editor-header'
           )
         ]
           .filter((el) => el.scrollWidth > el.clientWidth)
@@ -1021,6 +1021,13 @@ test('AC12: the editor on --terminal-bg with readable tabs and header in Dark, L
       )
     )
     .toEqual([])
+  // The tab strip scrolls within itself when its tabs don't fit (how many do depends on the
+  // font's widths), so the page never does.
+  expect(
+    await editor()
+      .getByRole('tablist', { name: 'Open files' })
+      .evaluate((el) => getComputedStyle(el).overflowX)
+  ).toBe('auto')
   // The header's controls are all inside the main area.
   const main = (await page.locator('main.main').boundingBox())!
   for (const id of ['file-editor-wrap', 'file-editor-open-external']) {

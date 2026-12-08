@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { claudeLogLines, fakeClaudeHome, SETTINGS_ARGS, claudeResumeLine } from './fake-claude'
-import { backToBoard, expectCardOpen, expectStatusOnBoard } from './card-view'
+import { backToBoard, closedToBoard, expectCardOpen, expectStatusOnBoard } from './card-view'
 import { launchApp, newDataDir, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 
@@ -331,7 +331,7 @@ test('AC3: restored cards are Stopped, start nothing and get Stopped actions', a
   await newCard('Backlog', 'old')
   await openCard('old')
   await run('exit')
-  await expect(page.getByTestId('board')).toBeVisible()
+  await closedToBoard(page, 'old')
   await expect(status('old')).toHaveText('Stopped')
   await expect(status('api')).toHaveText('Running')
   const before = shellStarts()

@@ -1058,6 +1058,8 @@ test('board turns, reply and screen read what another session was asked, answere
   })
 
   await run('echo screen-marker-$((40+2))')
+  // Its output on screen before the next line is typed, so no typed-ahead echo joins its row.
+  await expect.poll(bufferLines).toContain('screen-marker-42')
   const screen = await board(proj, 'board screen Driver --lines 20')
   expect(screen.stderr).toBe('')
   expect(screen.code).toBe(0)

@@ -3,6 +3,7 @@ import { findShellCard } from '../../core/workspace-shells'
 import { boardPaletteItems, runBoardPalette } from './board-palette'
 import { boardActivitySet, sendToCard, waitOnCard } from './board-send-wait'
 import { terminalSession } from './terminal-sessions'
+import { noteActivitySet } from './stale-working'
 import { closeForBoard, openForBoard, startForBoard } from './board-starts'
 import { continueAfterSetup } from './card-actions'
 import { cardTerminals } from './card-terminals'
@@ -71,6 +72,8 @@ export function listenForBoardRequests(): () => void {
         cardTerminals().setActivity(id, activity)
         // Any set, the same value too, is newer than the card's last `board send` (#81 D20).
         boardActivitySet(id)
+        // ...and restarts the stuck-spinner check's wait (a new prompt after an interrupt).
+        noteActivitySet(id, activity)
       },
       (card, result) => {
         if (result === 'failed') {

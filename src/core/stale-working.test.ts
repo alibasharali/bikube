@@ -95,4 +95,30 @@ describe('StaleWorking', () => {
     await round
     expect(t.cleared).toEqual([])
   })
+
+  it('restarts the wait at a repeated working set (a new prompt after an interrupt)', async () => {
+    const t = setup()
+    t.stale.activity('a', 'working')
+    t.tick(STALE_WORKING_MS)
+    // The new prompt's hook: working again, no change for onActivity.
+    t.stale.set('a', 'working')
+    await t.stale.check()
+    expect(t.asked).toEqual([])
+    t.tick(STALE_WORKING_MS)
+    await t.stale.check()
+    expect(t.cleared).toEqual(['a'])
+  })
+
+  it('keeps working when a set arrives while the transcript is read', async () => {
+    const t = setup()
+    t.holdAnswers()
+    t.stale.activity('a', 'working')
+    t.tick(STALE_WORKING_MS)
+    const round = t.stale.check()
+    t.stale.set('a', 'working')
+    t.answer()
+    await round
+    expect(t.asked).toEqual(['s-a'])
+    expect(t.cleared).toEqual([])
+  })
 })

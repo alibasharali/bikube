@@ -260,7 +260,14 @@ export interface ReopenBuildInput {
     id: string
     cards: readonly { id: string }[]
     /** A temporary shell's `directory` is the folder it was added in (D1.3). */
-    shells: readonly { id: string; name: string; temporary?: true; directory?: string }[]
+    shells: readonly {
+      id: string
+      name: string
+      temporary?: true
+      directory?: string
+      event?: string
+      background?: true
+    }[]
   }[]
   /** Whether the card's, shell's or Orchestrator's main pane runs now. */
   isRunning(id: string): boolean
@@ -334,7 +341,8 @@ export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
     for (const card of workspace.cards) add({ id: card.id, kind: 'card' })
     for (const shell of workspace.shells) if (!shell.temporary) add({ id: shell.id, kind: 'shell' })
     for (const shell of workspace.shells) {
-      if (!shell.temporary) continue
+      // A scheduled event's run and a button's background command are never reopened.
+      if (!shell.temporary || shell.event !== undefined || shell.background) continue
       // Its reported folder, else the one it was added in (D6: none reported under `/bin/sh`).
       const directory = input.directory(shell.id, MAIN_PANE) ?? shell.directory
       add({

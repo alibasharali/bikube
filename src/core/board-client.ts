@@ -10,6 +10,7 @@ import { filesReport } from './changed-files'
 import { readChangedFiles } from './transcript-changed-files'
 import { checkSendText } from './board-send'
 import { checkPost } from './message-board'
+import { checkNotification, isNotificationTone } from './notifications'
 import { readDescriptionFile, readProcessStdin, readTextFile, STDIN_PATH } from './description-file'
 import {
   ANSWER_TIMEOUT_MS,
@@ -157,6 +158,38 @@ export async function runBoard(
       text: checked.text,
       kind: checked.kind,
       ...(checked.files.length > 0 && { files: checked.files })
+    }
+  } else if (args.kind === 'notify') {
+    // `-` reads the message from stdin; the notification is checked here, so a bad one sends nothing.
+    let body = args.body ?? ''
+    if (args.stdin) {
+      const read = await readTextFile(STDIN_PATH, readStdin)
+      if (!read.ok) {
+        out.stderr(`${read.error}\n`)
+        return 1
+      }
+      body = read.text
+    }
+    if (args.tone !== undefined && !isNotificationTone(args.tone)) {
+      out.stderr('board: --tone is info, success, warning or error\n')
+      return 1
+    }
+    const checked = checkNotification({
+      title: args.title,
+      body,
+      buttons: args.buttons,
+      ...(args.tone !== undefined && { tone: args.tone })
+    })
+    if (!checked.ok) {
+      out.stderr(`${checked.error}\n`)
+      return 1
+    }
+    command = {
+      command: 'notify',
+      title: checked.value.title,
+      ...(checked.value.body && { body: checked.value.body }),
+      ...(args.tone !== undefined && { tone: checked.value.tone }),
+      ...(checked.value.buttons.length > 0 && { buttons: checked.value.buttons })
     }
   } else if (args.kind === 'sendStdin') {
     const read = await readTextFile(STDIN_PATH, readStdin)

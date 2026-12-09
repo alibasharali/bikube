@@ -12,6 +12,7 @@ import { checkDescription } from './card-description'
 import { checkHost, checkRemoteDirectory } from './ssh-location'
 import { branchProblem } from './worktree-names'
 import { isWorkspaceLogo, type WorkspaceLogoId } from './workspace-logos'
+import { eventRunId } from './events'
 import { orchestratorId } from './orchestrator'
 import {
   CLAUDE_STARTUP,
@@ -278,12 +279,28 @@ export interface WorkspaceShell {
    * directory. Runtime only, like the shell; absent for the workspace folder and every other shell.
    */
   directory?: string
+  /**
+   * Only a scheduled event's run: the event's id. Its terminal is a temporary shell with an id
+   * `event:<uuid>`, out of the sidebar until opened and never reopened at launch. Runtime only.
+   */
+  event?: string
+  /**
+   * Only a notification button's background command: typed as `<command>; exit`, so the terminal
+   * ends with it, out of the sidebar until opened and never reopened at launch. Runtime only.
+   */
+  background?: true
 }
 
-/** A temporary shell reopened at launch (#84 D1.3): its old name while free, and its folder. */
+/**
+ * A temporary shell reopened at launch (#84 D1.3): its old name while free, and its folder; or a
+ * scheduled event's run (`event`, the event's id), under the name given while free.
+ */
 export interface TemporaryShellOptions {
   name?: string
   directory?: string
+  event?: string
+  /** Ends with its command, hidden until opened: a notification button's (checked as a trigger's). */
+  background?: boolean
 }
 
 export type ShellType = 'shell' | 'trigger'
@@ -915,16 +932,23 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
       wanted && wanted.length <= MAX_SHELL_NAME_LENGTH && !ws.shells.some((s) => s.name === wanted)
         ? wanted
         : temporaryShellName(ws.shells)
-    const checked = checkShell({ name, command, autostart: false })
+    const checked = checkShell({
+      name,
+      command,
+      autostart: false,
+      ...(options.background && { type: 'trigger' as const })
+    })
     if (!checked.ok) return checked
     const shell: WorkspaceShell = {
-      id: this.generateId(),
+      id: options.event !== undefined ? eventRunId(this.generateId()) : this.generateId(),
       name,
       command: checked.value.command,
       autostart: false,
       type: 'shell',
       temporary: true,
-      ...(options.directory !== undefined && { directory: options.directory })
+      ...(options.directory !== undefined && { directory: options.directory }),
+      ...(options.event !== undefined && { event: options.event }),
+      ...(options.background && { background: true as const })
     }
     this.replace({ ...ws, shells: [...ws.shells, shell] })
     return { ok: true, value: shell }

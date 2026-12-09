@@ -3,6 +3,7 @@
  * passes the paths it resolved for dev or the packaged app.
  */
 import { CLAUDE_SETTINGS_FILE } from './claude-hooks'
+import { isEventRunId } from './events'
 import { isOrchestratorId } from './orchestrator'
 
 export interface BoardEnvInput {
@@ -27,7 +28,8 @@ export interface BoardEnvInput {
  * the wrapper: in the shell it would turn every Electron app the card starts into Node.
  * `BIKUBE_CLAUDE_SETTINGS` names the Claude settings file beside `board`, which a Claude Code
  * card's start line passes to `claude --settings` (#31 D14). The Orchestrator's shell also gets
- * `BIKUBE_ORCHESTRATOR=1` (#81 D15), in its main pane and every extra pane.
+ * `BIKUBE_ORCHESTRATOR=1` (#81 D15), in its main pane and every extra pane; a scheduled event's
+ * run gets `BIKUBE_EVENT=1`.
  */
 export function boardShellEnv(input: BoardEnvInput): Record<string, string> {
   return {
@@ -38,6 +40,8 @@ export function boardShellEnv(input: BoardEnvInput): Record<string, string> {
     BIKUBE_BOARD_CLI: input.cliPath,
     BIKUBE_CLAUDE_SETTINGS: `${input.binDir}/${CLAUDE_SETTINGS_FILE}`,
     PATH: input.path ? `${input.binDir}:${input.path}` : input.binDir,
-    ...(isOrchestratorId(input.cardId) && { BIKUBE_ORCHESTRATOR: '1' })
+    ...(isOrchestratorId(input.cardId) && { BIKUBE_ORCHESTRATOR: '1' }),
+    // A scheduled event's run: its SessionStart hook prints `board guide` too.
+    ...(isEventRunId(input.cardId) && { BIKUBE_EVENT: '1' })
   }
 }

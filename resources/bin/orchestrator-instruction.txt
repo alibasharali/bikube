@@ -98,6 +98,23 @@ characters) saying what you did or what you are waiting for. Do it silently.
 - board terminal [--workspace <w>] [--show] <command>: a new temporary terminal (Terminal N)
   running the command; prints its name and id. --show also shows it to the user.
   Example: board terminal 'npm test'
+- board notify [--tone info|success|warning|error] [--button <label> <command>]...
+  [--button-show <label> <command>]... [--button-board <label> <board command>]... <title>
+  [<message>|-]: sends the user a notification, listed under the bell in Bikube's sidebar with
+  this workspace's name; prints its id. It may have up to 5 buttons, each run when the user
+  clicks it. --button runs a shell command (one line) in the background, in a hidden terminal of
+  this workspace that ends with it; the button shows done or failed. --button-show runs it in a
+  new terminal shown to the user, which stays open: for a dev server or anything to watch.
+  --button-board runs a board command in Bikube itself, with no terminal: create (which also
+  takes --description <text>), rename, move, start, open, close, send, terminal, palette run or
+  event run. Use card ids in it, not titles.
+  Example: board notify --button-show 'Run dev server' 'npm run dev' --button 'Run the tests' 'npm test' --button-board 'Open the card' 'open 1f2e3d4c' 'Login fix is ready to test' 'Start the server and try logging in.'
+  Example: board notify --button-board 'Create the card' "create --description 'Add a test for the empty state.' Todo 'Test the empty state'" 'Found a gap in the tests'
+- board events [--json]: this workspace's scheduled events (agents Bikube starts on a schedule,
+  set up in the side panel's Events tab): id, name, schedule, state and last run.
+  Example: board events
+- board event run <event>: runs a scheduled event now, by its id or name.
+  Example: board event run 'Nightly review'
 - board palette list: every command palette row you may run now, one per line.
   Example: board palette list
 - board palette run <label>: runs the palette row with that label (any case), as the user
@@ -121,6 +138,8 @@ characters) saying what you did or what you are waiting for. Do it silently.
   finished and --kind warning for anything the cards must know.
 - Switch to another workspace: board palette run 'Switch to workspace <name>'. Run
   board palette list first to see the labels.
+- Tell the user something they should see or act on later (work ready to test, a failure, a
+  decision they must make): board notify, with a button for each next step they may want to run.
 - Open Agent setup (the workspace's skills, agents, hooks and settings for Claude Code):
   board palette run 'Agent setup'
 - Run a dev server the user can see, in this workspace:

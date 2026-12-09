@@ -6,6 +6,7 @@
 import { isActivityValue, type ActivityValue } from './activity'
 import type { ClaudeUsage } from './claude-usage-types'
 import type { PostKind } from './message-board'
+import type { ButtonMode, NotificationButton, NotificationTone } from './notifications'
 
 /**
  * What SSH cards' `board` takes (#25): the card commands only, and `description` for their own
@@ -50,6 +51,12 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board palette run <label>
        board post [--kind plan|progress|done|warning] [--file <path>]... <text>|-
        board messages [--json] [--all] [--all-time] [--new]
+       board notify [--tone info|success|warning|error]
+                    [--button <label> <command>]... [--button-show <label> <command>]...
+                    [--button-board <label> <board command>]... <title> [<message>|-]
+       board events [--json]
+       board event run <event>
+       board event done|failed [<result>]
 
   workspaces   every workspace in sidebar order: id, name, local or ssh <host>, directory;
                * marks this card's
@@ -95,6 +102,20 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   messages     prints this workspace's message board, newest first: the other terminals'
                messages and the user's comments; --all adds your own, --all-time every
                message (not the newest 100), --new only what is new since you last read it
+  notify       sends the user a notification, listed under the bell in Bikube's sidebar:
+               a title and an optional message (- reads stdin); prints its id. Each button
+               option adds a button (at most 5 in all), run when the user clicks it:
+               --button runs <command> (one line) in the background, in a hidden terminal
+               of this workspace that ends with it, the button showing done or failed;
+               --button-show runs it in a new terminal shown to the user, which stays open
+               (a dev server, something to watch); --button-board runs a board command in
+               Bikube itself, with no terminal: create (with --description <text>), rename,
+               move, start, open, close, send, terminal, palette run or event run, e.g.
+               --button-board 'Open the card' 'open <card id>'
+  events       this workspace's scheduled events: id, name, schedule, state and last run
+  event run    runs a scheduled event now, by its id or name
+  event done   from a scheduled event's run only: reports the run finished (or failed) with a
+               one-line result, and ends the run
 `
 
 /** What `board create --agent` takes (#69 D8): Claude Code or a preset, never a plain shell. */
@@ -171,6 +192,20 @@ export type BoardCommand =
    * first 50 and how many more; not in the usage text.
    */
   | { command: 'files'; card: string; files: string[]; more: number }
+  /** Posts a notification to the user from the calling terminal, checked by `checkNotification`. */
+  | {
+      command: 'notify'
+      title: string
+      body?: string
+      tone?: NotificationTone
+      buttons?: NotificationButton[]
+    }
+  /** Lists the calling terminal's workspace's scheduled events. */
+  | { command: 'events'; format: ListFormat }
+  /** A scheduled event's run reporting its end, with a one-line result ('' for none). */
+  | { command: 'event'; action: 'done' | 'failed'; text: string }
+  /** Runs the scheduled event `name` (its id or name) of the calling terminal's workspace now. */
+  | { command: 'event'; action: 'run'; name: string }
   /** Prints the calling terminal's workspace's message board (#85 D7, D8). */
   | {
       command: 'messages'
@@ -226,6 +261,18 @@ export type BoardArgs =
    * it; `postKind` is the `--kind` as typed.
    */
   | { kind: 'post'; postKind?: string; files: string[]; text?: string; stdin?: true }
+  /**
+   * `board notify`: the client reads stdin for a `-` message (`stdin`), checks the notification,
+   * then sends it; `tone` is the `--tone` as typed.
+   */
+  | {
+      kind: 'notify'
+      title: string
+      body?: string
+      stdin?: true
+      tone?: string
+      buttons: NotificationButton[]
+    }
   /** `board send <card> -` (#81 D19): the client reads stdin, then sends its text. */
   | { kind: 'sendStdin'; card: string }
   /** `board describe <card> <file>|-` (#69 D5): the client reads the file, then sends. */
@@ -269,6 +316,8 @@ interface Options {
   worktree?: true
   show?: true
   kind?: string
+  tone?: string
+  buttons?: NotificationButton[]
   files?: string[]
   all?: true
   allTime?: true
@@ -296,7 +345,9 @@ function splitOptions(
   if (name === 'turns') valued['--last'] = 'last'
   if (name === 'screen') valued['--lines'] = 'lines'
   if (name === 'post') valued['--kind'] = 'kind'
-  const takesJson = name === 'list' || name === 'workspaces' || name === 'messages'
+  if (name === 'notify') valued['--tone'] = 'tone'
+  const takesJson =
+    name === 'list' || name === 'workspaces' || name === 'messages' || name === 'events'
   // `board messages`' flags (#85 D7, D8).
   // `--guide` is hidden: the SessionStart hook's (#85 D21), not in the usage text.
   const flags: Record<string, 'all' | 'allTime' | 'new' | 'guide'> =
@@ -321,6 +372,17 @@ function splitOptions(
     if (name === 'post' && arg === '--file') {
       if (i + 1 >= args.length) return null
       options.files = [...(options.files ?? []), args[++i]]
+      continue
+    }
+    // `board notify --button <label> <command>`, any number of times (more than 5 is the CLI's error).
+    if (name === 'notify' && arg in BUTTON_OPTIONS) {
+      if (i + 2 >= args.length) return null
+      const mode = BUTTON_OPTIONS[arg]
+      options.buttons = [
+        ...(options.buttons ?? []),
+        { label: args[i + 1], command: args[i + 2], ...(mode && { mode }) }
+      ]
+      i += 2
       continue
     }
     const flag = flags[arg]
@@ -367,8 +429,19 @@ const KNOWN_OPTIONS = new Set([
   '--all',
   '--all-time',
   '--new',
-  '--guide'
+  '--guide',
+  '--tone',
+  '--button',
+  '--button-show',
+  '--button-board'
 ])
+
+/** `board notify`'s button options and how each one's button runs. */
+const BUTTON_OPTIONS: Record<string, ButtonMode | undefined> = {
+  '--button': undefined,
+  '--button-show': 'show',
+  '--button-board': 'board'
+}
 
 const USAGE: BoardArgs = { kind: 'usage', stderr: BOARD_USAGE, exitCode: 2 }
 
@@ -406,6 +479,29 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
     return operands[0] === '-'
       ? { kind: 'post', ...kind, files, stdin: true }
       : { kind: 'post', ...kind, files, text: operands[0] }
+  }
+  if (name === 'notify' && (operands.length === 1 || operands.length === 2)) {
+    const [title, body] = operands
+    return {
+      kind: 'notify',
+      title,
+      ...(body === '-' ? { stdin: true as const } : body !== undefined && { body }),
+      ...(options.tone !== undefined && { tone: options.tone }),
+      buttons: options.buttons ?? []
+    }
+  }
+  if (name === 'events' && operands.length === 0) {
+    return { kind: 'command', command: { command: 'events', format } }
+  }
+  if (name === 'event') {
+    const [action, value] = operands
+    if ((action === 'done' || action === 'failed') && operands.length <= 2) {
+      return { kind: 'command', command: { command: 'event', action, text: value ?? '' } }
+    }
+    if (action === 'run' && operands.length === 2) {
+      return { kind: 'command', command: { command: 'event', action: 'run', name: value } }
+    }
+    return USAGE
   }
   if (name === 'description' && operands.length === 1) {
     return { kind: 'command', command: { command: 'description', card: operands[0], ...where } }

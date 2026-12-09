@@ -4,6 +4,7 @@ import { PANEL_BODY_ID, panelTabId } from '../../core/side-panel'
 import { listedShellCards } from '../../core/workspace-shells'
 import type { Workspace } from '../../core/workspace-store'
 import { useRunningCount } from './card-terminals'
+import { useActiveRuns } from './events'
 import { ICON } from './icons'
 import { settingsStore, useSettings } from './settings'
 import Tooltip from './Tooltip'
@@ -12,7 +13,8 @@ import Tooltip from './Tooltip'
 const PANEL_TABS: readonly { id: SidePanelTab; label: string }[] = [
   { id: 'files', label: 'Files' },
   { id: 'shells', label: 'Shells' },
-  { id: 'agent', label: 'Agent' }
+  { id: 'agent', label: 'Agent' },
+  { id: 'events', label: 'Events' }
 ]
 
 /**
@@ -38,6 +40,7 @@ export function PanelTabs({ workspace }: { workspace: Workspace | undefined }): 
         >
           {t.label}
           {t.id === 'shells' && workspace && <RunningShells workspace={workspace} />}
+          {t.id === 'events' && workspace && <RunningEvents workspaceId={workspace.id} />}
         </button>
       ))}
     </div>
@@ -83,6 +86,22 @@ function RunningShells({ workspace }: { workspace: Workspace }): React.JSX.Eleme
     <span
       className="side-panel-tab-count"
       data-testid="shells-running"
+      aria-label={`${running} running`}
+    >
+      {running}
+    </span>
+  )
+}
+
+/** How many of the workspace's events run now, on the Events tab; nothing when none does. */
+function RunningEvents({ workspaceId }: { workspaceId: string }): React.JSX.Element | null {
+  const runs = useActiveRuns()
+  const running = [...runs.values()].filter((run) => run.workspaceId === workspaceId).length
+  if (running === 0) return null
+  return (
+    <span
+      className="side-panel-tab-count"
+      data-testid="events-running"
       aria-label={`${running} running`}
     >
       {running}

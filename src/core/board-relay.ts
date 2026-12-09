@@ -162,6 +162,20 @@ function commandOf(request: BoardRequest): BoardCommand {
         ...(request.new && { new: true as const }),
         ...(request.guide && { guide: true as const })
       }
+    case 'notify':
+      return {
+        command: 'notify',
+        title: request.title,
+        ...(request.body !== undefined && { body: request.body }),
+        ...(request.tone !== undefined && { tone: request.tone }),
+        ...(request.buttons !== undefined && { buttons: request.buttons })
+      }
+    case 'events':
+      return { command: 'events', format: request.format }
+    case 'event':
+      return request.action === 'run'
+        ? { command: 'event', action: 'run', name: request.name }
+        : { command: 'event', action: request.action, text: request.text }
   }
 }
 

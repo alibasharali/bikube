@@ -182,7 +182,11 @@ const REMOTE_REFUSED: ReadonlySet<BoardCommand['command']> = new Set([
   // The message board is local terminals' only (#85 D1, D12): an SSH card's client is unchanged.
   'post',
   'messages',
-  'files'
+  'files',
+  // Notifications and scheduled events are local terminals' only.
+  'notify',
+  'events',
+  'event'
 ])
 
 /** The startup `board create --agent <agent>` gives a card (#69 D8). */

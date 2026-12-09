@@ -74,9 +74,13 @@ export function openTerminals(
     ),
     ...shellCards(w)
       .filter((s) => listed(s.id))
-      .filter(
-        (s) => w.shells.find((named) => named.id === s.id)?.type !== 'trigger' || opened(s.id)
-      )
+      .filter((s) => {
+        // A trigger, a scheduled event's run and a button's background command stay out until opened.
+        const shell = w.shells.find((named) => named.id === s.id)
+        const hidden =
+          shell?.type === 'trigger' || shell?.event !== undefined || shell?.background === true
+        return !hidden || opened(s.id)
+      })
       .map((s) => row('shell', w, s.id, s.title, 'shell'))
   ])
 }

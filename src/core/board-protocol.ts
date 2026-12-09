@@ -18,6 +18,14 @@ import {
 import type { BoardCommand } from './board-args'
 import type { ClaudeUsage } from './claude-usage-types'
 import { isPostKind, MAX_FILE_PATH, MAX_MESSAGE_FILES } from './message-board'
+import {
+  isButtonMode,
+  isNotificationTone,
+  MAX_BUTTON_COMMAND,
+  MAX_BUTTON_LABEL,
+  MAX_NOTIFICATION_BUTTONS,
+  type NotificationButton
+} from './notifications'
 
 export const BOARD_PROTOCOL_VERSION = 1
 /**
@@ -130,7 +138,10 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   palette: ['action'],
   post: ['text'],
   messages: ['format'],
-  files: ['card']
+  files: ['card'],
+  notify: ['title'],
+  events: ['format'],
+  event: ['action']
 }
 
 /** The commands that take a `workspace` (#69 D6). */
@@ -155,6 +166,8 @@ function optionalFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['workspace', 'agent', 'description', 'branch']
   if (command === 'palette') return ['label']
   if (command === 'post') return ['kind']
+  if (command === 'notify') return ['body', 'tone']
+  if (command === 'event') return ['text', 'name']
   return TAKES_WORKSPACE.has(command) ? ['workspace'] : []
 }
 
@@ -168,6 +181,7 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'post') return ['files']
   if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
   if (command === 'files') return ['files', 'more']
+  if (command === 'notify') return ['buttons']
   return []
 }
 
@@ -384,6 +398,41 @@ function asRequest(
       if (typeof more !== 'number' || !Number.isSafeInteger(more) || more < 0) return null
       return { v: 1, cardId, command, card, files, more }
     }
+    case 'notify': {
+      // Checked again by the board (`checkNotification`): here only its shape and limits.
+      const { tone, buttons } = value
+      if (tone !== undefined && !isNotificationTone(tone)) return null
+      if (buttons !== undefined && !isNotifyButtons(buttons)) return null
+      return {
+        v: 1,
+        cardId,
+        command,
+        title: str('title'),
+        ...(value.body !== undefined && { body: str('body') }),
+        ...(tone !== undefined && { tone }),
+        ...(buttons !== undefined && {
+          buttons: buttons.map((b) => ({
+            label: b.label,
+            command: b.command,
+            ...(b.mode !== undefined && { mode: b.mode })
+          }))
+        })
+      }
+    }
+    case 'events':
+      return isListFormat(value.format) ? { v: 1, cardId, command, format: value.format } : null
+    case 'event': {
+      const { action } = value
+      if ((action === 'done' || action === 'failed') && value.name === undefined) {
+        return typeof value.text === 'string'
+          ? { v: 1, cardId, command, action, text: value.text }
+          : null
+      }
+      if (action === 'run' && value.text === undefined && typeof value.name === 'string') {
+        return { v: 1, cardId, command, action, name: value.name }
+      }
+      return null
+    }
     case 'messages': {
       if (!isListFormat(value.format)) return null
       const flags = ['all', 'allTime', 'new', 'guide'] as const
@@ -407,6 +456,20 @@ const isPostFiles = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length <= MAX_MESSAGE_FILES &&
   value.every((f) => typeof f === 'string' && Array.from(f).length <= MAX_FILE_PATH)
+
+/** A notify's `buttons`: at most 5, each a label and a command within their lengths. */
+const isNotifyButtons = (value: unknown): value is NotificationButton[] =>
+  Array.isArray(value) &&
+  value.length <= MAX_NOTIFICATION_BUTTONS &&
+  value.every(
+    (b) =>
+      isRecord(b) &&
+      typeof b.label === 'string' &&
+      Array.from(b.label).length <= MAX_BUTTON_LABEL * 4 &&
+      typeof b.command === 'string' &&
+      Array.from(b.command).length <= MAX_BUTTON_COMMAND * 2 &&
+      (b.mode === undefined || isButtonMode(b.mode))
+  )
 
 /** The reply line main writes, newline included. */
 export function serializeReply(reply: BoardReply): string {

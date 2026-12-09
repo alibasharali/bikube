@@ -19,6 +19,8 @@ import { startEditorDrafts } from './editor-drafts'
 import { startReopenWriter } from './reopen-writer'
 import { readLaunchRecord, reopenAtLaunch } from './reopen-launch'
 import { askReopenAtLaunch } from './reopen-prompt'
+import { loadEvents, startEventScheduler } from './events'
+import { loadNotifications, startNotificationButtons } from './notifications'
 import { loadGhosttyConfig } from './ghostty'
 import { loadHomeDir } from './home'
 import { loadSettingsStore, settingsStore } from './settings'
@@ -43,7 +45,10 @@ void Promise.all([
   loadSymbolsFont(),
   loadHomeDir(),
   // Reopen at launch's record from the last run (#84 D9), read before the writer's first save.
-  readLaunchRecord()
+  readLaunchRecord(),
+  // This machine's scheduled events and notifications.
+  loadEvents(),
+  loadNotifications()
 ]).then(() => {
   followAppTheme()
   followAppFont()
@@ -59,6 +64,8 @@ void Promise.all([
   startAutoMoves()
   startStaleWorking()
   startTemporaryShells()
+  startEventScheduler()
+  startNotificationButtons()
   const asking = askReopenAtLaunch()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

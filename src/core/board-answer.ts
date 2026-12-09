@@ -55,6 +55,8 @@ import {
   type MessageBoardAnswers
 } from './message-board-answer'
 import type { ClaudeUsage } from './claude-usage-types'
+import { answerEvents, isEventCommand, type EventAnswers } from './event-answer'
+import { eventGuide } from './event-guide'
 import { orchestratorGuide } from './orchestrator-guide'
 import {
   findPaletteRow,
@@ -195,6 +197,13 @@ export interface OrchestratorAnswers {
   palette?: () => PaletteItems
   /** Runs an action row exactly as picking it in the palette would (D23). */
   runPalette?: (action: PaletteAction) => void
+  /**
+   * The scheduled event whose run the terminal is, with when the run started as text; undefined
+   * for any other terminal. Its `board guide` is the event's.
+   */
+  eventRun?: (
+    terminalId: string
+  ) => { event: { name: string; prompt: string; schedule: string }; startedAt: string } | undefined
 }
 
 /** A command that drives the board and the app (#81 D13, D17–D23), from any local terminal (D16). */
@@ -248,9 +257,26 @@ const startFailed = (title: string, reason: string): BoardReply => ({
 function answerDriving(
   workspace: Workspace,
   command: DrivingCommand,
-  answers: OrchestratorAnswers
+  answers: OrchestratorAnswers,
+  callingCardId = ''
 ): BoardReply {
   if (command.command === 'guide') {
+    // A scheduled event's run gets its own guide: its task, how a run ends, then the reference.
+    const run = answers.eventRun?.(callingCardId)
+    if (run) {
+      const output = eventGuide({
+        ...run,
+        workspace: workspace.name,
+        folder: workspace.directory,
+        orchestratorGuide: orchestratorGuide(
+          workspace.name,
+          workspace.directory,
+          '',
+          messageBoardOn(workspace)
+        )
+      })
+      return { ok: true, output }
+    }
     const output = orchestratorGuide(
       workspace.name,
       workspace.directory,
@@ -586,7 +612,8 @@ type AnswerArgs = [
   runtime?: (cardId: string) => CardRuntime,
   setShellSession?: (shellId: string, sessionId: string) => void,
   orchestrator?: OrchestratorAnswers,
-  messages?: MessageBoardAnswers
+  messages?: MessageBoardAnswers,
+  events?: EventAnswers
 ]
 
 /**
@@ -631,10 +658,14 @@ export function answerBoardCommand(
   const remote = callingCard.host !== undefined
   if (remote && !servesRemoteCard(command)) return { ok: false, error: INVALID_REQUEST }
   // Every local card and shell may drive the board and the app, as the Orchestrator does (#81 D16).
-  if (isDriving(command)) return answerDriving(calling, command, orchestrator)
+  if (isDriving(command)) return answerDriving(calling, command, orchestrator, callingCardId)
   // Answered by `answerBoardRequest`, which reads main's store (#85 D14).
   if (isMessageBoardCommand(command)) {
     return { ok: false, error: 'board: the message board is not available' }
+  }
+  // Answered by `answerBoardRequest` too, with the app's notifications and events.
+  if (isEventCommand(command)) {
+    return { ok: false, error: 'board: notifications and events are not available' }
   }
   if (command.command === 'workspaces') {
     const listing = workspacesListing(state, calling.id)
@@ -795,6 +826,14 @@ export function answerBoardRequest(...args: AnswerArgs): BoardReply | Promise<Bo
     callingTerminal(calling.value, callingCardId).card.host === undefined
   ) {
     return answerMessageBoard(calling.value, callingCardId, command, args[11] ?? {})
+  }
+  // `notify`, `events` and `event` from a local terminal, in its own workspace.
+  if (
+    isEventCommand(command) &&
+    calling.ok &&
+    callingTerminal(calling.value, callingCardId).card.host === undefined
+  ) {
+    return answerEvents(calling.value, callingCardId, command, args[12] ?? {})
   }
   if (
     !isAwaited(command) ||

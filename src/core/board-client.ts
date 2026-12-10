@@ -191,6 +191,14 @@ export async function runBoard(
       ...(args.tone !== undefined && { tone: checked.value.tone }),
       ...(checked.value.buttons.length > 0 && { buttons: checked.value.buttons })
     }
+  } else if (args.kind === 'workflowStdin') {
+    // `-` reads a run's payload or a new workflow's prompt from stdin.
+    const read = await readTextFile(STDIN_PATH, readStdin)
+    if (!read.ok) {
+      out.stderr(`${read.error}\n`)
+      return 1
+    }
+    command = { ...args.command, [args.field]: read.text.replace(/\s+$/, '') } as BoardCommand
   } else if (args.kind === 'sendStdin') {
     const read = await readTextFile(STDIN_PATH, readStdin)
     if (!read.ok) {

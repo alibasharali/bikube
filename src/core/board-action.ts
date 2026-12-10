@@ -17,7 +17,7 @@ export const BUTTON_ACTIONS: readonly BoardCommand['command'][] = [
   'send',
   'terminal',
   'palette',
-  'event'
+  'workflow'
 ]
 
 export type BoardActionResult = { ok: true; command: BoardCommand } | { ok: false; error: string }
@@ -89,10 +89,10 @@ export function parseBoardAction(line: string): BoardActionResult {
     return { ok: false, error: `board: "${line.trim()}" is not a board command a button can run` }
   }
   const { command } = args
-  // Only what acts: a palette or event listing, or a run's own report, does nothing for a button.
+  // Only what acts: a palette or workflow listing, or a run's own report, does nothing for a button.
   if (
     (command.command === 'palette' && command.action !== 'run') ||
-    (command.command === 'event' && command.action !== 'run')
+    (command.command === 'workflow' && command.action !== 'run')
   ) {
     return { ok: false, error: `board: ${usage}` }
   }

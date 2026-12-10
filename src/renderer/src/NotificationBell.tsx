@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { formatAgo } from '../../core/events'
+import { formatAgo } from '../../core/workflows'
 import {
   badgeText,
   unreadCount,
@@ -41,7 +41,7 @@ import Tooltip from './Tooltip'
 
 /**
  * The sidebar bell: every notification agents sent with `board notify` and Bikube's own about
- * scheduled events, for all workspaces. Its badge counts the unread ones; a click opens the list
+ * workflows, for all workspaces. Its badge counts the unread ones; a click opens the list
  * under it, newest first, which reads them all once it closes. Each notification shows its title,
  * workspace, sender and message, and its buttons: a click runs the button's command in a new
  * background terminal of that workspace.
@@ -56,7 +56,7 @@ function NotificationBell(): React.JSX.Element {
     <>
       <Tooltip
         label="Notifications"
-        description="What agents and scheduled events want you to see or act on"
+        description="What agents and workflows want you to see or act on"
         align="start"
         className="bell-anchor"
       >
@@ -178,8 +178,8 @@ function NotificationPanel({
           <BellOff size={22} aria-hidden="true" />
           <p className="notification-empty-title">No notifications</p>
           <p>
-            Agents send them with <code>board notify</code>, and scheduled events when a run fails
-            or needs you.
+            Agents send them with <code>board notify</code>, and workflows when a run fails or needs
+            you.
           </p>
         </div>
       ) : (

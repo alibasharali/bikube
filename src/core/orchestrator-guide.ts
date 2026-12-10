@@ -133,14 +133,49 @@ characters) saying what you did or what you are waiting for. Do it silently.
   new terminal shown to the user, which stays open: for a dev server or anything to watch.
   --button-board runs a board command in Bikube itself, with no terminal: create (which also
   takes --description <text>), rename, move, start, open, close, send, terminal, palette run or
-  event run. Use card ids in it, not titles.
+  workflow run. Use card ids in it, not titles.
   Example: board notify --button-show 'Run dev server' 'npm run dev' --button 'Run the tests' 'npm test' --button-board 'Open the card' 'open 1f2e3d4c' 'Login fix is ready to test' 'Start the server and try logging in.'
   Example: board notify --button-board 'Create the card' "create --description 'Add a test for the empty state.' Todo 'Test the empty state'" 'Found a gap in the tests'
-- board events [--json]: this workspace's scheduled events (agents Bikube starts on a schedule,
-  set up in the side panel's Events tab): id, name, schedule, state and last run.
-  Example: board events
-- board event run <event>: runs a scheduled event now, by its id or name.
-  Example: board event run 'Nightly review'
+- bikube workflow ...: this workspace's workflows. A workflow is a task an agent does
+  unattended: a name, a prompt, an agent and an optional schedule. Each run is a new agent
+  session in a background terminal of this workspace that does what the prompt says, may notify
+  the user, and exits; the user sees them in the side panel's Workflows tab. bikube is on the
+  PATH of every Bikube terminal ("$BIKUBE_BIN/bikube" if it is not found); board workflow is the
+  same command.
+- bikube workflow list [--json]: every workflow with its id, name, schedule, state and last run.
+  Example: bikube workflow list
+- bikube workflow show <workflow>: one workflow's settings and its prompt. A <workflow> is its
+  id or its name, any case.
+  Example: bikube workflow show 'PR sweep'
+- bikube workflow run <workflow> [<payload>|-]: starts a run now, whether or not it has a
+  schedule. The payload (- reads stdin, at most 20,000 characters) is text handed to that run's
+  agent with the workflow's prompt: what to work on this time, such as an issue number, a
+  branch or a whole task. Refused while the workflow already runs.
+  Example: bikube workflow run 'Review a branch' 'fix-login'
+- bikube workflow create [--schedule <cron>] [--agent <agent>] [--skip-permissions] [--catch-up]
+  [--disabled] <name> <prompt>|-: a new workflow; prints its id and name. Everything it takes:
+  <name>: at most 60 characters, unique in the workspace.
+  <prompt> (- reads stdin, at most 20,000 characters): what the agent does each run. Write it
+  for an agent that starts with no memory of this conversation: say what to do, where, when it
+  is finished, and whether and when to notify the user (board notify, with buttons). If runs
+  take a payload, say what the payload is.
+  --schedule <cron>: when it runs by itself, as a five-field cron expression in the computer's
+  local time: minute hour day-of-month month day-of-week, with *, lists (1,15), ranges (1-5),
+  steps (*/15) and names (mon, jan). '0 9 * * 1-5' is weekdays at 09:00, '*/30 * * * *' every
+  half hour, '0 */6 * * *' every six hours, '30 8 * * mon' Mondays at 08:30, '0 0 1 * *' the
+  first of each month. Without --schedule it runs only when someone runs it.
+  --agent <agent>: claude (the default), codex, gemini, opencode or pi.
+  --skip-permissions: Claude Code runs without permission prompts, so the run never waits for
+  the user. Only when the user asked for it.
+  --catch-up: when a scheduled run was missed because Bikube was closed, run it once at the
+  next launch.
+  --disabled: create it with its schedule off.
+  Workflows only run while Bikube is open, and one run of a workflow at a time.
+  Example: bikube workflow create --schedule '0 9 * * 1-5' 'PR sweep' 'Check the open pull requests of this repository with gh. For each with failing checks, notify the user with a button that opens it.'
+  Example: printf 'Review the branch named in the payload against main and notify the user with what you found.' | bikube workflow create 'Review a branch' -
+- bikube workflow enable|disable <workflow>: turns its schedule on or off. bikube workflow
+  delete <workflow> removes it, stopping its run.
+  Example: bikube workflow disable 'PR sweep'
 - board palette list: every command palette row you may run now, one per line.
   Example: board palette list
 - board palette run <label>: runs the palette row with that label (any case), as the user
@@ -166,6 +201,10 @@ characters) saying what you did or what you are waiting for. Do it silently.
   board palette list first to see the labels.
 - Tell the user something they should see or act on later (work ready to test, a failure, a
   decision they must make): board notify, with a button for each next step they may want to run.
+- Do something on a schedule, or later without the user (every morning, every hour, after
+  hours): create a workflow with bikube workflow create --schedule. To hand a task to a fresh
+  agent in the background now, create one without a schedule and start it with bikube workflow
+  run <workflow> '<payload>'.
 - Open Agent setup (the workspace's skills, agents, hooks and settings for Claude Code):
   board palette run 'Agent setup'
 - Run a dev server the user can see, in this workspace:

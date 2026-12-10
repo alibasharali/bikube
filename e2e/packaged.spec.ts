@@ -53,6 +53,8 @@ test('AC4: the unpacked app has an executable board wrapper and the unpacked CLI
   const board = join(resources, 'bin', 'board')
   expect(statSync(board).isFile()).toBe(true)
   expect(() => accessSync(board, constants.X_OK)).not.toThrow()
+  // `bikube`, the same command under the app's name (`bikube workflow ...`).
+  expect(() => accessSync(join(resources, 'bin', 'bikube'), constants.X_OK)).not.toThrow()
   expect(existsSync(join(resources, 'app.asar.unpacked', 'out', 'main', 'board-cli.js'))).toBe(true)
 })
 

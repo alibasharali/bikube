@@ -55,8 +55,8 @@ import {
   type MessageBoardAnswers
 } from './message-board-answer'
 import type { ClaudeUsage } from './claude-usage-types'
-import { answerEvents, isEventCommand, type EventAnswers } from './event-answer'
-import { eventGuide } from './event-guide'
+import { answerWorkflows, isWorkflowCommand, type WorkflowAnswers } from './workflow-answer'
+import { workflowGuide } from './workflow-guide'
 import { orchestratorGuide } from './orchestrator-guide'
 import {
   findPaletteRow,
@@ -198,12 +198,17 @@ export interface OrchestratorAnswers {
   /** Runs an action row exactly as picking it in the palette would (D23). */
   runPalette?: (action: PaletteAction) => void
   /**
-   * The scheduled event whose run the terminal is, with when the run started as text; undefined
-   * for any other terminal. Its `board guide` is the event's.
+   * The workflow whose run the terminal is, with when the run started as text; undefined
+   * for any other terminal. Its `board guide` is the workflow's.
    */
-  eventRun?: (
-    terminalId: string
-  ) => { event: { name: string; prompt: string; schedule: string }; startedAt: string } | undefined
+  workflowRun?: (terminalId: string) =>
+    | {
+        workflow: { name: string; prompt: string; schedule: string }
+        startedAt: string
+        /** What the run was started with; '' for none. */
+        payload: string
+      }
+    | undefined
 }
 
 /** A command that drives the board and the app (#81 D13, D17–D23), from any local terminal (D16). */
@@ -261,10 +266,10 @@ function answerDriving(
   callingCardId = ''
 ): BoardReply {
   if (command.command === 'guide') {
-    // A scheduled event's run gets its own guide: its task, how a run ends, then the reference.
-    const run = answers.eventRun?.(callingCardId)
+    // A workflow's run gets its own guide: its task, how a run ends, then the reference.
+    const run = answers.workflowRun?.(callingCardId)
     if (run) {
-      const output = eventGuide({
+      const output = workflowGuide({
         ...run,
         workspace: workspace.name,
         folder: workspace.directory,
@@ -613,7 +618,7 @@ type AnswerArgs = [
   setShellSession?: (shellId: string, sessionId: string) => void,
   orchestrator?: OrchestratorAnswers,
   messages?: MessageBoardAnswers,
-  events?: EventAnswers
+  workflows?: WorkflowAnswers
 ]
 
 /**
@@ -663,9 +668,9 @@ export function answerBoardCommand(
   if (isMessageBoardCommand(command)) {
     return { ok: false, error: 'board: the message board is not available' }
   }
-  // Answered by `answerBoardRequest` too, with the app's notifications and events.
-  if (isEventCommand(command)) {
-    return { ok: false, error: 'board: notifications and events are not available' }
+  // Answered by `answerBoardRequest` too, with the app's notifications and workflows.
+  if (isWorkflowCommand(command)) {
+    return { ok: false, error: 'board: notifications and workflows are not available' }
   }
   if (command.command === 'workspaces') {
     const listing = workspacesListing(state, calling.id)
@@ -827,13 +832,13 @@ export function answerBoardRequest(...args: AnswerArgs): BoardReply | Promise<Bo
   ) {
     return answerMessageBoard(calling.value, callingCardId, command, args[11] ?? {})
   }
-  // `notify`, `events` and `event` from a local terminal, in its own workspace.
+  // `notify` and `workflow` from a local terminal, in its own workspace.
   if (
-    isEventCommand(command) &&
+    isWorkflowCommand(command) &&
     calling.ok &&
     callingTerminal(calling.value, callingCardId).card.host === undefined
   ) {
-    return answerEvents(calling.value, callingCardId, command, args[12] ?? {})
+    return answerWorkflows(calling.value, callingCardId, command, args[12] ?? {})
   }
   if (
     !isAwaited(command) ||

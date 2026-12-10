@@ -8111,7 +8111,7 @@ button.message-file-open:focus-visible {
 }
 
 /*
- * The bell: every notification agents and scheduled events sent, with the unread count as a badge
+ * The bell: every notification agents and workflows sent, with the unread count as a badge
  * on it. In the title bar's side part, at its right end above Create workspace; with the sidebar
  * collapsed, in the sidebar's rail.
  */
@@ -8436,7 +8436,7 @@ button.message-file-open:focus-visible {
 }
 
 .notification-empty,
-.events-empty {
+.workflows-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -8449,12 +8449,12 @@ button.message-file-open:focus-visible {
 }
 
 .notification-empty p,
-.events-empty p {
+.workflows-empty p {
   margin: 0;
 }
 
 .notification-empty-title,
-.events-empty-title {
+.workflows-empty-title {
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -8466,17 +8466,17 @@ button.message-file-open:focus-visible {
 }
 
 /*
- * The side panel's Events tab: the workspace's scheduled events, one row each: its name with its
+ * The side panel's Events tab: the workspace's workflows, one row each: its name with its
  * switch, run button and menu, its schedule and next run, then its run now or its last result.
  */
-.events-tab {
+.workflows-tab {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2);
 }
 
-.event-rows {
+.workflow-rows {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -8485,7 +8485,7 @@ button.message-file-open:focus-visible {
   list-style: none;
 }
 
-.event-row {
+.workflow-row {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -8496,45 +8496,45 @@ button.message-file-open:focus-visible {
   transition: border-color var(--transition);
 }
 
-.event-row:hover {
+.workflow-row:hover {
   border-color: var(--border-strong);
 }
 
-.event-row[data-state='running'] {
+.workflow-row[data-state='running'] {
   border-color: color-mix(in srgb, var(--pill-working-text) 55%, var(--border));
 }
 
-.event-row[data-state='off'] .event-name,
-.event-row[data-state='off'] .event-schedule-line {
+.workflow-row[data-state='off'] .workflow-name,
+.workflow-row[data-state='off'] .workflow-schedule-line {
   color: var(--text-muted);
 }
 
-.event-row-head {
+.workflow-row-head {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
-.event-state {
+.workflow-state {
   flex: none;
   display: inline-flex;
   color: var(--text-muted);
 }
 
-.event-state-on {
+.workflow-state-on {
   color: var(--accent);
 }
 
-.event-state-running {
+.workflow-state-running {
   color: var(--pill-working-text);
 }
 
-.event-state-running svg {
+.workflow-state-running svg {
   animation: status-icon-spin 1s linear infinite;
 }
 
-.event-name {
+.workflow-name {
   flex: 1;
   min-width: 0;
   padding: 0;
@@ -8551,27 +8551,27 @@ button.message-file-open:focus-visible {
   cursor: pointer;
 }
 
-.event-name:hover {
+.workflow-name:hover {
   text-decoration: underline;
 }
 
-.event-row-actions {
+.workflow-row-actions {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-.event-row-actions .icon-btn {
+.workflow-row-actions .icon-btn {
   width: 24px;
   height: 24px;
 }
 
-.event-switch {
+.workflow-switch {
   margin: 0 var(--space-1) 0 0;
 }
 
-.event-schedule-line {
+.workflow-schedule-line {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -8581,11 +8581,11 @@ button.message-file-open:focus-visible {
   font-size: var(--text-xs);
 }
 
-.event-next-run {
+.workflow-next-run {
   color: var(--text-muted);
 }
 
-.event-last {
+.workflow-last {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -8595,7 +8595,7 @@ button.message-file-open:focus-visible {
 }
 
 /* A run's one-line result, or the running agent's status: under its outcome, cut with an ellipsis. */
-.event-summary {
+.workflow-summary {
   flex: none;
   width: 100%;
   min-width: 0;
@@ -8607,7 +8607,7 @@ button.message-file-open:focus-visible {
   white-space: nowrap;
 }
 
-.event-result {
+.workflow-result {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -8623,11 +8623,11 @@ button.message-file-open:focus-visible {
   text-align: left;
 }
 
-.event-result > svg {
+.workflow-result > svg {
   flex: none;
 }
 
-button.event-result {
+button.workflow-result {
   flex: none;
   flex-wrap: wrap;
   gap: 2px 5px;
@@ -8635,96 +8635,96 @@ button.event-result {
   cursor: pointer;
 }
 
-button.event-result:hover .event-summary {
+button.workflow-result:hover .workflow-summary {
   color: var(--text);
 }
 
-.event-result-none {
+.workflow-result-none {
   padding-left: 20px;
 }
 
-.event-result-word {
+.workflow-result-word {
   flex: none;
   font-weight: 600;
 }
 
-.event-result-time {
+.workflow-result-time {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
 
-.event-result-done > svg,
-.event-result-done .event-result-word {
+.workflow-result-done > svg,
+.workflow-result-done .workflow-result-word {
   color: var(--pill-waiting-text);
 }
 
-.event-result-failed > svg,
-.event-result-failed .event-result-word {
+.workflow-result-failed > svg,
+.workflow-result-failed .workflow-result-word {
   color: var(--danger);
 }
 
-.event-result-timeout > svg,
-.event-result-timeout .event-result-word,
-.event-result-asks > svg,
-.event-result-asks .event-result-word {
+.workflow-result-timeout > svg,
+.workflow-result-timeout .workflow-result-word,
+.workflow-result-asks > svg,
+.workflow-result-asks .workflow-result-word {
   color: var(--pill-question-text);
 }
 
-.event-result-running .event-result-word {
+.workflow-result-running .workflow-result-word {
   color: var(--pill-working-text);
 }
 
-.event-history {
+.workflow-history {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
 
-.event-history-dot {
+.workflow-history-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--border-strong);
 }
 
-.event-history-done {
+.workflow-history-done {
   background: var(--running);
 }
 
-.event-history-failed {
+.workflow-history-failed {
   background: var(--danger);
 }
 
-.event-history-timeout {
+.workflow-history-timeout {
   background: var(--pill-question-text);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .notification-panel,
   .notification-button-spinner,
-  .event-state-running svg {
+  .workflow-state-running svg {
     animation: none;
   }
 }
 
 /* The event dialog: wider, for its prompt; the schedule's controls on one wrapping line. */
-.event-schedule {
+.workflow-schedule {
   margin-inline: 0;
 }
 
-.modal-event {
+.modal-workflow {
   width: min(560px, calc(100vw - 32px));
 }
 
-.event-schedule-row {
+.workflow-schedule-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.event-schedule-inline {
+.workflow-schedule-inline {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -8732,21 +8732,21 @@ button.event-result:hover .event-summary {
   font-size: var(--text-sm);
 }
 
-.event-schedule-inline input[type='number'] {
+.workflow-schedule-inline input[type='number'] {
   width: 64px;
 }
 
-.event-cron {
+.workflow-cron {
   flex: 1;
   min-width: 160px;
   font-family: var(--font-mono) !important;
 }
 
-.event-next {
+.workflow-next {
   font-variant-numeric: tabular-nums;
 }
 
-.event-prompt {
+.workflow-prompt {
   box-sizing: border-box;
   width: 100%;
   min-height: 120px;
@@ -8760,17 +8760,17 @@ button.event-result:hover .event-summary {
   resize: vertical;
 }
 
-.event-prompt[aria-invalid='true'] {
+.workflow-prompt[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
-.event-option {
+.workflow-option {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin-bottom: var(--space-4);
 }
 
-.event-option .field-hint {
+.workflow-option .field-hint {
   margin: 0;
 }

@@ -1,5 +1,5 @@
 /**
- * One JSON file in `<userData>` that is this machine's only (scheduled events, notifications):
+ * One JSON file in `<userData>` that is this machine's only (workflows, notifications):
  * 0600, written to a temporary file and renamed, every read and save passed through `validate`.
  * Plain TS with an injected synchronous fs (the reopen store's), so Vitest drives it.
  */
@@ -13,6 +13,8 @@ export interface LocalFileStoreOptions<T> {
   /** `<userData>`. */
   dir: string
   file: string
+  /** An older name of the file, read while `file` doesn't exist yet. */
+  legacyFile?: string
   /** The value in what was read or sent, anything malformed dropped. */
   validate: (raw: unknown) => T
   fs: ReopenFs
@@ -28,14 +30,17 @@ export class LocalFileStore<T> {
 
   /** The file's value; `validate`'s reading of nothing with no file or an unreadable one. */
   read(): T {
-    const { fs, validate } = this.options
-    try {
-      const stat = fs.statSync(this.path)
-      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return validate(undefined)
-      return validate(JSON.parse(fs.readFileSync(this.path, 'utf8')))
-    } catch {
-      return validate(undefined)
+    const { fs, validate, dir, legacyFile } = this.options
+    for (const path of [this.path, ...(legacyFile ? [join(dir, legacyFile)] : [])]) {
+      try {
+        const stat = fs.statSync(path)
+        if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return validate(undefined)
+        return validate(JSON.parse(fs.readFileSync(path, 'utf8')))
+      } catch {
+        // Missing or unreadable: the older file, if any, else nothing.
+      }
     }
+    return validate(undefined)
   }
 
   /** Replaces the file with `value` as `validate` reads it; false for a failed write. */

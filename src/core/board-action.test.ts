@@ -39,7 +39,7 @@ describe('parseBoardAction', () => {
       ok: true,
       command: { command: 'palette', action: 'run', label: 'Open Settings' }
     })
-    expect(parseBoardAction('event run Nightly')).toMatchObject({ ok: true })
+    expect(parseBoardAction('workflow run Nightly')).toMatchObject({ ok: true })
   })
 
   it('gives create its description from --description', () => {
@@ -64,7 +64,7 @@ describe('parseBoardAction', () => {
     'wait c1',
     'notify again',
     'palette list',
-    'event done ok',
+    'workflow done ok',
     'create --description-file - Todo x',
     'send c1 -',
     'open',

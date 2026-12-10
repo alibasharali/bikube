@@ -12,7 +12,7 @@ import { checkDescription } from './card-description'
 import { checkHost, checkRemoteDirectory } from './ssh-location'
 import { branchProblem } from './worktree-names'
 import { isWorkspaceLogo, type WorkspaceLogoId } from './workspace-logos'
-import { eventRunId } from './events'
+import { workflowRunId } from './workflows'
 import { orchestratorId } from './orchestrator'
 import {
   CLAUDE_STARTUP,
@@ -280,10 +280,10 @@ export interface WorkspaceShell {
    */
   directory?: string
   /**
-   * Only a scheduled event's run: the event's id. Its terminal is a temporary shell with an id
-   * `event:<uuid>`, out of the sidebar until opened and never reopened at launch. Runtime only.
+   * Only a workflow's run: the workflow's id. Its terminal is a temporary shell with an id
+   * `workflow:<uuid>`, out of the sidebar until opened and never reopened at launch. Runtime only.
    */
-  event?: string
+  workflow?: string
   /**
    * Only a notification button's background command: typed as `<command>; exit`, so the terminal
    * ends with it, out of the sidebar until opened and never reopened at launch. Runtime only.
@@ -293,12 +293,12 @@ export interface WorkspaceShell {
 
 /**
  * A temporary shell reopened at launch (#84 D1.3): its old name while free, and its folder; or a
- * scheduled event's run (`event`, the event's id), under the name given while free.
+ * workflow's run (`workflow`, the workflow's id), under the name given while free.
  */
 export interface TemporaryShellOptions {
   name?: string
   directory?: string
-  event?: string
+  workflow?: string
   /** Ends with its command, hidden until opened: a notification button's (checked as a trigger's). */
   background?: boolean
 }
@@ -940,14 +940,14 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     })
     if (!checked.ok) return checked
     const shell: WorkspaceShell = {
-      id: options.event !== undefined ? eventRunId(this.generateId()) : this.generateId(),
+      id: options.workflow !== undefined ? workflowRunId(this.generateId()) : this.generateId(),
       name,
       command: checked.value.command,
       autostart: false,
       type: 'shell',
       temporary: true,
       ...(options.directory !== undefined && { directory: options.directory }),
-      ...(options.event !== undefined && { event: options.event }),
+      ...(options.workflow !== undefined && { workflow: options.workflow }),
       ...(options.background && { background: true as const })
     }
     this.replace({ ...ws, shells: [...ws.shells, shell] })

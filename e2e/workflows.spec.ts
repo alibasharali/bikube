@@ -2,16 +2,16 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EVENT_FIRST_PROMPT } from '../src/core/events'
+import { WORKFLOW_FIRST_PROMPT } from '../src/core/workflows'
 import { backToBoard, expectCardOpen, openTerminal, splitRight } from './card-view'
 import { fakeAgentsHome, type FakeAgentsHome } from './fake-agents'
 import { claudeLogLines } from './fake-claude'
 import { launchApp, newDataDir, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 
-// Scheduled events and the app's notifications: the side panel's Events tab (the dialog and its
-// refusals, Run now starting the fake `claude` in a background terminal with the event's first
-// prompt and guide, its result, Stop, the switch, delete), an event starting by itself when its
+// Scheduled workflows and the app's notifications: the side panel's Workflows tab (the dialog and its
+// refusals, Run now starting the fake `claude` in a background terminal with the workflow's first
+// prompt and guide, its result, Stop, the switch, delete), a workflow starting by itself when its
 // schedule comes due (the page's clock moved on), and `board notify` under the sidebar's bell
 // (the badge, the list, a button's command run in a new background terminal, dismissing, kept
 // across a restart). The fake `claude` runs on the login PATH of a fake home.
@@ -25,7 +25,7 @@ let fake: FakeAgentsHome
 
 test.beforeEach(() => {
   dataDir = newDataDir()
-  root = mkdtempSync(join(tmpdir(), 'bikube-events-'))
+  root = mkdtempSync(join(tmpdir(), 'bikube-workflows-'))
   repo = join(root, 'proj')
   mkdirSync(repo)
   fake = fakeAgentsHome(root)
@@ -61,29 +61,33 @@ const readJson = (file: string): Json | null =>
     ? (JSON.parse(readFileSync(join(dataDir, file), 'utf8')) as Json)
     : null
 
-interface SavedEvent {
+interface SavedWorkflow {
   name: string
   enabled: boolean
+  schedule: string
+  prompt: string
   catchUp?: boolean
   runs: { outcome: string }[]
 }
 
-const savedEvents = (): SavedEvent[] =>
-  Object.values((readJson('bikube-events.json')?.workspaces ?? {}) as Json).flat() as SavedEvent[]
+const savedWorkflows = (): SavedWorkflow[] =>
+  Object.values(
+    (readJson('bikube-workflows.json')?.workspaces ?? {}) as Json
+  ).flat() as SavedWorkflow[]
 const savedNotifications = (): { read: boolean }[] =>
   (readJson('bikube-notifications.json')?.notifications ?? []) as { read: boolean }[]
 
-const eventRow = (name: string): Locator =>
-  page.locator(`[data-testid=event][data-event-name="${name}"]`)
+const workflowRow = (name: string): Locator =>
+  page.locator(`[data-testid=workflow][data-workflow-name="${name}"]`)
 
-/** Adds an event from the Events tab's dialog, on the schedule the dialog opens with. */
-async function addEvent(name: string, prompt: string): Promise<void> {
-  await page.getByTestId('side-panel-tab-events').click()
-  await page.getByTestId('event-add').click()
-  await page.getByTestId('event-name').fill(name)
-  await page.getByTestId('event-prompt').fill(prompt)
-  await page.getByTestId('event-submit').click()
-  await expect(page.getByTestId('event-dialog')).toHaveCount(0)
+/** Adds a workflow from the Workflows tab's dialog, on the schedule the dialog opens with. */
+async function addWorkflow(name: string, prompt: string): Promise<void> {
+  await page.getByTestId('side-panel-tab-workflows').click()
+  await page.getByTestId('workflow-add').click()
+  await page.getByTestId('workflow-name').fill(name)
+  await page.getByTestId('workflow-prompt').fill(prompt)
+  await page.getByTestId('workflow-submit').click()
+  await expect(page.getByTestId('workflow-dialog')).toHaveCount(0)
 }
 
 const terminalFocused = (): Promise<boolean> =>
@@ -100,149 +104,153 @@ async function run(line: string): Promise<void> {
 
 const sidebarTitles = (): Locator => page.getByTestId('workspace-terminal-title')
 
-test('an event is set up in the Events tab, runs in the background and shows its result', async () => {
+test('a workflow is set up in the Workflows tab, runs in the background and shows its result', async () => {
   const hookLog = join(root, 'hook.txt')
   await launch({ FAKE_CLAUDE_HOOK_LOG: hookLog })
   await createWorkspace()
-  await page.getByTestId('side-panel-tab-events').click()
-  await expect(page.getByTestId('events-empty')).toContainText('No events yet.')
+  await page.getByTestId('side-panel-tab-workflows').click()
+  await expect(page.getByTestId('workflows-empty')).toContainText('No workflows yet.')
 
   // The dialog refuses a missing name, a bad cron expression and a missing prompt.
-  await page.getByTestId('event-add').click()
-  await page.getByTestId('event-submit').click()
-  await expect(page.getByTestId('event-error-name')).toHaveText('Name is required')
-  await page.getByTestId('event-name').fill('Nightly')
-  await page.getByTestId('event-schedule-kind').selectOption('cron')
-  await page.getByTestId('event-schedule-cron').fill('61 * * * *')
-  await expect(page.getByTestId('event-error-schedule')).toHaveText('"61" is not a valid minute')
-  await page.getByTestId('event-schedule-kind').selectOption('daily')
-  await expect(page.getByTestId('event-next')).toContainText('Next:')
-  await page.getByTestId('event-submit').click()
-  await expect(page.getByTestId('event-error-prompt')).toHaveText('A prompt is required')
-  await page.getByTestId('event-prompt').fill('Say hello to the reviewer.')
-  await page.getByTestId('event-submit').click()
-  await expect(page.getByTestId('event-dialog')).toHaveCount(0)
+  await page.getByTestId('workflow-add').click()
+  await page.getByTestId('workflow-submit').click()
+  await expect(page.getByTestId('workflow-error-name')).toHaveText('Name is required')
+  await page.getByTestId('workflow-name').fill('Nightly')
+  await page.getByTestId('workflow-schedule-kind').selectOption('cron')
+  await page.getByTestId('workflow-schedule-cron').fill('61 * * * *')
+  await expect(page.getByTestId('workflow-error-schedule')).toHaveText('"61" is not a valid minute')
+  await page.getByTestId('workflow-schedule-kind').selectOption('daily')
+  await expect(page.getByTestId('workflow-next')).toContainText('Next:')
+  await page.getByTestId('workflow-submit').click()
+  await expect(page.getByTestId('workflow-error-prompt')).toHaveText('A prompt is required')
+  await page.getByTestId('workflow-prompt').fill('Say hello to the reviewer.')
+  await page.getByTestId('workflow-submit').click()
+  await expect(page.getByTestId('workflow-dialog')).toHaveCount(0)
 
-  const row = eventRow('Nightly')
+  const row = workflowRow('Nightly')
   await expect(row).toHaveAttribute('data-state', 'on')
-  await expect(row.getByTestId('event-schedule')).toContainText('Every day at 09:00')
-  await expect(row.getByTestId('event-next-run')).toContainText('next in')
-  await expect(row.getByTestId('event-result')).toHaveText('Never ran')
-  expect(savedEvents()).toMatchObject([
+  await expect(row.getByTestId('workflow-schedule')).toContainText('Every day at 09:00')
+  await expect(row.getByTestId('workflow-next-run')).toContainText('next in')
+  await expect(row.getByTestId('workflow-result')).toHaveText('Never ran')
+  expect(savedWorkflows()).toMatchObject([
     { name: 'Nightly', schedule: '0 9 * * *', agent: 'claude', enabled: true, runs: [] }
   ])
 
-  // Run now: the fake claude starts in the background with the event's first prompt, and its
-  // SessionStart hook prints the event's guide with the prompt.
-  await row.getByTestId('event-run').click()
+  // Run now: the fake claude starts in the background with the workflow's first prompt, and its
+  // SessionStart hook prints the workflow's guide with the prompt.
+  await row.getByTestId('workflow-run').click()
   await expect(row).toHaveAttribute('data-state', 'running')
-  await expect(page.getByTestId('events-running')).toHaveText('1')
+  await expect(page.getByTestId('workflows-running')).toHaveText('1')
   await expect
     .poll(() => claudeLogLines(fake.log).at(-1) ?? '')
     .toMatch(
       new RegExp(
-        `--session-id [0-9a-f-]{36} ${EVENT_FIRST_PROMPT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+        `--session-id [0-9a-f-]{36} ${WORKFLOW_FIRST_PROMPT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
       )
     )
   await expect
     .poll(() => (existsSync(hookLog) ? readFileSync(hookLog, 'utf8') : ''))
     .toContain('## This run\n\nSay hello to the reviewer.\n')
-  expect(readFileSync(hookLog, 'utf8')).toContain('the scheduled event "Nightly"')
+  expect(readFileSync(hookLog, 'utf8')).toContain('the workflow "Nightly"')
   // In the background: no row in the sidebar tree until it is opened.
   await expect(sidebarTitles()).toHaveCount(0)
 
   // Its name opens its terminal while it runs; the agent ending reports the run done.
-  await row.getByTestId('event-open').click()
-  await expectCardOpen(page, 'Event: Nightly')
-  await expect(sidebarTitles()).toHaveText(['Event: Nightly'])
+  await row.getByTestId('workflow-open').click()
+  await expectCardOpen(page, 'Workflow: Nightly')
+  await expect(sidebarTitles()).toHaveText(['Workflow: Nightly'])
   await run('go on')
-  await expect(row.getByTestId('event-result')).toHaveAttribute('data-outcome', 'done')
-  await expect(row.getByTestId('event-result')).toContainText('Done')
-  await expect(page.getByTestId('events-running')).toHaveCount(0)
-  await expect.poll(() => savedEvents()[0]?.runs?.[0]?.outcome).toBe('done')
+  await expect(row.getByTestId('workflow-result')).toHaveAttribute('data-outcome', 'done')
+  await expect(row.getByTestId('workflow-result')).toContainText('Done')
+  await expect(page.getByTestId('workflows-running')).toHaveCount(0)
+  await expect.poll(() => savedWorkflows()[0]?.runs?.[0]?.outcome).toBe('done')
   await backToBoard(page)
 
   // The switch turns its schedule off; Run now still runs it, and Stop ends that run.
-  await row.getByTestId('event-enabled').uncheck({ force: true })
-  await expect(row.getByTestId('event-next-run')).toHaveText('Off')
-  await expect.poll(() => savedEvents()[0]?.enabled).toBe(false)
-  await row.getByTestId('event-run').click()
+  await row.getByTestId('workflow-enabled').uncheck({ force: true })
+  await expect(row.getByTestId('workflow-next-run')).toHaveText('Off')
+  await expect.poll(() => savedWorkflows()[0]?.enabled).toBe(false)
+  await row.getByTestId('workflow-run').click()
   await expect(row).toHaveAttribute('data-state', 'running')
-  await row.getByTestId('event-stop').click()
-  await expect(row.getByTestId('event-result')).toHaveAttribute('data-outcome', 'stopped')
-  await expect(row.getByTestId('event-history').locator('.event-history-dot')).toHaveCount(2)
+  await row.getByTestId('workflow-stop').click()
+  await expect(row.getByTestId('workflow-result')).toHaveAttribute('data-outcome', 'stopped')
+  await expect(row.getByTestId('workflow-history').locator('.workflow-history-dot')).toHaveCount(2)
   // A stopped run that failed nothing sends no notification.
   await expect(page.getByTestId('notification-badge')).toHaveCount(0)
 
   // Edit keeps its runs; Delete removes it.
-  await row.getByTestId('event-menu').click()
-  await page.getByTestId('event-menu-edit').click()
-  await expect(page.getByTestId('event-prompt')).toHaveValue('Say hello to the reviewer.')
-  await page.getByTestId('event-name').fill('Morning check')
-  await page.getByTestId('event-submit').click()
-  const renamed = eventRow('Morning check')
-  await expect(renamed.getByTestId('event-result')).toHaveAttribute('data-outcome', 'stopped')
-  await renamed.getByTestId('event-menu').click()
-  await page.getByTestId('event-menu-delete').click()
+  await row.getByTestId('workflow-menu').click()
+  await page.getByTestId('workflow-menu-edit').click()
+  await expect(page.getByTestId('workflow-prompt')).toHaveValue('Say hello to the reviewer.')
+  await page.getByTestId('workflow-name').fill('Morning check')
+  await page.getByTestId('workflow-submit').click()
+  const renamed = workflowRow('Morning check')
+  await expect(renamed.getByTestId('workflow-result')).toHaveAttribute('data-outcome', 'stopped')
+  await renamed.getByTestId('workflow-menu').click()
+  await page.getByTestId('workflow-menu-delete').click()
   await page.getByTestId('confirm-delete').click()
-  await expect(page.getByTestId('events-empty')).toBeVisible()
-  await expect.poll(savedEvents).toEqual([])
+  await expect(page.getByTestId('workflows-empty')).toBeVisible()
+  await expect.poll(savedWorkflows).toEqual([])
 })
 
 test('a run that fails or asks tells the user under the bell; a turn that ends is done', async () => {
   await launch()
   await createWorkspace()
-  await addEvent('Sweep', 'Review the pull requests.')
-  const row = eventRow('Sweep')
+  await addWorkflow('Sweep', 'Review the pull requests.')
+  const row = workflowRow('Sweep')
 
   // From an extra pane of the run's terminal, as the agent's own `board` calls would come.
-  await row.getByTestId('event-run').click()
-  await row.getByTestId('event-open').click()
-  await expectCardOpen(page, 'Event: Sweep')
+  await row.getByTestId('workflow-run').click()
+  await row.getByTestId('workflow-open').click()
+  await expectCardOpen(page, 'Workflow: Sweep')
   await splitRight(page)
   await expect(page.getByTestId('pane')).toHaveCount(2)
   await run(`board status . 'Checking 3 pull requests'`)
-  await expect(row.getByTestId('event-summary')).toHaveText('Checking 3 pull requests')
-  await run(`board event failed 'gh is not logged in'`)
-  await expect(row.getByTestId('event-result')).toHaveAttribute('data-outcome', 'failed')
-  await expect(row.getByTestId('event-summary')).toHaveText('gh is not logged in')
+  await expect(row.getByTestId('workflow-summary')).toHaveText('Checking 3 pull requests')
+  await run(`board workflow failed 'gh is not logged in'`)
+  await expect(row.getByTestId('workflow-result')).toHaveAttribute('data-outcome', 'failed')
+  await expect(row.getByTestId('workflow-summary')).toHaveText('gh is not logged in')
   await expect(page.getByTestId('notification-badge')).toHaveText('1')
   // Reporting again is refused: the run is over.
-  await run('board event done again 2>/dev/null; echo "code $?"')
+  await run('board workflow done again 2>/dev/null; echo "code $?"')
   await page.getByTestId('notification-bell').click()
   const failed = page.getByTestId('notification').first()
   await expect(failed).toHaveAttribute('data-tone', 'error')
-  await expect(failed.getByTestId('notification-title')).toHaveText('Event failed: Sweep')
+  await expect(failed.getByTestId('notification-title')).toHaveText('Workflow failed: Sweep')
   await expect(failed.getByTestId('notification-body')).toHaveText('gh is not logged in')
   await page.getByTestId('notification-clear').click()
   await page.keyboard.press('Escape')
   await backToBoard(page)
 
   // The next run asks something: one notification, with the terminal a click away.
-  await row.getByTestId('event-run').click()
+  await row.getByTestId('workflow-run').click()
   await expect(row).toHaveAttribute('data-state', 'running')
-  await row.getByTestId('event-open').click()
+  await row.getByTestId('workflow-open').click()
   await expect(page.getByTestId('pane')).toHaveCount(1)
   await splitRight(page)
   await expect(page.getByTestId('pane')).toHaveCount(2)
   await run('board activity . question')
-  await expect(row.getByTestId('event-result')).toHaveAttribute('data-outcome', 'question')
+  await expect(row.getByTestId('workflow-result')).toHaveAttribute('data-outcome', 'question')
   await expect(page.getByTestId('notification-badge')).toHaveText('1')
   await run('board activity . working; board activity . question')
   await expect(page.getByTestId('notification-badge')).toHaveText('1')
   await backToBoard(page)
   await page.getByTestId('notification-bell').click()
   const asks = page.getByTestId('notification').first()
-  await expect(asks.getByTestId('notification-title')).toHaveText('Event needs your answer: Sweep')
+  await expect(asks.getByTestId('notification-title')).toHaveText(
+    'Workflow needs your answer: Sweep'
+  )
   await asks.getByTestId('notification-open-terminal').click()
   await expect(page.getByTestId('notification-panel')).toHaveCount(0)
   await expect(page.getByTestId('pane')).toHaveCount(2)
 
   // Its turn ending (Claude Code's Stop hook sets waiting) ends the run, its status the result.
   await run(`board status . 'All 3 reviewed'; board activity . waiting`)
-  await expect(row.getByTestId('event-result')).toHaveAttribute('data-outcome', 'done')
-  await expect(row.getByTestId('event-summary')).toHaveText('All 3 reviewed')
-  await expect.poll(() => savedEvents()[0]?.runs.map((r) => r.outcome)).toEqual(['done', 'failed'])
+  await expect(row.getByTestId('workflow-result')).toHaveAttribute('data-outcome', 'done')
+  await expect(row.getByTestId('workflow-summary')).toHaveText('All 3 reviewed')
+  await expect
+    .poll(() => savedWorkflows()[0]?.runs.map((r) => r.outcome))
+    .toEqual(['done', 'failed'])
 })
 
 test('a button runs in the background, in a shown terminal, or as a Bikube action', async () => {
@@ -295,18 +303,90 @@ test('a button runs in the background, in a shown terminal, or as a Bikube actio
   await expect(sidebarTitles()).toHaveText(['Terminal 1', 'Terminal 2'])
 })
 
-test('an event starts by itself when its schedule comes due, and comes back after a restart', async () => {
+test('bikube workflow creates, lists and runs a workflow with a payload from any terminal', async () => {
+  const hookLog = join(root, 'hook.txt')
+  await launch({ FAKE_CLAUDE_HOOK_LOG: hookLog })
+  await createWorkspace()
+  await page.getByTestId('side-panel-tab-workflows').click()
+  await openTerminal(page)
+  const out = join(root, 'out.txt')
+  await run(
+    `bikube workflow create --schedule '0 9 * * 1-5' --catch-up 'PR sweep' 'Check the pull requests.' > ${out}`
+  )
+  await run(
+    `printf 'Review the branch in the payload.' | bikube workflow create 'Review a branch' - >> ${out}`
+  )
+  // A bad schedule and a taken name are refused with the reason.
+  await run(`bikube workflow create --schedule '61 * * * *' 'Bad' 'x' 2>> ${out}`)
+  await run(`board workflow create 'pr SWEEP' 'x' 2>> ${out}`)
+  await expect
+    .poll(() => (existsSync(out) ? readFileSync(out, 'utf8') : ''))
+    .toMatch(
+      /^[0-9a-f-]{36} PR sweep\n[0-9a-f-]{36} Review a branch\nboard: "61" is not a valid minute\nboard: A workflow with this name already exists\n$/
+    )
+  expect(savedWorkflows()).toMatchObject([
+    { name: 'PR sweep', schedule: '0 9 * * 1-5', catchUp: true, enabled: true },
+    { name: 'Review a branch', schedule: '', prompt: 'Review the branch in the payload.' }
+  ])
+  // Both show in the Workflows tab; the one without a schedule has no switch.
+  await expect(workflowRow('PR sweep').getByTestId('workflow-schedule')).toContainText(
+    'Weekdays at 09:00'
+  )
+  const review = workflowRow('Review a branch')
+  await expect(review.getByTestId('workflow-schedule')).toContainText('On demand')
+  await expect(review.getByTestId('workflow-enabled')).toHaveCount(0)
+
+  // Run with a payload: the run's guide hands it to the agent with the prompt.
+  await run(`bikube workflow 'review a branch' run 'fix-login' > ${out}`)
+  await expect(review).toHaveAttribute('data-state', 'running')
+  await expect
+    .poll(() => (existsSync(hookLog) ? readFileSync(hookLog, 'utf8') : ''))
+    .toContain('## This run\n\nReview the branch in the payload.\n')
+  const guide = readFileSync(hookLog, 'utf8')
+  expect(guide).toContain('## Payload\n\nWhoever started this run')
+  expect(guide).toContain('\n\nfix-login\n')
+  expect(guide).toContain('It has no schedule')
+  expect(readFileSync(out, 'utf8')).toBe('Review a branch started\n')
+  // One run at a time; list and show print it; disable and delete change it.
+  await run(`bikube workflow run 'Review a branch' 2> ${out}; bikube workflow list >> ${out}`)
+  await expect
+    .poll(() => readFileSync(out, 'utf8'))
+    .toMatch(
+      /^board: "Review a branch" is already running\n\S+ {2}PR sweep {2}\[0 9 \* \* 1-5\] {2}on {2}never ran\n\S+ {2}Review a branch {2}\[no schedule\] {2}running {2}never ran\n$/
+    )
+  await review.getByTestId('workflow-stop').click()
+  // The click took the keyboard out of the terminal.
+  await page.getByTestId('card-view').getByTestId('terminal').first().click()
+  await run(`bikube workflow disable 'PR sweep'; bikube workflow delete 'Review a branch'`)
+  await expect(workflowRow('PR sweep')).toHaveAttribute('data-state', 'off')
+  await expect(review).toHaveCount(0)
+  await run(`bikube workflow show 'PR sweep' > ${out}`)
+  await expect
+    .poll(() => readFileSync(out, 'utf8'))
+    .toContain('enabled: false\nskip permissions: false\ncatch up at launch: true\n')
+
+  // From the tab: Run with payload… hands the typed text to the run.
+  await backToBoard(page)
+  await workflowRow('PR sweep').getByTestId('workflow-menu').click()
+  await page.getByTestId('workflow-menu-run-with').click()
+  await page.getByTestId('workflow-run-payload').fill('Only PR 412')
+  await page.getByTestId('workflow-run-submit').click()
+  await expect(workflowRow('PR sweep')).toHaveAttribute('data-state', 'running')
+  await expect.poll(() => readFileSync(hookLog, 'utf8')).toContain('\n\nOnly PR 412\n')
+})
+
+test('a workflow starts by itself when its schedule comes due, and comes back after a restart', async () => {
   await launch()
   await page.clock.install()
   await createWorkspace()
-  await addEvent('Every hour', 'Check the build.')
-  const row = eventRow('Every hour')
-  await page.getByTestId('event-menu').click()
-  await page.getByTestId('event-menu-edit').click()
-  await page.getByTestId('event-schedule-kind').selectOption('minutes')
-  await page.getByTestId('event-schedule-minutes').selectOption('1')
-  await page.getByTestId('event-submit').click()
-  await expect(row.getByTestId('event-schedule')).toContainText('Every minute')
+  await addWorkflow('Every hour', 'Check the build.')
+  const row = workflowRow('Every hour')
+  await page.getByTestId('workflow-menu').click()
+  await page.getByTestId('workflow-menu-edit').click()
+  await page.getByTestId('workflow-schedule-kind').selectOption('minutes')
+  await page.getByTestId('workflow-schedule-minutes').selectOption('1')
+  await page.getByTestId('workflow-submit').click()
+  await expect(row.getByTestId('workflow-schedule')).toContainText('Every minute')
   await expect(row).toHaveAttribute('data-state', 'on')
   expect(claudeLogLines(fake.log)).toEqual([])
 
@@ -321,50 +401,52 @@ test('an event starts by itself when its schedule comes due, and comes back afte
 
   await app?.close()
   await launch()
-  await page.getByTestId('side-panel-tab-events').click()
-  await expect(eventRow('Every hour').getByTestId('event-schedule')).toContainText('Every minute')
+  await page.getByTestId('side-panel-tab-workflows').click()
+  await expect(workflowRow('Every hour').getByTestId('workflow-schedule')).toContainText(
+    'Every minute'
+  )
   // The run the quit ended starts no terminal again by itself.
-  await expect(eventRow('Every hour')).toHaveAttribute('data-state', 'on')
+  await expect(workflowRow('Every hour')).toHaveAttribute('data-state', 'on')
 })
 
-test('an event set to catch up runs once at launch when its time passed while Bikube was closed', async () => {
+test('a workflow set to catch up runs once at launch when its time passed while Bikube was closed', async () => {
   await launch()
   await createWorkspace()
   // Every hour, at the minute five minutes ago: missed by a ten-minute gap, then an hour away.
   const hourly = `${new Date(Date.now() - 300_000).getMinutes()} * * * *`
-  await addEvent('Catch up', 'Check the build.')
-  await addEvent('No catch up', 'Check the build.')
+  await addWorkflow('Catch up', 'Check the build.')
+  await addWorkflow('No catch up', 'Check the build.')
   for (const name of ['Catch up', 'No catch up']) {
-    await eventRow(name).getByTestId('event-menu').click()
-    await page.getByTestId('event-menu-edit').click()
-    await page.getByTestId('event-schedule-kind').selectOption('cron')
-    await page.getByTestId('event-schedule-cron').fill(hourly)
-    if (name === 'Catch up') await page.getByTestId('event-catch-up').check()
-    await page.getByTestId('event-submit').click()
-    await expect(page.getByTestId('event-dialog')).toHaveCount(0)
+    await workflowRow(name).getByTestId('workflow-menu').click()
+    await page.getByTestId('workflow-menu-edit').click()
+    await page.getByTestId('workflow-schedule-kind').selectOption('cron')
+    await page.getByTestId('workflow-schedule-cron').fill(hourly)
+    if (name === 'Catch up') await page.getByTestId('workflow-catch-up').check()
+    await page.getByTestId('workflow-submit').click()
+    await expect(page.getByTestId('workflow-dialog')).toHaveCount(0)
   }
-  expect(savedEvents().map((e) => e.catchUp)).toEqual([true, undefined])
+  expect(savedWorkflows().map((e) => e.catchUp)).toEqual([true, undefined])
   await app?.close()
   expect(claudeLogLines(fake.log)).toEqual([])
 
-  // As if Bikube had been closed for ten minutes: only the event set to catch up runs, once.
-  const path = join(dataDir, 'bikube-events.json')
+  // As if Bikube had been closed for ten minutes: only the workflow set to catch up runs, once.
+  const path = join(dataDir, 'bikube-workflows.json')
   const file = JSON.parse(readFileSync(path, 'utf8')) as { lastSeen: number }
   expect(file.lastSeen).toBeGreaterThan(Date.now() - 60_000)
   writeFileSync(path, JSON.stringify({ ...file, lastSeen: Date.now() - 600_000 }))
   await launch()
-  await page.getByTestId('side-panel-tab-events').click()
-  await expect(eventRow('Catch up')).toHaveAttribute('data-state', 'running')
+  await page.getByTestId('side-panel-tab-workflows').click()
+  await expect(workflowRow('Catch up')).toHaveAttribute('data-state', 'running')
   await expect.poll(() => claudeLogLines(fake.log).length).toBe(1)
-  await expect(eventRow('No catch up')).toHaveAttribute('data-state', 'on')
-  await eventRow('Catch up').getByTestId('event-stop').click()
+  await expect(workflowRow('No catch up')).toHaveAttribute('data-state', 'on')
+  await workflowRow('Catch up').getByTestId('workflow-stop').click()
   await app?.close()
 
   // Opened again right away: nothing was missed.
   await launch()
-  await page.getByTestId('side-panel-tab-events').click()
+  await page.getByTestId('side-panel-tab-workflows').click()
   await page.waitForTimeout(3500)
-  await expect(eventRow('Catch up')).toHaveAttribute('data-state', 'on')
+  await expect(workflowRow('Catch up')).toHaveAttribute('data-state', 'on')
   expect(claudeLogLines(fake.log)).toHaveLength(1)
 })
 

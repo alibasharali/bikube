@@ -54,9 +54,13 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board notify [--tone info|success|warning|error]
                     [--button <label> <command>]... [--button-show <label> <command>]...
                     [--button-board <label> <board command>]... <title> [<message>|-]
-       board events [--json]
-       board event run <event>
-       board event done|failed [<result>]
+       board workflow list [--json]
+       board workflow show <workflow>
+       board workflow run <workflow> [<payload>|-]
+       board workflow create [--schedule <cron>] [--agent <agent>] [--skip-permissions]
+                             [--catch-up] [--disabled] <name> <prompt>|-
+       board workflow enable|disable|delete <workflow>
+       board workflow done|failed [<result>]
 
   workspaces   every workspace in sidebar order: id, name, local or ssh <host>, directory;
                * marks this card's
@@ -110,11 +114,27 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
                --button-show runs it in a new terminal shown to the user, which stays open
                (a dev server, something to watch); --button-board runs a board command in
                Bikube itself, with no terminal: create (with --description <text>), rename,
-               move, start, open, close, send, terminal, palette run or event run, e.g.
+               move, start, open, close, send, terminal, palette run or workflow run, e.g.
                --button-board 'Open the card' 'open <card id>'
-  events       this workspace's scheduled events: id, name, schedule, state and last run
-  event run    runs a scheduled event now, by its id or name
-  event done   from a scheduled event's run only: reports the run finished (or failed) with a
+  workflow     this workspace's workflows: prompts an agent runs unattended, in a new session
+               in a background terminal, started by a schedule, by the user or by this
+               command. bikube workflow ... is the same command
+    list       every workflow: id, name, schedule, state and last run
+    show       one workflow's settings and prompt
+    run        starts a run now, by the workflow's id or name; <payload> (- reads stdin) is
+               text handed to that run's agent with the prompt: what to work on this time
+    create     a new workflow, and prints its id. <prompt> (- reads stdin) is what the agent
+               does each run. --schedule is a five-field cron expression in local time
+               (minute hour day month weekday, e.g. '0 9 * * 1-5' weekdays at 09:00,
+               '*/30 * * * *' every half hour); without it the workflow runs only on demand.
+               --agent is claude (the default), codex, gemini, opencode or pi.
+               --skip-permissions runs Claude Code without permission prompts. --catch-up
+               runs it once at launch when a scheduled run was missed while Bikube was
+               closed. --disabled creates it with its schedule off
+    enable, disable
+               turn its schedule on or off; delete removes it, stopping its run
+    done, failed
+               from a workflow's run only: reports the run finished (or failed) with a
                one-line result, and ends the run
 `
 
@@ -200,12 +220,30 @@ export type BoardCommand =
       tone?: NotificationTone
       buttons?: NotificationButton[]
     }
-  /** Lists the calling terminal's workspace's scheduled events. */
-  | { command: 'events'; format: ListFormat }
-  /** A scheduled event's run reporting its end, with a one-line result ('' for none). */
-  | { command: 'event'; action: 'done' | 'failed'; text: string }
-  /** Runs the scheduled event `name` (its id or name) of the calling terminal's workspace now. */
-  | { command: 'event'; action: 'run'; name: string }
+  /** Lists the calling terminal's workspace's workflows. */
+  | { command: 'workflow'; action: 'list'; format: ListFormat }
+  /** Prints one workflow (its id or name) with its prompt. */
+  | { command: 'workflow'; action: 'show'; workflow: string }
+  /** Starts a run of the workflow now, with an optional payload for that run. */
+  | { command: 'workflow'; action: 'run'; workflow: string; payload?: string }
+  /** A workflow's run reporting its end, with a one-line result ('' for none). */
+  | { command: 'workflow'; action: 'done' | 'failed'; text: string }
+  /** A new workflow in the calling terminal's workspace, checked by `checkWorkflow`. */
+  | {
+      command: 'workflow'
+      action: 'create'
+      name: string
+      prompt: string
+      /** A cron expression; absent for a workflow run only on demand. */
+      schedule?: string
+      agent?: BoardAgent
+      skipPermissions?: true
+      catchUp?: true
+      /** Created with its schedule off. */
+      disabled?: true
+    }
+  /** Turns a workflow's schedule on or off, or removes it. */
+  | { command: 'workflow'; action: 'enable' | 'disable' | 'delete'; workflow: string }
   /** Prints the calling terminal's workspace's message board (#85 D7, D8). */
   | {
       command: 'messages'
@@ -262,6 +300,15 @@ export type BoardArgs =
    */
   | { kind: 'post'; postKind?: string; files: string[]; text?: string; stdin?: true }
   /**
+   * `board workflow run <w> -` and `board workflow create <name> -`: the client reads stdin into
+   * `field` of `command`, then sends it.
+   */
+  | {
+      kind: 'workflowStdin'
+      field: 'payload' | 'prompt'
+      command: Extract<BoardCommand, { command: 'workflow'; action: 'run' | 'create' }>
+    }
+  /**
    * `board notify`: the client reads stdin for a `-` message (`stdin`), checks the notification,
    * then sends it; `tone` is the `--tone` as typed.
    */
@@ -316,6 +363,10 @@ interface Options {
   worktree?: true
   show?: true
   kind?: string
+  schedule?: string
+  skipPermissions?: true
+  catchUp?: true
+  disabled?: true
   tone?: string
   buttons?: NotificationButton[]
   files?: string[]
@@ -336,6 +387,10 @@ function splitOptions(
 ): { options: Options; operands: string[] } | null {
   const valued: Record<string, keyof Options> = {}
   if (TAKES_WORKSPACE.has(name)) valued['--workspace'] = 'workspace'
+  if (name === 'workflow') {
+    valued['--agent'] = 'agent'
+    valued['--schedule'] = 'schedule'
+  }
   if (name === 'create') {
     valued['--agent'] = 'agent'
     valued['--description-file'] = 'descriptionFile'
@@ -347,7 +402,7 @@ function splitOptions(
   if (name === 'post') valued['--kind'] = 'kind'
   if (name === 'notify') valued['--tone'] = 'tone'
   const takesJson =
-    name === 'list' || name === 'workspaces' || name === 'messages' || name === 'events'
+    name === 'list' || name === 'workspaces' || name === 'messages' || name === 'workflow'
   // `board messages`' flags (#85 D7, D8).
   // `--guide` is hidden: the SessionStart hook's (#85 D21), not in the usage text.
   const flags: Record<string, 'all' | 'allTime' | 'new' | 'guide'> =
@@ -401,6 +456,12 @@ function splitOptions(
       options.worktree = true
       continue
     }
+    if (name === 'workflow' && arg in WORKFLOW_FLAGS) {
+      const key = WORKFLOW_FLAGS[arg]
+      if (options[key]) return null
+      options[key] = true
+      continue
+    }
     if (name === 'terminal' && arg === '--show') {
       if (options.show) return null
       options.show = true
@@ -433,8 +494,19 @@ const KNOWN_OPTIONS = new Set([
   '--tone',
   '--button',
   '--button-show',
-  '--button-board'
+  '--button-board',
+  '--schedule',
+  '--skip-permissions',
+  '--catch-up',
+  '--disabled'
 ])
+
+/** `board workflow create`'s flags. */
+const WORKFLOW_FLAGS: Record<string, 'skipPermissions' | 'catchUp' | 'disabled'> = {
+  '--skip-permissions': 'skipPermissions',
+  '--catch-up': 'catchUp',
+  '--disabled': 'disabled'
+}
 
 /** `board notify`'s button options and how each one's button runs. */
 const BUTTON_OPTIONS: Record<string, ButtonMode | undefined> = {
@@ -490,19 +562,7 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
       buttons: options.buttons ?? []
     }
   }
-  if (name === 'events' && operands.length === 0) {
-    return { kind: 'command', command: { command: 'events', format } }
-  }
-  if (name === 'event') {
-    const [action, value] = operands
-    if ((action === 'done' || action === 'failed') && operands.length <= 2) {
-      return { kind: 'command', command: { command: 'event', action, text: value ?? '' } }
-    }
-    if (action === 'run' && operands.length === 2) {
-      return { kind: 'command', command: { command: 'event', action: 'run', name: value } }
-    }
-    return USAGE
-  }
+  if (name === 'workflow') return parseWorkflowArgs(operands, options, format)
   if (name === 'description' && operands.length === 1) {
     return { kind: 'command', command: { command: 'description', card: operands[0], ...where } }
   }
@@ -549,6 +609,77 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
   if (name === 'files') return { kind: 'changedFiles', card, path: value }
   if (name === 'describe') return { kind: 'descriptionFile', card, path: value, ...where }
   return USAGE
+}
+
+/**
+ * `board workflow <action> ...` (`bikube workflow ...` is the same): the action first, or after
+ * the workflow it names (`workflow <workflow> run`). Only `create` takes options, only `list`
+ * `--json`.
+ */
+function parseWorkflowArgs(
+  operands: readonly string[],
+  options: Options,
+  format: ListFormat
+): BoardArgs {
+  const ACTIONS = ['list', 'show', 'run', 'create', 'enable', 'disable', 'delete', 'done', 'failed']
+  let [action, ...rest] = operands
+  // `workflow <workflow> run [<payload>]`, as well as `workflow run <workflow> [<payload>]`.
+  if (!ACTIONS.includes(action) && ACTIONS.includes(rest[0])) {
+    ;[action, rest] = [rest[0], [operands[0], ...rest.slice(1)]]
+  }
+  const creating = action === 'create'
+  const createOnly =
+    options.agent !== undefined ||
+    options.schedule !== undefined ||
+    options.skipPermissions ||
+    options.catchUp ||
+    options.disabled
+  if ((createOnly && !creating) || (options.json && action !== 'list')) return USAGE
+  const command = 'workflow' as const
+  switch (action) {
+    case 'list':
+      return rest.length === 0 ? { kind: 'command', command: { command, action, format } } : USAGE
+    case 'show':
+    case 'enable':
+    case 'disable':
+    case 'delete':
+      return rest.length === 1
+        ? { kind: 'command', command: { command, action, workflow: rest[0] } }
+        : USAGE
+    case 'done':
+    case 'failed':
+      return rest.length <= 1
+        ? { kind: 'command', command: { command, action, text: rest[0] ?? '' } }
+        : USAGE
+    case 'run': {
+      if (rest.length < 1 || rest.length > 2) return USAGE
+      const [workflow, payload] = rest
+      const run = { command, action, workflow }
+      if (payload === '-') return { kind: 'workflowStdin', field: 'payload', command: run }
+      return { kind: 'command', command: payload ? { ...run, payload } : run }
+    }
+    case 'create': {
+      if (rest.length !== 2) return USAGE
+      if (options.agent !== undefined && !isBoardAgent(options.agent)) return USAGE
+      const [name, prompt] = rest
+      const create = {
+        command,
+        action,
+        name,
+        prompt,
+        ...(options.schedule !== undefined && { schedule: options.schedule }),
+        ...(options.agent !== undefined && { agent: options.agent as BoardAgent }),
+        ...(options.skipPermissions && { skipPermissions: true as const }),
+        ...(options.catchUp && { catchUp: true as const }),
+        ...(options.disabled && { disabled: true as const })
+      }
+      return prompt === '-'
+        ? { kind: 'workflowStdin', field: 'prompt', command: create }
+        : { kind: 'command', command: create }
+    }
+    default:
+      return USAGE
+  }
 }
 
 /**

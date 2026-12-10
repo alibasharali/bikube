@@ -74,6 +74,12 @@ export const LOCAL_CLAUDE_INSTRUCTION =
   `user (a dev server), and --button-board '<label>' '<board command>' runs a board command in ` +
   `Bikube itself, for example --button-board 'Create the card' "create Todo 'Fix the flaky test'" ` +
   'or open, close or move with a card id. ' +
+  'When the user asks for something to happen on a schedule or unattended (every morning, ' +
+  'every hour), make a Bikube workflow: bikube workflow create --schedule ' +
+  `'<minute hour day month weekday>' '<name>' '<prompt for the agent of each run>' (for example ` +
+  `--schedule '0 9 * * 1-5' for weekdays at 09:00; no --schedule for one run only on demand). ` +
+  `bikube workflow list shows them, and bikube workflow run '<name>' '<payload>' starts a run ` +
+  'now, with optional text for that run. board help lists every option. ' +
   `"$BIKUBE_BIN/board" help lists every command.`
 
 /** Every hook: a silent `board` call that never fails (D15). */
@@ -117,14 +123,14 @@ const reportUsage = (missing = ''): string =>
  * Reports the usage (every source: startup, resume, clear, compact; #50 D6) and prints the instruction,
  * which Claude adds to its context, unless the card was started with `BIKUBE_CLAUDE_STATUS=0` (the
  * Claude Code status updates setting off). In the Orchestrator (`BIKUBE_ORCHESTRATOR` set, #81 D15)
- * and in a scheduled event's run (`BIKUBE_EVENT` set) it prints `board guide`'s output instead; elsewhere the instruction is followed by
+ * and in a workflow's run (`BIKUBE_WORKFLOW` set) it prints `board guide`'s output instead; elsewhere the instruction is followed by
  * `board messages --guide`, the message board's instruction while the workspace's board is on and
  * nothing while off (#85 D21; an SSH card's `board` refuses it unseen). A `/resume` reports the
  * resumed session, so the card resumes it next time.
  */
 const SESSION_START =
   `s=$(cat); ${reportUsage('[ -e "$t" ] || t=/dev/null; ')}; case $s in *'"source":"resume"'*|*'"source": "resume"'*) ${REPORT_SESSION};; esac; ` +
-  `[ "$BIKUBE_CLAUDE_STATUS" = 0 ] || if [ -n "$BIKUBE_ORCHESTRATOR$BIKUBE_EVENT" ]; then "$BIKUBE_BIN/board" guide </dev/null 2>/dev/null; ` +
+  `[ "$BIKUBE_CLAUDE_STATUS" = 0 ] || if [ -n "$BIKUBE_ORCHESTRATOR$BIKUBE_WORKFLOW" ]; then "$BIKUBE_BIN/board" guide </dev/null 2>/dev/null; ` +
   `else cat "$BIKUBE_BIN/${CLAUDE_INSTRUCTION_FILE}" 2>/dev/null; "$BIKUBE_BIN/board" messages --guide </dev/null 2>/dev/null; fi; ` +
   'exit 0'
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { PostedNotification } from '../../core/event-answer'
+import type { PostedNotification } from '../../core/workflow-answer'
 import {
   addNotification,
   type AppNotification,
@@ -20,7 +20,7 @@ import { anyWindowFocused } from './window-focus'
 
 /**
  * The app's notifications (the title bar's bell): what agents post with `board notify` and what
- * Bikube reports about scheduled events, newest first, kept in main's
+ * Bikube reports about workflows, newest first, kept in main's
  * `bikube-notifications.json`. A button runs its command in a new background terminal of the
  * notification's workspace; which terminal each started is kept for the run of the app.
  */

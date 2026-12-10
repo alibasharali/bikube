@@ -10,7 +10,13 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { EVENTS_FILE, EVENTS_TICK_MS, validateEventsFile, type EventsFile } from '../core/events'
+import {
+  LEGACY_WORKFLOWS_FILE,
+  WORKFLOWS_FILE,
+  WORKFLOWS_TICK_MS,
+  validateWorkflowsFile,
+  type WorkflowsFile
+} from '../core/workflows'
 import { LocalFileStore } from '../core/local-file-store'
 import {
   NOTIFICATIONS_FILE,
@@ -21,8 +27,8 @@ import { IPC } from '../shared/api'
 import { appWindow } from './card-windows'
 
 /**
- * The scheduled events and the notifications, each in its own file in `<userData>`
- * (`bikube-events.json`, `bikube-notifications.json`): this machine's, never in the state file or
+ * The workflows and the notifications, each in its own file in `<userData>`
+ * (`bikube-workflows.json`, `bikube-notifications.json`): this machine's, never in the state file or
  * the Sync folder. Only the main window's main frame may read or save them; each save is checked
  * and written at once, so what the window sends as the app quits is on disk.
  */
@@ -39,10 +45,11 @@ export function registerLocalFiles(): void {
     rmSync
   }
   const dir = app.getPath('userData')
-  const events = new LocalFileStore<EventsFile>({
+  const workflows = new LocalFileStore<WorkflowsFile>({
     dir,
-    file: EVENTS_FILE,
-    validate: validateEventsFile,
+    file: WORKFLOWS_FILE,
+    legacyFile: LEGACY_WORKFLOWS_FILE,
+    validate: validateWorkflowsFile,
     fs
   })
   const notifications = new LocalFileStore<NotificationsFile>({
@@ -65,19 +72,19 @@ export function registerLocalFiles(): void {
     if (!fromMainWindow(event)) throw new Error(`${channel} rejected: untrusted sender`)
   }
 
-  ipcMain.handle(IPC.eventsRead, (event): EventsFile => {
-    trusted(event, IPC.eventsRead)
-    return events.read()
+  ipcMain.handle(IPC.workflowsRead, (event): WorkflowsFile => {
+    trusted(event, IPC.workflowsRead)
+    return workflows.read()
   })
-  ipcMain.on(IPC.eventsSave, (event, value: unknown) => {
-    if (fromMainWindow(event)) events.save(value)
+  ipcMain.on(IPC.workflowsSave, (event, value: unknown) => {
+    if (fromMainWindow(event)) workflows.save(value)
   })
   // The schedule's clock: the window follows it in its page, where a hidden window's timers are
   // throttled to once a minute; a message from main is not.
   setInterval(() => {
     const main = appWindow()
-    if (main && !main.isDestroyed()) main.webContents.send(IPC.eventsTick)
-  }, EVENTS_TICK_MS).unref()
+    if (main && !main.isDestroyed()) main.webContents.send(IPC.workflowsTick)
+  }, WORKFLOWS_TICK_MS).unref()
   ipcMain.handle(IPC.notificationsRead, (event): NotificationsFile => {
     trusted(event, IPC.notificationsRead)
     return notifications.read()

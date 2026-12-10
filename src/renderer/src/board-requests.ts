@@ -13,12 +13,15 @@ import { clearShellAgent, setShellSession, setShellUsage } from './shell-agents'
 import type { MessageBoardAnswers } from '../../core/message-board-answer'
 import { branchOf } from './branches'
 import {
-  eventRunOf,
+  workflowRunOf,
   finishRunFromBoard,
-  isEventRunning,
-  runEventNow,
-  workspaceEvents
-} from './events'
+  createWorkflow,
+  deleteWorkflow,
+  isWorkflowRunning,
+  setWorkflowEnabled,
+  runWorkflowNow,
+  workspaceWorkflows
+} from './workflows'
 import { postNotification } from './notifications'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
@@ -142,18 +145,21 @@ export async function answerLocally(
         // `board palette` (#81 D23): the palette's rows for the view the app shows, run as picked.
         palette: boardPaletteItems,
         runPalette: runBoardPalette,
-        // A scheduled event's run reads its own guide.
-        eventRun: eventRunOf
+        // A workflow's run reads its own guide.
+        workflowRun: workflowRunOf
       },
       // `board post` and `board messages` through main's store (#85 D5, D7, D14).
       messageBoardAnswers,
       // `board notify`, `board events` and `board event`: the app's notifications and schedule.
       {
         notify: postNotification,
-        events: workspaceEvents,
-        running: isEventRunning,
-        run: runEventNow,
-        finish: finishRunFromBoard
+        workflows: workspaceWorkflows,
+        running: isWorkflowRunning,
+        run: runWorkflowNow,
+        finish: finishRunFromBoard,
+        create: createWorkflow,
+        setEnabled: setWorkflowEnabled,
+        remove: deleteWorkflow
       }
     )
   }

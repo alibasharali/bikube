@@ -1,5 +1,5 @@
 /**
- * Cron schedules for scheduled events: the five-field form (minute, hour, day of month, month, day
+ * Cron schedules for workflows: the five-field form (minute, hour, day of month, month, day
  * of week) in local time, with `*`, lists, ranges, steps and three-letter month and weekday names.
  * As in cron, when both day fields are restricted a day matching either runs. Plain TS.
  */
@@ -240,6 +240,7 @@ const clock = (hour: number, minute: number): string =>
 
 /** The schedule in words: `Every 15 minutes`, `Every day at 09:00`, else the expression itself. */
 export function describeSchedule(expression: string): string {
+  if (!expression.trim()) return 'On demand'
   const preset = schedulePreset(expression)
   switch (preset.kind) {
     case 'minutes':

@@ -40,7 +40,7 @@ import type { PullRequestRead } from '../core/pr-status'
 import type { AheadBehind, BranchList, GitResult, NewBranchResult, SyncResult } from '../core/git'
 import type { CreateResult } from '../core/worktrees'
 import type { ReopenRecord } from '../core/reopen-record'
-import type { EventsFile } from '../core/events'
+import type { WorkflowsFile } from '../core/workflows'
 import type { NotificationsFile } from '../core/notifications'
 import type { Settings } from '../core/settings'
 import type { SyncStatus } from '../core/sync-status'
@@ -141,9 +141,9 @@ export const IPC = {
   reopenRead: 'reopen:read',
   reopenSave: 'reopen:save',
   reopenDelete: 'reopen:delete',
-  eventsRead: 'events:read',
-  eventsSave: 'events:save',
-  eventsTick: 'events:tick',
+  workflowsRead: 'workflows:read',
+  workflowsSave: 'workflows:save',
+  workflowsTick: 'workflows:tick',
   notificationsRead: 'notifications:read',
   notificationsSave: 'notifications:save',
   agentTabSummary: 'agentTab:summary',
@@ -587,7 +587,7 @@ export interface ReopenApi {
 }
 
 /**
- * A file of this machine's in `<userData>` (the scheduled events, the notifications): only the
+ * A file of this machine's in `<userData>` (the workflows, the notifications): only the
  * main window's main frame may read or save it. A save is checked and written at once.
  */
 export interface LocalFileApi<T> {
@@ -795,7 +795,7 @@ export interface BikubeApi {
   drafts: DraftsApi
   messages: MessagesApi
   reopen: ReopenApi
-  events: LocalFileApi<EventsFile> & {
+  workflows: LocalFileApi<WorkflowsFile> & {
     /**
      * Main's clock for the schedule, every 10 s: a hidden window's own timers are throttled to
      * once a minute, messages from main are not. Returns an unsubscribe function.

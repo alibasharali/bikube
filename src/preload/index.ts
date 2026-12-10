@@ -193,13 +193,13 @@ const api: BikubeApi = {
     save: (record) => ipcRenderer.send(IPC.reopenSave, record),
     delete: () => ipcRenderer.send(IPC.reopenDelete)
   },
-  events: {
-    read: () => ipcRenderer.invoke(IPC.eventsRead),
-    save: (value) => ipcRenderer.send(IPC.eventsSave, value),
+  workflows: {
+    read: () => ipcRenderer.invoke(IPC.workflowsRead),
+    save: (value) => ipcRenderer.send(IPC.workflowsSave, value),
     onTick: (listener) => {
       const handler = (): void => listener()
-      ipcRenderer.on(IPC.eventsTick, handler)
-      return () => ipcRenderer.removeListener(IPC.eventsTick, handler)
+      ipcRenderer.on(IPC.workflowsTick, handler)
+      return () => ipcRenderer.removeListener(IPC.workflowsTick, handler)
     }
   },
   notifications: {

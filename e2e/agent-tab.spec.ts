@@ -134,7 +134,7 @@ test('#75 AC1: the Agent tab is the third, shows the board message and stays sel
   await launch()
   await createWorkspace(repo, 'repo')
   const tabs = page.getByTestId('titlebar-panel-side').getByRole('tab')
-  await expect(tabs).toHaveText(['Files', 'Shells', 'Agent', 'Events'])
+  await expect(tabs).toHaveText(['Files', 'Shells', 'Agent', 'Workflows'])
   await agentTab().click()
   await expect(agentTab()).toHaveAttribute('aria-selected', 'true')
   await expect(panel().getByRole('tabpanel')).toHaveAttribute(
@@ -177,7 +177,7 @@ test('#75 AC2, AC3: a plain card, a terminal and a Claude Code card with no tran
   await expect(window.getByTestId('card-view')).toHaveAttribute('aria-label', 'agent')
   const windowPanel = window.getByTestId('side-panel')
   // Files, Shells and Agent.
-  await expect(windowPanel.getByRole('tab')).toHaveText(['Files', /^Shells/, 'Agent', 'Events'])
+  await expect(windowPanel.getByRole('tab')).toHaveText(['Files', /^Shells/, 'Agent', 'Workflows'])
   await expect(windowPanel.getByTestId('side-panel-tab-agent')).toHaveAttribute(
     'aria-selected',
     'true'

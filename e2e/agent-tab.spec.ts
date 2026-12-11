@@ -14,7 +14,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encodeProjectFolder } from '../src/core/claude-stats'
 import { pickAppTheme } from './app-theme'
-import { backToBoard, boardCard, cardView, closeCard, expectCardOpen } from './card-view'
+import {
+  backToBoard,
+  closedToBoard,
+  boardCard,
+  cardView,
+  closeCard,
+  expectCardOpen
+} from './card-view'
 import { clipboardWrites, recordClipboardWrites } from './clipboard-writes'
 import { openedPaths, recordOpenPath } from './editors'
 import { claudeLogLines } from './fake-claude'
@@ -127,7 +134,7 @@ test('#75 AC1: the Agent tab is the third, shows the board message and stays sel
   await launch()
   await createWorkspace(repo, 'repo')
   const tabs = page.getByTestId('titlebar-panel-side').getByRole('tab')
-  await expect(tabs).toHaveText(['Files', 'Shells', 'Agent'])
+  await expect(tabs).toHaveText(['Files', 'Shells', 'Agent', 'Workflows'])
   await agentTab().click()
   await expect(agentTab()).toHaveAttribute('aria-selected', 'true')
   await expect(panel().getByRole('tabpanel')).toHaveAttribute(
@@ -170,7 +177,7 @@ test('#75 AC2, AC3: a plain card, a terminal and a Claude Code card with no tran
   await expect(window.getByTestId('card-view')).toHaveAttribute('aria-label', 'agent')
   const windowPanel = window.getByTestId('side-panel')
   // Files, Shells and Agent.
-  await expect(windowPanel.getByRole('tab')).toHaveText(['Files', /^Shells/, 'Agent'])
+  await expect(windowPanel.getByRole('tab')).toHaveText(['Files', /^Shells/, 'Agent', 'Workflows'])
   await expect(windowPanel.getByTestId('side-panel-tab-agent')).toHaveAttribute(
     'aria-selected',
     'true'
@@ -545,7 +552,7 @@ test('#75 AC15a: Claude Code in two temporary shells, runtime only', async () =>
   await expect(commandTitles()).toHaveText(['Echo C'])
   await closeCard(page)
   await page.getByTestId('confirm-close').click()
-  await expect(cardView(page)).toHaveCount(0)
+  await closedToBoard(page, 'Terminal 1')
   await page.getByTestId('toolbar-new-shell').click()
   await expectCardOpen(page, 'Terminal 1')
   await expect(message()).toHaveText('Run claude in this shell to see its agent here.')

@@ -145,7 +145,8 @@ export const ACROSS_WORKSPACES: ReadonlySet<BoardCommand['command']> = new Set([
   'move',
   'status',
   'description',
-  'describe'
+  'describe',
+  'pr'
 ])
 
 /** `resolveCard`'s result with the workspace it resolved in. */
@@ -167,6 +168,7 @@ const REMOTE_REFUSED: ReadonlySet<BoardCommand['command']> = new Set([
   'create',
   'rename',
   'describe',
+  'pr',
   // Local terminals' only (#81 D16, D24): an SSH card's client is unchanged.
   'guide',
   'start',
@@ -182,7 +184,10 @@ const REMOTE_REFUSED: ReadonlySet<BoardCommand['command']> = new Set([
   // The message board is local terminals' only (#85 D1, D12): an SSH card's client is unchanged.
   'post',
   'messages',
-  'files'
+  'files',
+  // Notifications and workflows are local terminals' only.
+  'notify',
+  'workflow'
 ])
 
 /** The startup `board create --agent <agent>` gives a card (#69 D8). */

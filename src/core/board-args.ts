@@ -6,6 +6,7 @@
 import { isActivityValue, type ActivityValue } from './activity'
 import type { ClaudeUsage } from './claude-usage-types'
 import type { PostKind } from './message-board'
+import type { ButtonMode, NotificationButton, NotificationTone } from './notifications'
 
 /**
  * What SSH cards' `board` takes (#25): the card commands only, and `description` for their own
@@ -36,6 +37,7 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board session <card> <session-id>
        board description <card>
        board describe <card> <file>|-
+       board pr <card> <url>
        board guide
        board start <card>
        board open <card>
@@ -50,6 +52,16 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board palette run <label>
        board post [--kind plan|progress|done|warning] [--file <path>]... <text>|-
        board messages [--json] [--all] [--all-time] [--new]
+       board notify [--tone info|success|warning|error]
+                    [--button <label> <command>]... [--button-show <label> <command>]...
+                    [--button-board <label> <board command>]... <title> [<message>|-]
+       board workflow list [--json]
+       board workflow show <workflow>
+       board workflow run <workflow> [<payload>|-]
+       board workflow create [--schedule <cron>] [--agent <agent>] [--catch-up]
+                             [--disabled] <name> <prompt>|-
+       board workflow enable|disable|delete <workflow>
+       board workflow done|failed [<result>]
 
   workspaces   every workspace in sidebar order: id, name, local or ssh <host>, directory;
                * marks this card's
@@ -76,6 +88,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   session      the Claude Code session the card resumes (Bikube's Claude hooks set it)
   description  prints the card's task description (markdown); nothing when it has none
   describe     replaces it with the file's text (- reads stdin); an empty file removes it
+  pr           links the card to a pull request: its URL shows as a chip on the card, which
+               opens it; "" removes the link
   guide        prints the orchestrator's guide for this workspace
   start        starts a stopped card in the background
   open         shows a card at full size, starting it if needed
@@ -95,6 +109,36 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   messages     prints this workspace's message board, newest first: the other terminals'
                messages and the user's comments; --all adds your own, --all-time every
                message (not the newest 100), --new only what is new since you last read it
+  notify       sends the user a notification, listed under the bell in Bikube's sidebar:
+               a title and an optional message (- reads stdin); prints its id. Each button
+               option adds a button (at most 5 in all), run when the user clicks it:
+               --button runs <command> (one line) in the background, in a hidden terminal
+               of this workspace that ends with it, the button showing done or failed;
+               --button-show runs it in a new terminal shown to the user, which stays open
+               (a dev server, something to watch); --button-board runs a board command in
+               Bikube itself, with no terminal: create (with --description <text>), rename,
+               move, start, open, close, send, terminal, palette run or workflow run, e.g.
+               --button-board 'Open the card' 'open <card id>'
+  workflow     this workspace's workflows: prompts an agent runs unattended, in a new session
+               in a background terminal, started by a schedule, by the user or by this
+               command. bikube workflow ... is the same command
+    list       every workflow: id, name, schedule, state and last run
+    show       one workflow's settings and prompt
+    run        starts a run now, by the workflow's id or name; <payload> (- reads stdin) is
+               text handed to that run's agent with the prompt: what to work on this time
+    create     a new workflow, and prints its id. <prompt> (- reads stdin) is what the agent
+               does each run. --schedule is a five-field cron expression in local time
+               (minute hour day month weekday, e.g. '0 9 * * 1-5' weekdays at 09:00,
+               '*/30 * * * *' every half hour); without it the workflow runs only on demand.
+               --agent is claude (the default), codex, gemini, opencode or pi.
+               --catch-up runs it once at launch when a scheduled run was missed while
+               Bikube was closed. --disabled creates it with its schedule off. Running
+               without permission prompts is the user's to set, in the Workflows tab
+    enable, disable
+               turn its schedule on or off; delete removes it, stopping its run
+    done, failed
+               from a workflow's run only: reports the run finished (or failed) with a
+               one-line result, and ends the run
 `
 
 /** What `board create --agent` takes (#69 D8): Claude Code or a preset, never a plain shell. */
@@ -137,6 +181,8 @@ export type BoardCommand =
   | { command: 'description'; card: string; workspace?: string }
   /** Replaces the card's description with `description`, '' removing it (#69 D5). */
   | { command: 'describe'; card: string; description: string; workspace?: string }
+  /** Links the card to a pull request by its URL; '' removes the link. */
+  | { command: 'pr'; card: string; url: string; workspace?: string }
   /** Typed by a worktree card's setup line (#39 D3, D4); not in the usage text. */
   | { command: 'setup'; card: string; result: SetupResult }
   /** Sent by `board usage` after reading the transcript (#50 D5); not in the usage text. */
@@ -171,6 +217,37 @@ export type BoardCommand =
    * first 50 and how many more; not in the usage text.
    */
   | { command: 'files'; card: string; files: string[]; more: number }
+  /** Posts a notification to the user from the calling terminal, checked by `checkNotification`. */
+  | {
+      command: 'notify'
+      title: string
+      body?: string
+      tone?: NotificationTone
+      buttons?: NotificationButton[]
+    }
+  /** Lists the calling terminal's workspace's workflows. */
+  | { command: 'workflow'; action: 'list'; format: ListFormat }
+  /** Prints one workflow (its id or name) with its prompt. */
+  | { command: 'workflow'; action: 'show'; workflow: string }
+  /** Starts a run of the workflow now, with an optional payload for that run. */
+  | { command: 'workflow'; action: 'run'; workflow: string; payload?: string }
+  /** A workflow's run reporting its end, with a one-line result ('' for none). */
+  | { command: 'workflow'; action: 'done' | 'failed'; text: string }
+  /** A new workflow in the calling terminal's workspace, checked by `checkWorkflow`. */
+  | {
+      command: 'workflow'
+      action: 'create'
+      name: string
+      prompt: string
+      /** A cron expression; absent for a workflow run only on demand. */
+      schedule?: string
+      agent?: BoardAgent
+      catchUp?: true
+      /** Created with its schedule off. */
+      disabled?: true
+    }
+  /** Turns a workflow's schedule on or off, or removes it. */
+  | { command: 'workflow'; action: 'enable' | 'disable' | 'delete'; workflow: string }
   /** Prints the calling terminal's workspace's message board (#85 D7, D8). */
   | {
       command: 'messages'
@@ -226,6 +303,27 @@ export type BoardArgs =
    * it; `postKind` is the `--kind` as typed.
    */
   | { kind: 'post'; postKind?: string; files: string[]; text?: string; stdin?: true }
+  /**
+   * `board workflow run <w> -` and `board workflow create <name> -`: the client reads stdin into
+   * `field` of `command`, then sends it.
+   */
+  | {
+      kind: 'workflowStdin'
+      field: 'payload' | 'prompt'
+      command: Extract<BoardCommand, { command: 'workflow'; action: 'run' | 'create' }>
+    }
+  /**
+   * `board notify`: the client reads stdin for a `-` message (`stdin`), checks the notification,
+   * then sends it; `tone` is the `--tone` as typed.
+   */
+  | {
+      kind: 'notify'
+      title: string
+      body?: string
+      stdin?: true
+      tone?: string
+      buttons: NotificationButton[]
+    }
   /** `board send <card> -` (#81 D19): the client reads stdin, then sends its text. */
   | { kind: 'sendStdin'; card: string }
   /** `board describe <card> <file>|-` (#69 D5): the client reads the file, then sends. */
@@ -249,6 +347,7 @@ const TAKES_WORKSPACE = new Set([
   'status',
   'description',
   'describe',
+  'pr',
   'start',
   'open',
   'close',
@@ -269,6 +368,11 @@ interface Options {
   worktree?: true
   show?: true
   kind?: string
+  schedule?: string
+  catchUp?: true
+  disabled?: true
+  tone?: string
+  buttons?: NotificationButton[]
   files?: string[]
   all?: true
   allTime?: true
@@ -287,6 +391,10 @@ function splitOptions(
 ): { options: Options; operands: string[] } | null {
   const valued: Record<string, keyof Options> = {}
   if (TAKES_WORKSPACE.has(name)) valued['--workspace'] = 'workspace'
+  if (name === 'workflow') {
+    valued['--agent'] = 'agent'
+    valued['--schedule'] = 'schedule'
+  }
   if (name === 'create') {
     valued['--agent'] = 'agent'
     valued['--description-file'] = 'descriptionFile'
@@ -296,7 +404,9 @@ function splitOptions(
   if (name === 'turns') valued['--last'] = 'last'
   if (name === 'screen') valued['--lines'] = 'lines'
   if (name === 'post') valued['--kind'] = 'kind'
-  const takesJson = name === 'list' || name === 'workspaces' || name === 'messages'
+  if (name === 'notify') valued['--tone'] = 'tone'
+  const takesJson =
+    name === 'list' || name === 'workspaces' || name === 'messages' || name === 'workflow'
   // `board messages`' flags (#85 D7, D8).
   // `--guide` is hidden: the SessionStart hook's (#85 D21), not in the usage text.
   const flags: Record<string, 'all' | 'allTime' | 'new' | 'guide'> =
@@ -323,6 +433,17 @@ function splitOptions(
       options.files = [...(options.files ?? []), args[++i]]
       continue
     }
+    // `board notify --button <label> <command>`, any number of times (more than 5 is the CLI's error).
+    if (name === 'notify' && arg in BUTTON_OPTIONS) {
+      if (i + 2 >= args.length) return null
+      const mode = BUTTON_OPTIONS[arg]
+      options.buttons = [
+        ...(options.buttons ?? []),
+        { label: args[i + 1], command: args[i + 2], ...(mode && { mode }) }
+      ]
+      i += 2
+      continue
+    }
     const flag = flags[arg]
     if (flag) {
       if (options[flag]) return null
@@ -337,6 +458,12 @@ function splitOptions(
     if (name === 'create' && arg === '--worktree') {
       if (options.worktree) return null
       options.worktree = true
+      continue
+    }
+    if (name === 'workflow' && arg in WORKFLOW_FLAGS) {
+      const key = WORKFLOW_FLAGS[arg]
+      if (options[key]) return null
+      options[key] = true
       continue
     }
     if (name === 'terminal' && arg === '--show') {
@@ -367,8 +494,28 @@ const KNOWN_OPTIONS = new Set([
   '--all',
   '--all-time',
   '--new',
-  '--guide'
+  '--guide',
+  '--tone',
+  '--button',
+  '--button-show',
+  '--button-board',
+  '--schedule',
+  '--catch-up',
+  '--disabled'
 ])
+
+/** `board workflow create`'s flags. */
+const WORKFLOW_FLAGS: Record<string, 'catchUp' | 'disabled'> = {
+  '--catch-up': 'catchUp',
+  '--disabled': 'disabled'
+}
+
+/** `board notify`'s button options and how each one's button runs. */
+const BUTTON_OPTIONS: Record<string, ButtonMode | undefined> = {
+  '--button': undefined,
+  '--button-show': 'show',
+  '--button-board': 'board'
+}
 
 const USAGE: BoardArgs = { kind: 'usage', stderr: BOARD_USAGE, exitCode: 2 }
 
@@ -407,6 +554,17 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
       ? { kind: 'post', ...kind, files, stdin: true }
       : { kind: 'post', ...kind, files, text: operands[0] }
   }
+  if (name === 'notify' && (operands.length === 1 || operands.length === 2)) {
+    const [title, body] = operands
+    return {
+      kind: 'notify',
+      title,
+      ...(body === '-' ? { stdin: true as const } : body !== undefined && { body }),
+      ...(options.tone !== undefined && { tone: options.tone }),
+      buttons: options.buttons ?? []
+    }
+  }
+  if (name === 'workflow') return parseWorkflowArgs(operands, options, format)
   if (name === 'description' && operands.length === 1) {
     return { kind: 'command', command: { command: 'description', card: operands[0], ...where } }
   }
@@ -452,7 +610,78 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
   if (name === 'usage') return { kind: 'transcript', card, path: value }
   if (name === 'files') return { kind: 'changedFiles', card, path: value }
   if (name === 'describe') return { kind: 'descriptionFile', card, path: value, ...where }
+  if (name === 'pr')
+    return { kind: 'command', command: { command: 'pr', card, url: value, ...where } }
   return USAGE
+}
+
+/**
+ * `board workflow <action> ...` (`bikube workflow ...` is the same): the action first, or after
+ * the workflow it names (`workflow <workflow> run`). Only `create` takes options, only `list`
+ * `--json`.
+ */
+function parseWorkflowArgs(
+  operands: readonly string[],
+  options: Options,
+  format: ListFormat
+): BoardArgs {
+  const ACTIONS = ['list', 'show', 'run', 'create', 'enable', 'disable', 'delete', 'done', 'failed']
+  let [action, ...rest] = operands
+  // `workflow <workflow> run [<payload>]`, as well as `workflow run <workflow> [<payload>]`.
+  if (!ACTIONS.includes(action) && ACTIONS.includes(rest[0])) {
+    ;[action, rest] = [rest[0], [operands[0], ...rest.slice(1)]]
+  }
+  const creating = action === 'create'
+  const createOnly =
+    options.agent !== undefined ||
+    options.schedule !== undefined ||
+    options.catchUp ||
+    options.disabled
+  if ((createOnly && !creating) || (options.json && action !== 'list')) return USAGE
+  const command = 'workflow' as const
+  switch (action) {
+    case 'list':
+      return rest.length === 0 ? { kind: 'command', command: { command, action, format } } : USAGE
+    case 'show':
+    case 'enable':
+    case 'disable':
+    case 'delete':
+      return rest.length === 1
+        ? { kind: 'command', command: { command, action, workflow: rest[0] } }
+        : USAGE
+    case 'done':
+    case 'failed':
+      return rest.length <= 1
+        ? { kind: 'command', command: { command, action, text: rest[0] ?? '' } }
+        : USAGE
+    case 'run': {
+      if (rest.length < 1 || rest.length > 2) return USAGE
+      const [workflow, payload] = rest
+      const run = { command, action, workflow }
+      if (payload === '-') return { kind: 'workflowStdin', field: 'payload', command: run }
+      return { kind: 'command', command: payload ? { ...run, payload } : run }
+    }
+    case 'create': {
+      if (rest.length !== 2) return USAGE
+      if (options.agent !== undefined && !isBoardAgent(options.agent)) return USAGE
+      const [name, prompt] = rest
+      const create = {
+        command,
+        action,
+        name,
+        prompt,
+        ...(options.schedule !== undefined && { schedule: options.schedule }),
+        ...(options.agent !== undefined && { agent: options.agent as BoardAgent }),
+        ...(options.catchUp && { catchUp: true as const }),
+        ...(options.disabled && { disabled: true as const })
+      }
+      return prompt === '-'
+        ? { kind: 'workflowStdin', field: 'prompt', command: create }
+        : { kind: 'command', command: create }
+    }
+    default:
+      return USAGE
+  }
 }
 
 /**

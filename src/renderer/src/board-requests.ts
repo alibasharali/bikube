@@ -1,4 +1,6 @@
 import { answerBoardRequest, checkCreateWorktree } from '../../core/board-answer'
+import type { BoardCommand } from '../../core/board-args'
+import type { BoardReply } from '../../core/board-protocol'
 import { findShellCard } from '../../core/workspace-shells'
 import { boardPaletteItems, runBoardPalette } from './board-palette'
 import { boardActivitySet, sendToCard, waitOnCard } from './board-send-wait'
@@ -10,6 +12,17 @@ import { cardTerminals } from './card-terminals'
 import { clearShellAgent, setShellSession, setShellUsage } from './shell-agents'
 import type { MessageBoardAnswers } from '../../core/message-board-answer'
 import { branchOf } from './branches'
+import {
+  workflowRunOf,
+  finishRunFromBoard,
+  createWorkflow,
+  deleteWorkflow,
+  isWorkflowRunning,
+  setWorkflowEnabled,
+  runWorkflowNow,
+  workspaceWorkflows
+} from './workflows'
+import { postNotification } from './notifications'
 import { settingsStore } from './settings'
 import { workspaceStore } from './store'
 import { backupTranscript } from './transcript-backups'
@@ -54,6 +67,23 @@ export function listenForBoardRequests(): () => void {
     // Main says when the asking client left (an interrupted `board wait`, #81 D20).
     const gone = new AbortController()
     onCancel(() => gone.abort())
+    return answerLocally(cardId, request, gone.signal)
+  })
+}
+
+/**
+ * Answers one `board` command as if terminal `cardId` had run it: a request from a card's shell,
+ * or a notification button's Bikube action, run by the app itself for its workspace's
+ * Orchestrator id.
+ */
+export async function answerLocally(
+  cardId: string,
+  request: BoardCommand,
+  gone: AbortSignal = new AbortController().signal,
+  /** A notification button's action the user clicked: a card it creates asks before starting. */
+  userAction = false
+): Promise<BoardReply> {
+  {
     const checked = await checkCreateWorktree(
       workspaceStore.getState(),
       cardId,
@@ -107,7 +137,7 @@ export function listenForBoardRequests(): () => void {
         close: closeForBoard,
         // `board send`, `wait` and `reply` (#81 D19–D21); main reads the transcript.
         send: sendToCard,
-        wait: (id, seconds) => waitOnCard(id, seconds, gone.signal),
+        wait: (id, seconds) => waitOnCard(id, seconds, gone),
         reply: (folder, sessionId) => window.bikube.agentTab.reply(folder, sessionId),
         // `board reply`, `turns` and `screen` for any terminal, a shell or the Orchestrator too.
         sessionOf: terminalSession,
@@ -116,10 +146,24 @@ export function listenForBoardRequests(): () => void {
         screen: (id, lines) => cardTerminals().screen(id)?.recentText(lines) ?? null,
         // `board palette` (#81 D23): the palette's rows for the view the app shows, run as picked.
         palette: boardPaletteItems,
-        runPalette: runBoardPalette
+        runPalette: runBoardPalette,
+        // A workflow's run reads its own guide.
+        workflowRun: workflowRunOf,
+        ...(userAction && { userAction: true as const })
       },
       // `board post` and `board messages` through main's store (#85 D5, D7, D14).
-      messageBoardAnswers
+      messageBoardAnswers,
+      // `board notify` and `board workflow` (`bikube workflow`): the app's notifications and workflows.
+      {
+        notify: postNotification,
+        workflows: workspaceWorkflows,
+        running: isWorkflowRunning,
+        run: runWorkflowNow,
+        finish: finishRunFromBoard,
+        create: createWorkflow,
+        setEnabled: setWorkflowEnabled,
+        remove: deleteWorkflow
+      }
     )
-  })
+  }
 }

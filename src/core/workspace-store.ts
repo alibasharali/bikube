@@ -12,6 +12,7 @@ import { checkDescription } from './card-description'
 import { checkHost, checkRemoteDirectory } from './ssh-location'
 import { branchProblem } from './worktree-names'
 import { isWorkspaceLogo, type WorkspaceLogoId } from './workspace-logos'
+import { workflowRunId } from './workflows'
 import { orchestratorId } from './orchestrator'
 import {
   CLAUDE_STARTUP,
@@ -141,6 +142,11 @@ export interface Card {
   lastStatus?: string
   /** Its last usage report (#50), kept across a restart: saved, never synced. */
   lastUsage?: ClaudeUsage
+  /**
+   * Its linked pull request (`board pr`): an http or https URL, shown as a chip that opens it.
+   * Saved and synced like the description; absent for none.
+   */
+  pr?: string
   /** Only a workspace shell's card-shaped record (never stored): see `StartupState`. */
   exitAfterStartup?: boolean
   /**
@@ -278,12 +284,28 @@ export interface WorkspaceShell {
    * directory. Runtime only, like the shell; absent for the workspace folder and every other shell.
    */
   directory?: string
+  /**
+   * Only a workflow's run: the workflow's id. Its terminal is a temporary shell with an id
+   * `workflow:<uuid>`, out of the sidebar until opened and never reopened at launch. Runtime only.
+   */
+  workflow?: string
+  /**
+   * Only a notification button's background command: typed as `<command>; exit`, so the terminal
+   * ends with it, out of the sidebar until opened and never reopened at launch. Runtime only.
+   */
+  background?: true
 }
 
-/** A temporary shell reopened at launch (#84 D1.3): its old name while free, and its folder. */
+/**
+ * A temporary shell reopened at launch (#84 D1.3): its old name while free, and its folder; or a
+ * workflow's run (`workflow`, the workflow's id), under the name given while free.
+ */
 export interface TemporaryShellOptions {
   name?: string
   directory?: string
+  workflow?: string
+  /** Ends with its command, hidden until opened: a notification button's (checked as a trigger's). */
+  background?: boolean
 }
 
 export type ShellType = 'shell' | 'trigger'
@@ -423,6 +445,8 @@ export interface WorkspaceStore {
    * longer than `MAX_DESCRIPTION_LENGTH` refused. Nothing is typed into its shell.
    */
   setCardDescription(workspaceId: string, cardId: string, text: string): Result<Card>
+  /** Sets the card's linked pull request to `url` (checked by `checkPrLink`); undefined removes it. */
+  setCardPr(workspaceId: string, cardId: string, url: string | undefined): Result<Card>
   deleteCard(workspaceId: string, cardId: string): Result<void>
   /**
    * Moves the card to `toColumnId` at `toIndex` (0 = top, counted among that column's cards
@@ -863,6 +887,14 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     })
   }
 
+  setCardPr(workspaceId: string, cardId: string, url: string | undefined): Result<Card> {
+    return this.updateCard(workspaceId, cardId, (card) => {
+      const next: Card = { ...card, ...(url !== undefined && { pr: url }) }
+      if (url === undefined) delete next.pr
+      return { ok: true, value: next }
+    })
+  }
+
   deleteCard(workspaceId: string, cardId: string): Result<void> {
     const ws = this.find(workspaceId)
     if (!ws) return unknownWorkspace()
@@ -915,16 +947,23 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
       wanted && wanted.length <= MAX_SHELL_NAME_LENGTH && !ws.shells.some((s) => s.name === wanted)
         ? wanted
         : temporaryShellName(ws.shells)
-    const checked = checkShell({ name, command, autostart: false })
+    const checked = checkShell({
+      name,
+      command,
+      autostart: false,
+      ...(options.background && { type: 'trigger' as const })
+    })
     if (!checked.ok) return checked
     const shell: WorkspaceShell = {
-      id: this.generateId(),
+      id: options.workflow !== undefined ? workflowRunId(this.generateId()) : this.generateId(),
       name,
       command: checked.value.command,
       autostart: false,
       type: 'shell',
       temporary: true,
-      ...(options.directory !== undefined && { directory: options.directory })
+      ...(options.directory !== undefined && { directory: options.directory }),
+      ...(options.workflow !== undefined && { workflow: options.workflow }),
+      ...(options.background && { background: true as const })
     }
     this.replace({ ...ws, shells: [...ws.shells, shell] })
     return { ok: true, value: shell }

@@ -10,6 +10,7 @@ import {
 import type { Card } from '../../core/workspace-store'
 import AgentTab from './AgentTab'
 import { editorFiles } from './editor-files'
+import WorkflowsTab from './WorkflowsTab'
 import FilesTab from './FilesTab'
 import { PanelTabs, PanelToggle } from './PanelTabs'
 import { setPanelDragWidth, usePanelWidth, useWindowWidth } from './panel-width'
@@ -163,6 +164,9 @@ function SidePanel({
           />
         )}
         {tab === 'agent' && <AgentTab workspace={workspace} card={openCard} />}
+        {tab === 'workflows' && workspace && (
+          <WorkflowsTab workspace={workspace} onOpen={onOpenShell} />
+        )}
       </div>
     </aside>
   )

@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { backToBoard, closeCard, expectCardOpen } from './card-view'
+import { backToBoard, closedToBoard, closeCard, expectCardOpen } from './card-view'
 import { launchApp, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 
@@ -173,7 +173,7 @@ test('AC5: a paused card still stops when Closed, and still ends when deleted', 
   await closeCard(page)
   await expect(page.getByTestId('confirm-dialog')).toBeVisible()
   await page.getByTestId('confirm-close').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await closedToBoard(page, 'api')
   await expect(status('api')).toHaveText('Stopped', { timeout: 3_000 })
   await expect.poll(() => alive(apiPid), { timeout: 3_000 }).toBe(false)
 

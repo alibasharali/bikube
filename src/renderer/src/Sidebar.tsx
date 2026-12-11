@@ -1,3 +1,4 @@
+import NotificationBell from './NotificationBell'
 import { GitBranch, PanelLeftClose, PanelLeftOpen, Plus, Server, Settings } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { hoverHalf } from '../../core/card-drops'
@@ -254,6 +255,8 @@ function Sidebar({
           {collapsed ? <PanelLeftOpen {...ICON} /> : <PanelLeftClose {...ICON} />}
         </button>
         {!collapsed && <span className="sidebar-title">Workspaces</span>}
+        {/* Expanded, the bell is in the title bar above, beside the window buttons. */}
+        {collapsed && <NotificationBell />}
         <button
           type="button"
           className="icon-btn"

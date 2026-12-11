@@ -2491,11 +2491,17 @@ button.dev-server-chip:focus-visible {
   min-width: 0;
   display: flex;
   align-self: stretch;
-  gap: var(--space-1);
+  gap: 2px;
 }
 
 .side-panel-tab {
-  padding: 0 var(--space-2);
+  /* Four tabs fit a narrow panel: each keeps one line and gives way with an ellipsis. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -8102,4 +8108,669 @@ button.message-file-open:focus-visible {
   color: var(--text);
   font-family: inherit;
   font-size: var(--text-xs);
+}
+
+/*
+ * The bell: every notification agents and workflows sent, with the unread count as a badge
+ * on it. In the title bar's side part, at its right end above Create workspace; with the sidebar
+ * collapsed, in the sidebar's rail.
+ */
+.titlebar-side {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: var(--space-3);
+}
+
+.bell-anchor {
+  -webkit-app-region: no-drag;
+}
+
+.notification-bell {
+  position: relative;
+}
+
+.notification-bell[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.notification-bell[data-unread='true'] {
+  color: var(--text);
+}
+
+.notification-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* The list under the bell: a header, then the notifications newest first, scrolling. */
+.notification-panel {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(620px, calc(100vh - 56px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-dialog);
+  outline: none;
+  overflow: hidden;
+  animation: notification-panel-in 140ms ease-out;
+  transform-origin: top left;
+  -webkit-app-region: no-drag;
+}
+
+@keyframes notification-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.notification-panel-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.notification-panel-header h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.notification-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.notification-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  transition: background-color var(--transition);
+}
+
+.notification-item:last-child {
+  border-bottom: 0;
+}
+
+.notification-item:hover {
+  background: var(--surface-hover);
+}
+
+/* Unread: a bar in the accent down its left edge. */
+.notification-item[data-unread='true']::before {
+  content: '';
+  position: absolute;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  left: 5px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.notification-tone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--text-muted);
+}
+
+.notification-tone-info {
+  background: var(--pill-working-bg);
+  color: var(--pill-working-text);
+}
+
+.notification-tone-success {
+  background: var(--pill-waiting-bg);
+  color: var(--pill-waiting-text);
+}
+
+.notification-tone-warning {
+  background: var(--pill-question-bg);
+  color: var(--pill-question-text);
+}
+
+.notification-tone-error {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: var(--danger);
+}
+
+.notification-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notification-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.notification-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.notification-time {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-origin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.notification-workspace,
+.notification-workspace-gone {
+  flex: none;
+  max-width: 60%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-workspace {
+  cursor: pointer;
+}
+
+.notification-workspace:hover {
+  color: var(--text);
+}
+
+.notification-workspace-gone {
+  text-decoration: line-through;
+}
+
+.notification-source {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-body {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.notification-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.notification-buttons .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-buttons .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.notification-button[data-running='true'] {
+  border-color: var(--pill-working-text);
+}
+
+.notification-button-spinner {
+  flex: none;
+  color: var(--pill-working-text);
+  animation: status-icon-spin 1s linear infinite;
+}
+
+.notification-button-mode {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.notification-button-done {
+  flex: none;
+  color: var(--pill-waiting-text);
+}
+
+.notification-button-failed {
+  flex: none;
+  color: var(--danger);
+}
+
+/* How a button's click ended, when it has something to say: an error, or what an action printed. */
+.notification-result {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.notification-result-failed {
+  color: var(--danger);
+}
+
+.notification-result-label {
+  font-weight: 600;
+}
+
+.notification-dismiss {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.notification-item:hover .notification-dismiss,
+.notification-dismiss:focus-visible {
+  opacity: 1;
+}
+
+.notification-empty,
+.workflows-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.notification-empty p,
+.workflows-empty p {
+  margin: 0;
+}
+
+.notification-empty-title,
+.workflows-empty-title {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.notification-empty code {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+/*
+ * The side panel's Events tab: the workspace's workflows, one row each: its name with its
+ * switch, run button and menu, its schedule and next run, then its run now or its last result.
+ */
+.workflows-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.workflow-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  transition: border-color var(--transition);
+}
+
+.workflow-row:hover {
+  border-color: var(--border-strong);
+}
+
+.workflow-row[data-state='running'] {
+  border-color: color-mix(in srgb, var(--pill-working-text) 55%, var(--border));
+}
+
+.workflow-row[data-state='off'] .workflow-name,
+.workflow-row[data-state='off'] .workflow-schedule-line {
+  color: var(--text-muted);
+}
+
+.workflow-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-state {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.workflow-state-on {
+  color: var(--accent);
+}
+
+.workflow-state-running {
+  color: var(--pill-working-text);
+}
+
+.workflow-state-running svg {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+.workflow-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.workflow-name:hover {
+  text-decoration: underline;
+}
+
+.workflow-row-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.workflow-row-actions .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.workflow-switch {
+  margin: 0 var(--space-1) 0 0;
+}
+
+.workflow-schedule-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--text-xs);
+}
+
+.workflow-next-run {
+  color: var(--text-muted);
+}
+
+.workflow-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  min-width: 0;
+  padding-left: 20px;
+}
+
+/* A run's one-line result, or the running agent's status: under its outcome, cut with an ellipsis. */
+.workflow-summary {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-result {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.workflow-result > svg {
+  flex: none;
+}
+
+button.workflow-result {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  padding-left: 20px;
+  cursor: pointer;
+}
+
+button.workflow-result:hover .workflow-summary {
+  color: var(--text);
+}
+
+.workflow-result-none {
+  padding-left: 20px;
+}
+
+.workflow-result-word {
+  flex: none;
+  font-weight: 600;
+}
+
+.workflow-result-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-result-done > svg,
+.workflow-result-done .workflow-result-word {
+  color: var(--pill-waiting-text);
+}
+
+.workflow-result-failed > svg,
+.workflow-result-failed .workflow-result-word {
+  color: var(--danger);
+}
+
+.workflow-result-timeout > svg,
+.workflow-result-timeout .workflow-result-word,
+.workflow-result-asks > svg,
+.workflow-result-asks .workflow-result-word {
+  color: var(--pill-question-text);
+}
+
+.workflow-result-running .workflow-result-word {
+  color: var(--pill-working-text);
+}
+
+.workflow-history {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.workflow-history-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.workflow-history-done {
+  background: var(--running);
+}
+
+.workflow-history-failed {
+  background: var(--danger);
+}
+
+.workflow-history-timeout {
+  background: var(--pill-question-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-panel,
+  .notification-button-spinner,
+  .workflow-state-running svg {
+    animation: none;
+  }
+}
+
+/* The event dialog: wider, for its prompt; the schedule's controls on one wrapping line. */
+.workflow-schedule {
+  margin-inline: 0;
+}
+
+.modal-workflow {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.workflow-schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.workflow-schedule-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.workflow-schedule-inline input[type='number'] {
+  width: 64px;
+}
+
+.workflow-cron {
+  flex: 1;
+  min-width: 160px;
+  font-family: var(--font-mono) !important;
+}
+
+.workflow-next {
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-prompt {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.workflow-prompt[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.workflow-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.workflow-option .field-hint {
+  margin: 0;
 }

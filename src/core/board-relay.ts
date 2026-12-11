@@ -96,6 +96,8 @@ function commandOf(request: BoardRequest): BoardCommand {
       return { command: 'usage', card: request.card, usage: request.usage }
     case 'description':
       return { command: 'description', card: request.card, ...where }
+    case 'pr':
+      return { command: 'pr', card: request.card, url: request.url, ...where }
     case 'describe':
       return {
         command: 'describe',
@@ -162,6 +164,21 @@ function commandOf(request: BoardRequest): BoardCommand {
         ...(request.new && { new: true as const }),
         ...(request.guide && { guide: true as const })
       }
+    case 'notify':
+      return {
+        command: 'notify',
+        title: request.title,
+        ...(request.body !== undefined && { body: request.body }),
+        ...(request.tone !== undefined && { tone: request.tone }),
+        ...(request.buttons !== undefined && { buttons: request.buttons })
+      }
+    case 'workflow': {
+      // Checked field by field by `parseRequestLine`: copied without `v` and `cardId`.
+      const command: Record<string, unknown> = { ...request }
+      delete command.v
+      delete command.cardId
+      return command as BoardCommand
+    }
   }
 }
 

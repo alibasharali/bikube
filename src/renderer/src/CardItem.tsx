@@ -54,6 +54,7 @@ import {
 } from './card-actions'
 import DeleteWorktreeCardDialog from './DeleteWorktreeCardDialog'
 import { CARD_DRAG_TYPE, endCardDrag, startCardDrag } from './card-drag'
+import { prLinkLabel } from '../../core/card-pr'
 import { cardTerminals, useCardRunState, useCardStatus } from './card-terminals'
 import { openCardWindow, useInWindow } from './card-windows'
 import { workspaceStore } from './store'
@@ -176,9 +177,16 @@ function CardGitActionLine({ cardId }: { cardId: string }): React.JSX.Element | 
  * merged` or `#<n> closed`, nothing without a PR known. A button of its own, outside the card's
  * open button: a click opens the PR in the browser and never the card.
  */
-function PullRequestChip({ worktree }: { worktree: CardWorktree }): React.JSX.Element | null {
+function PullRequestChip({
+  worktree,
+  linked
+}: {
+  worktree: CardWorktree
+  /** The card's linked pull request (`board pr`), shown while none is read from the branch. */
+  linked?: string
+}): React.JSX.Element | null {
   const pr = usePullRequest(worktree.path, useBranch(worktree.path))
-  if (pr === null) return null
+  if (pr === null) return linked ? <LinkedPrChip url={linked} /> : null
   const open = pr.state === 'open'
   const ci = open ? pr.ci : null
   const what = open ? (ci ?? 'no checks') : pr.state
@@ -194,6 +202,26 @@ function PullRequestChip({ worktree }: { worktree: CardWorktree }): React.JSX.El
     >
       {ci !== null && <span className="card-pr-dot" aria-hidden="true" />}
       {open ? `#${pr.number}` : `#${pr.number} ${pr.state}`}
+    </button>
+  )
+}
+
+/**
+ * A card's linked pull request (`board pr <card> <url>`): just a link. Its chip shows `#<n>` when
+ * the URL names one (else `PR`), the URL on hover, and opens it in the browser, never the card.
+ */
+function LinkedPrChip({ url }: { url: string }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      className="card-pr card-pr-link"
+      data-testid="card-pr-link"
+      title={url}
+      aria-label={`Pull request ${prLinkLabel(url)}: ${url}`}
+      onClick={() => window.bikube.link.open(url)}
+    >
+      <GitPullRequest size={12} aria-hidden="true" />
+      {prLinkLabel(url)}
     </button>
   )
 }
@@ -528,7 +556,11 @@ function CardItem({
           />
         </button>
       )}
-      {card.worktree && <PullRequestChip worktree={card.worktree} />}
+      {card.worktree ? (
+        <PullRequestChip worktree={card.worktree} linked={card.pr} />
+      ) : (
+        card.pr && <LinkedPrChip url={card.pr} />
+      )}
       {card.worktree && <CardGitActionLine cardId={card.id} />}
       {running && <DevServerChips cardId={card.id} />}
       {running && (

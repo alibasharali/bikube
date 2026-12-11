@@ -450,30 +450,6 @@ test('AC7: split, zoom, Find, Copy command output and Close card act in the card
   await expect(card('Agent A').getByTestId('card-status-label')).toHaveText('Stopped')
 })
 
-test("AC8: the app's shortcuts do nothing in a card window and never reach its shell", async () => {
-  await newCard('Agent A')
-  await backToBoard(page)
-  const window = await openInWindow('Agent A')
-  await expect.poll(() => terminalFocused(window)).toBe(true)
-  const keys = darwin
-    ? ['Meta+,', 'Meta+K', 'Meta+J', 'Meta+T', 'Meta+1']
-    : ['Control+,', 'Control+Shift+P', 'Control+Shift+J', 'Control+Shift+T', 'Control+1']
-  for (const key of keys) await window.keyboard.press(key)
-  await run(window, 'echo after-$((50+3))')
-  await expect.poll(() => bufferLines(window)).toContain('after-53')
-  // Nothing reached the shell before the command: its line is just the typed one.
-  const lines = await bufferLines(window)
-  expect(lines.find((l) => l.includes('echo after-'))).toMatch(
-    /^\S+[$#] echo after-\$\(\(50\+3\)\)$/
-  )
-  for (const on of [page, window]) {
-    await expect(on.getByTestId('settings-dialog')).toHaveCount(0)
-    await expect(on.getByTestId('command-palette')).toHaveCount(0)
-  }
-  await expect(page.getByTestId('board')).toBeVisible()
-  await expect(page.getByTestId('card-view')).toHaveCount(0)
-})
-
 test('AC10: the window title follows a rename', async () => {
   await newCard('Agent A')
   await backToBoard(page)

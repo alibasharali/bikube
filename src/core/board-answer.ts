@@ -54,7 +54,10 @@ import {
   messageBoardOn,
   type MessageBoardAnswers
 } from './message-board-answer'
+import { checkPrLink } from './card-pr'
 import type { ClaudeUsage } from './claude-usage-types'
+import { answerWorkflows, isWorkflowCommand, type WorkflowAnswers } from './workflow-answer'
+import { workflowGuide } from './workflow-guide'
 import { orchestratorGuide } from './orchestrator-guide'
 import {
   findPaletteRow,
@@ -195,6 +198,24 @@ export interface OrchestratorAnswers {
   palette?: () => PaletteItems
   /** Runs an action row exactly as picking it in the palette would (D23). */
   runPalette?: (action: PaletteAction) => void
+  /**
+   * The request is a notification button's Bikube action the user clicked, answered as the
+   * workspace's Orchestrator: a card it creates is not `orchestrated`, so its first start asks the
+   * user before working on a description an agent wrote.
+   */
+  userAction?: true
+  /**
+   * The workflow whose run the terminal is, with when the run started as text; undefined
+   * for any other terminal. Its `board guide` is the workflow's.
+   */
+  workflowRun?: (terminalId: string) =>
+    | {
+        workflow: { name: string; prompt: string; schedule: string }
+        startedAt: string
+        /** What the run was started with; '' for none. */
+        payload: string
+      }
+    | undefined
 }
 
 /** A command that drives the board and the app (#81 D13, D17–D23), from any local terminal (D16). */
@@ -248,9 +269,26 @@ const startFailed = (title: string, reason: string): BoardReply => ({
 function answerDriving(
   workspace: Workspace,
   command: DrivingCommand,
-  answers: OrchestratorAnswers
+  answers: OrchestratorAnswers,
+  callingCardId = ''
 ): BoardReply {
   if (command.command === 'guide') {
+    // A workflow's run gets its own guide: its task, how a run ends, then the reference.
+    const run = answers.workflowRun?.(callingCardId)
+    if (run) {
+      const output = workflowGuide({
+        ...run,
+        workspace: workspace.name,
+        folder: workspace.directory,
+        orchestratorGuide: orchestratorGuide(
+          workspace.name,
+          workspace.directory,
+          '',
+          messageBoardOn(workspace)
+        )
+      })
+      return { ok: true, output }
+    }
     const output = orchestratorGuide(
       workspace.name,
       workspace.directory,
@@ -574,6 +612,7 @@ type AnswerArgs = [
     | 'setCardLastStatus'
     | 'setCardLastUsage'
     | 'setCardDescription'
+    | 'setCardPr'
     | 'createTemporaryShell'
   >,
   callingCardId: string,
@@ -586,7 +625,8 @@ type AnswerArgs = [
   runtime?: (cardId: string) => CardRuntime,
   setShellSession?: (shellId: string, sessionId: string) => void,
   orchestrator?: OrchestratorAnswers,
-  messages?: MessageBoardAnswers
+  messages?: MessageBoardAnswers,
+  workflows?: WorkflowAnswers
 ]
 
 /**
@@ -631,10 +671,14 @@ export function answerBoardCommand(
   const remote = callingCard.host !== undefined
   if (remote && !servesRemoteCard(command)) return { ok: false, error: INVALID_REQUEST }
   // Every local card and shell may drive the board and the app, as the Orchestrator does (#81 D16).
-  if (isDriving(command)) return answerDriving(calling, command, orchestrator)
+  if (isDriving(command)) return answerDriving(calling, command, orchestrator, callingCardId)
   // Answered by `answerBoardRequest`, which reads main's store (#85 D14).
   if (isMessageBoardCommand(command)) {
     return { ok: false, error: 'board: the message board is not available' }
+  }
+  // Answered by `answerBoardRequest` too, with the app's notifications and workflows.
+  if (isWorkflowCommand(command)) {
+    return { ok: false, error: 'board: notifications and workflows are not available' }
   }
   if (command.command === 'workspaces') {
     const listing = workspacesListing(state, calling.id)
@@ -685,7 +729,7 @@ export function answerBoardCommand(
       {
         unopened: titles.id !== calling.id,
         // Its fresh start is told to start working (#81 D18).
-        orchestrated: kind === 'orchestrator',
+        orchestrated: kind === 'orchestrator' && orchestrator.userAction !== true,
         ...(command.worktree &&
           command.branch !== undefined && { pendingWorktree: { branch: command.branch } })
       }
@@ -723,6 +767,12 @@ export function answerBoardCommand(
   if (command.command === 'description') {
     const { description } = card.value
     return description ? { ok: true, output: `${description}\n` } : { ok: true }
+  }
+  if (command.command === 'pr') {
+    const checked = checkPrLink(command.url)
+    if (!checked.ok) return checked
+    const set = store.setCardPr(ws.id, card.value.id, checked.value)
+    return set.ok ? { ok: true } : { ok: false, error: `board: ${set.error.message}` }
   }
   if (command.command === 'describe') {
     const set = store.setCardDescription(ws.id, card.value.id, command.description)
@@ -795,6 +845,14 @@ export function answerBoardRequest(...args: AnswerArgs): BoardReply | Promise<Bo
     callingTerminal(calling.value, callingCardId).card.host === undefined
   ) {
     return answerMessageBoard(calling.value, callingCardId, command, args[11] ?? {})
+  }
+  // `notify` and `workflow` from a local terminal, in its own workspace.
+  if (
+    isWorkflowCommand(command) &&
+    calling.ok &&
+    callingTerminal(calling.value, callingCardId).card.host === undefined
+  ) {
+    return answerWorkflows(calling.value, callingCardId, command, args[12] ?? {})
   }
   if (
     !isAwaited(command) ||

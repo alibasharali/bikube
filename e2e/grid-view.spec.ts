@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { backToBoard, expectCardOpen } from './card-view'
+import { backToBoard, closedToBoard, expectCardOpen } from './card-view'
 import { launchApp, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 
@@ -219,7 +219,7 @@ test('the grid puts waiting cards first, folds stopped ones, and filters and sea
   // `docs` stops; `asks` needs an answer.
   await openCard('docs')
   await run('exit')
-  await expect(page.getByTestId('grid-view')).toBeVisible()
+  await closedToBoard(page, 'docs')
   await openCard('asks')
   await run('board activity . question')
   await backToBoard(page)

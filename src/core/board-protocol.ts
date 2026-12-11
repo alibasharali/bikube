@@ -18,6 +18,14 @@ import {
 import type { BoardCommand } from './board-args'
 import type { ClaudeUsage } from './claude-usage-types'
 import { isPostKind, MAX_FILE_PATH, MAX_MESSAGE_FILES } from './message-board'
+import {
+  isButtonMode,
+  isNotificationTone,
+  MAX_BUTTON_COMMAND,
+  MAX_BUTTON_LABEL,
+  MAX_NOTIFICATION_BUTTONS,
+  type NotificationButton
+} from './notifications'
 
 export const BOARD_PROTOCOL_VERSION = 1
 /**
@@ -117,6 +125,7 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   usage: ['card', 'usage'],
   description: ['card'],
   describe: ['card', 'description'],
+  pr: ['card', 'url'],
   guide: [],
   start: ['card'],
   open: ['card'],
@@ -130,7 +139,9 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   palette: ['action'],
   post: ['text'],
   messages: ['format'],
-  files: ['card']
+  files: ['card'],
+  notify: ['title'],
+  workflow: ['action']
 }
 
 /** The commands that take a `workspace` (#69 D6). */
@@ -142,6 +153,7 @@ const TAKES_WORKSPACE = new Set([
   'status',
   'description',
   'describe',
+  'pr',
   'start',
   'open',
   'close',
@@ -155,6 +167,10 @@ function optionalFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['workspace', 'agent', 'description', 'branch']
   if (command === 'palette') return ['label']
   if (command === 'post') return ['kind']
+  if (command === 'notify') return ['body', 'tone']
+  if (command === 'workflow') {
+    return ['format', 'workflow', 'payload', 'text', 'name', 'prompt', 'schedule', 'agent']
+  }
   return TAKES_WORKSPACE.has(command) ? ['workspace'] : []
 }
 
@@ -168,6 +184,8 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'post') return ['files']
   if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
   if (command === 'files') return ['files', 'more']
+  if (command === 'notify') return ['buttons']
+  if (command === 'workflow') return ['catchUp', 'disabled']
   return []
 }
 
@@ -253,7 +271,10 @@ export function parseRequestLine(line: string): ParsedRequest {
   // Only a description and a send's text get the 512 KiB line's room (#69 D5, #81 D19); every
   // other string keeps 8 KiB.
   const roomy = (key: string): boolean =>
-    key === 'description' || ((name === 'send' || name === 'post') && key === 'text')
+    key === 'description' ||
+    ((name === 'send' || name === 'post') && key === 'text') ||
+    // A workflow's prompt and a run's payload, each up to 20,000 characters.
+    (name === 'workflow' && (key === 'prompt' || key === 'payload'))
   const overLong = keys.some((key) => {
     const field = (value as Record<string, unknown>)[key]
     return !roomy(key) && typeof field === 'string' && isOverBytes(field, MAX_FIELD_BYTES)
@@ -307,6 +328,8 @@ function asRequest(
       return { v: 1, cardId, command, card, text: str('text'), ...where }
     case 'description':
       return { v: 1, cardId, command, card, ...where }
+    case 'pr':
+      return { v: 1, cardId, command, card, url: str('url'), ...where }
     case 'describe':
       return { v: 1, cardId, command, card, description: str('description'), ...where }
     case 'session':
@@ -384,6 +407,29 @@ function asRequest(
       if (typeof more !== 'number' || !Number.isSafeInteger(more) || more < 0) return null
       return { v: 1, cardId, command, card, files, more }
     }
+    case 'notify': {
+      // Checked again by the board (`checkNotification`): here only its shape and limits.
+      const { tone, buttons } = value
+      if (tone !== undefined && !isNotificationTone(tone)) return null
+      if (buttons !== undefined && !isNotifyButtons(buttons)) return null
+      return {
+        v: 1,
+        cardId,
+        command,
+        title: str('title'),
+        ...(value.body !== undefined && { body: str('body') }),
+        ...(tone !== undefined && { tone }),
+        ...(buttons !== undefined && {
+          buttons: buttons.map((b) => ({
+            label: b.label,
+            command: b.command,
+            ...(b.mode !== undefined && { mode: b.mode })
+          }))
+        })
+      }
+    }
+    case 'workflow':
+      return asWorkflowRequest(cardId, value)
     case 'messages': {
       if (!isListFormat(value.format)) return null
       const flags = ['all', 'allTime', 'new', 'guide'] as const
@@ -407,6 +453,86 @@ const isPostFiles = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length <= MAX_MESSAGE_FILES &&
   value.every((f) => typeof f === 'string' && Array.from(f).length <= MAX_FILE_PATH)
+
+/**
+ * A `workflow` request: its action with exactly the fields that action takes, each a string (the
+ * flags `true`); null for anything else. The board checks the values again.
+ */
+function asWorkflowRequest(cardId: string, value: Record<string, unknown>): BoardRequest | null {
+  const command = 'workflow' as const
+  const { action } = value
+  const fields = Object.keys(value).filter((k) => !['v', 'cardId', 'command', 'action'].includes(k))
+  const only = (...allowed: string[]): boolean => fields.every((k) => allowed.includes(k))
+  const str = (key: string): string => value[key] as string
+  const has = (key: string): boolean => typeof value[key] === 'string'
+  const flag = (key: string): boolean => value[key] === undefined || value[key] === true
+  switch (action) {
+    case 'list':
+      return only('format') && isListFormat(value.format)
+        ? { v: 1, cardId, command, action, format: value.format }
+        : null
+    case 'show':
+    case 'enable':
+    case 'disable':
+    case 'delete':
+      return only('workflow') && has('workflow')
+        ? { v: 1, cardId, command, action, workflow: str('workflow') }
+        : null
+    case 'done':
+    case 'failed':
+      return only('text') && has('text')
+        ? { v: 1, cardId, command, action, text: str('text') }
+        : null
+    case 'run':
+      return only('workflow', 'payload') && has('workflow')
+        ? {
+            v: 1,
+            cardId,
+            command,
+            action,
+            workflow: str('workflow'),
+            ...(value.payload !== undefined && { payload: str('payload') })
+          }
+        : null
+    case 'create': {
+      const { agent } = value
+      if (!only('name', 'prompt', 'schedule', 'agent', 'catchUp', 'disabled')) {
+        return null
+      }
+      if (!has('name') || !has('prompt')) return null
+      if (agent !== undefined && !isBoardAgent(agent)) return null
+      if (!flag('catchUp') || !flag('disabled')) return null
+      return {
+        v: 1,
+        cardId,
+        command,
+        action,
+        name: str('name'),
+        prompt: str('prompt'),
+        ...(value.schedule !== undefined && { schedule: str('schedule') }),
+        ...(agent !== undefined && { agent }),
+        ...(value.catchUp === true && { catchUp: true as const }),
+        ...(value.disabled === true && { disabled: true as const })
+      }
+    }
+    default:
+      return null
+  }
+}
+
+/** A notify's `buttons`: at most 5, each a label and a command within their lengths. */
+const isNotifyButtons = (value: unknown): value is NotificationButton[] =>
+  Array.isArray(value) &&
+  value.length <= MAX_NOTIFICATION_BUTTONS &&
+  value.every(
+    (b) =>
+      isRecord(b) &&
+      typeof b.label === 'string' &&
+      Array.from(b.label).length <= MAX_BUTTON_LABEL * 4 &&
+      typeof b.command === 'string' &&
+      Array.from(b.command).length <= MAX_BUTTON_COMMAND * 2 &&
+      (b.mode === undefined || isButtonMode(b.mode))
+  )
 
 /** The reply line main writes, newline included. */
 export function serializeReply(reply: BoardReply): string {

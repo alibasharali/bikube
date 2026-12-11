@@ -12,7 +12,14 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { backToBoard, checkOnBoard, closeCard, expectCardOpen, splitRight } from './card-view'
+import {
+  backToBoard,
+  closedToBoard,
+  checkOnBoard,
+  closeCard,
+  expectCardOpen,
+  splitRight
+} from './card-view'
 import { launchApp, removeDataDirs } from './launch'
 import { plainCards } from './plain-cards'
 import { showShells } from './shells-tab'
@@ -102,7 +109,7 @@ async function openCard(title: string): Promise<void> {
 async function closeOpenCard(title: string): Promise<void> {
   await closeCard(page)
   await page.getByTestId('confirm-close').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await closedToBoard(page, title)
   await expect(card(title).getByTestId('card-status-label')).toHaveText('Stopped')
 }
 

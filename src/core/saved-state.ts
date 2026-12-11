@@ -6,6 +6,7 @@ import { isAgentKind, type AgentKind } from './agent-presets'
 import { readAutoMove } from './auto-move'
 import { cleanAgentStatus } from './board-commands'
 import { isDescription } from './card-description'
+import { isPrLink } from './card-pr'
 import { isOrchestratorId } from './orchestrator'
 import { asUsage } from './board-protocol'
 import { checkHost, checkRemoteDirectory } from './ssh-location'
@@ -217,6 +218,8 @@ function readCard(raw: unknown): Card | string {
     title,
     // A bad description is dropped, as if the card had none (#69 D1).
     ...(isDescription(raw.description) && { description: raw.description }),
+    // Its linked pull request; a bad one is dropped.
+    ...(isPrLink(raw.pr) && { pr: raw.pr }),
     directory,
     ...host,
     ...worktree,

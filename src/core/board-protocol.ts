@@ -125,6 +125,7 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   usage: ['card', 'usage'],
   description: ['card'],
   describe: ['card', 'description'],
+  pr: ['card', 'url'],
   guide: [],
   start: ['card'],
   open: ['card'],
@@ -152,6 +153,7 @@ const TAKES_WORKSPACE = new Set([
   'status',
   'description',
   'describe',
+  'pr',
   'start',
   'open',
   'close',
@@ -326,6 +328,8 @@ function asRequest(
       return { v: 1, cardId, command, card, text: str('text'), ...where }
     case 'description':
       return { v: 1, cardId, command, card, ...where }
+    case 'pr':
+      return { v: 1, cardId, command, card, url: str('url'), ...where }
     case 'describe':
       return { v: 1, cardId, command, card, description: str('description'), ...where }
     case 'session':

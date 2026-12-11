@@ -1066,3 +1066,49 @@ test('board turns, reply and screen read what another session was asked, answere
   expect(screen.stdout.split('\n')).toContain('screen-marker-42')
   expect((await board(proj, 'board screen Driver --lines 0')).code).toBe(2)
 })
+
+test('board pr links a card to a pull request: a chip with the URL on hover that opens it', async () => {
+  await launch()
+  const dir = makeDir('pr')
+  await createWorkspace(dir, 'pr')
+  await newCard('Backlog', 'other')
+  await back()
+  await newCard('Backlog', 'api')
+  const url = 'https://github.com/acme/app/pull/412'
+
+  // Anything but a web link is refused; the calling card and a sibling by title are linked.
+  expect(await board(dir, `board pr . 'javascript:alert(1)'`)).toEqual(
+    refused('board: a pull request link is an http or https URL')
+  )
+  expect(await board(dir, `board pr . ${url}`)).toEqual(ok)
+  expect(await board(dir, 'board pr other https://example.com/review/abc')).toEqual(ok)
+  await back()
+  const chip = card('api').getByTestId('card-pr-link')
+  await expect(chip).toHaveText('#412')
+  await expect(chip).toHaveAttribute('title', url)
+  await expect(card('other').getByTestId('card-pr-link')).toHaveText('PR')
+
+  // A click opens the link in the browser and never the card.
+  await app!.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as unknown as { __opened: string[] }).__opened = opened
+    shell.openExternal = async (target: string) => {
+      opened.push(target)
+    }
+  })
+  await chip.click()
+  await expect
+    .poll(() => app!.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened))
+    .toEqual([url])
+  await expect(page.getByTestId('board')).toBeVisible()
+
+  // Saved with the card; "" removes it.
+  await app!.close()
+  await launch()
+  await expect(card('api').getByTestId('card-pr-link')).toHaveText('#412')
+  await openCard('api')
+  expect(await board(dir, `board pr . ''`)).toEqual(ok)
+  await back()
+  await expect(card('api').getByTestId('card-pr-link')).toHaveCount(0)
+  await expect(card('other').getByTestId('card-pr-link')).toHaveCount(1)
+})

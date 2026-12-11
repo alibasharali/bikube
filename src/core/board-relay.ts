@@ -96,6 +96,8 @@ function commandOf(request: BoardRequest): BoardCommand {
       return { command: 'usage', card: request.card, usage: request.usage }
     case 'description':
       return { command: 'description', card: request.card, ...where }
+    case 'pr':
+      return { command: 'pr', card: request.card, url: request.url, ...where }
     case 'describe':
       return {
         command: 'describe',

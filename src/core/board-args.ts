@@ -37,6 +37,7 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board session <card> <session-id>
        board description <card>
        board describe <card> <file>|-
+       board pr <card> <url>
        board guide
        board start <card>
        board open <card>
@@ -87,6 +88,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   session      the Claude Code session the card resumes (Bikube's Claude hooks set it)
   description  prints the card's task description (markdown); nothing when it has none
   describe     replaces it with the file's text (- reads stdin); an empty file removes it
+  pr           links the card to a pull request: its URL shows as a chip on the card, which
+               opens it; "" removes the link
   guide        prints the orchestrator's guide for this workspace
   start        starts a stopped card in the background
   open         shows a card at full size, starting it if needed
@@ -178,6 +181,8 @@ export type BoardCommand =
   | { command: 'description'; card: string; workspace?: string }
   /** Replaces the card's description with `description`, '' removing it (#69 D5). */
   | { command: 'describe'; card: string; description: string; workspace?: string }
+  /** Links the card to a pull request by its URL; '' removes the link. */
+  | { command: 'pr'; card: string; url: string; workspace?: string }
   /** Typed by a worktree card's setup line (#39 D3, D4); not in the usage text. */
   | { command: 'setup'; card: string; result: SetupResult }
   /** Sent by `board usage` after reading the transcript (#50 D5); not in the usage text. */
@@ -342,6 +347,7 @@ const TAKES_WORKSPACE = new Set([
   'status',
   'description',
   'describe',
+  'pr',
   'start',
   'open',
   'close',
@@ -604,6 +610,8 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
   if (name === 'usage') return { kind: 'transcript', card, path: value }
   if (name === 'files') return { kind: 'changedFiles', card, path: value }
   if (name === 'describe') return { kind: 'descriptionFile', card, path: value, ...where }
+  if (name === 'pr')
+    return { kind: 'command', command: { command: 'pr', card, url: value, ...where } }
   return USAGE
 }
 

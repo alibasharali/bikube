@@ -29,7 +29,7 @@ for status and activity. Run board help for the full usage.
 
 A <card> is a card's id, which names it in any workspace, or its title, which is looked up in one
 workspace only:
-- list, create, rename, move, status, description and describe: this workspace ("{{WORKSPACE}}"),
+- list, create, rename, move, status, description, describe and pr: this workspace ("{{WORKSPACE}}"),
   or the --workspace given.
 - start, open and terminal: the workspace the user is looking at now, which may not be yours, or
   the --workspace given.
@@ -66,6 +66,9 @@ characters) saying what you did or what you are waiting for. Do it silently.
 - board describe [--workspace <w>] <card> <file>|-: replaces a card's description with the
   file's text (- reads stdin); an empty file removes it.
   Example: printf 'Make login work on Safari 17.' | board describe 'Fix the login bug' -
+- board pr [--workspace <w>] <card> <url>: links a card to a pull request by its URL, which
+  shows as a chip on the card that opens it; '' removes the link.
+  Example: board pr 'Fix the login bug' https://github.com/acme/app/pull/412
 - board guide: prints these instructions again, with the user's own instructions.
   Example: board guide
 - board start [--workspace <w>] <card>: starts a stopped card in the background, as opening it

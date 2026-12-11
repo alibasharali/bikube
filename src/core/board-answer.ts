@@ -54,6 +54,7 @@ import {
   messageBoardOn,
   type MessageBoardAnswers
 } from './message-board-answer'
+import { checkPrLink } from './card-pr'
 import type { ClaudeUsage } from './claude-usage-types'
 import { answerWorkflows, isWorkflowCommand, type WorkflowAnswers } from './workflow-answer'
 import { workflowGuide } from './workflow-guide'
@@ -611,6 +612,7 @@ type AnswerArgs = [
     | 'setCardLastStatus'
     | 'setCardLastUsage'
     | 'setCardDescription'
+    | 'setCardPr'
     | 'createTemporaryShell'
   >,
   callingCardId: string,
@@ -765,6 +767,12 @@ export function answerBoardCommand(
   if (command.command === 'description') {
     const { description } = card.value
     return description ? { ok: true, output: `${description}\n` } : { ok: true }
+  }
+  if (command.command === 'pr') {
+    const checked = checkPrLink(command.url)
+    if (!checked.ok) return checked
+    const set = store.setCardPr(ws.id, card.value.id, checked.value)
+    return set.ok ? { ok: true } : { ok: false, error: `board: ${set.error.message}` }
   }
   if (command.command === 'describe') {
     const set = store.setCardDescription(ws.id, card.value.id, command.description)

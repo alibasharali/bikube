@@ -66,6 +66,8 @@ export const LOCAL_CLAUDE_INSTRUCTION =
   'then write a task description from what the user asks for and pipe it to ' +
   '"$BIKUBE_BIN/board" create --workspace <workspace> --description-file - <column> <title> ' +
   '(add --worktree when the user asks for its own worktree). ' +
+  "When you open a pull request for this card's work, link it to the card with " +
+  '"$BIKUBE_BIN/board" pr . <url>, so it shows on the card and the user can open it. ' +
   'To tell the user something they should see or act on later (work ready to test, a failure, ' +
   'a decision to make), send a notification, listed under the bell in the sidebar: ' +
   `"$BIKUBE_BIN/board" notify '<title>' '<message>', adding a button for each next step the ` +

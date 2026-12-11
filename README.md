@@ -20,6 +20,7 @@ A kanban board for macOS and Linux where every card is a live terminal, for runn
 - **The `board` command**: inside a card's terminal, the agent (or you) can update the board:
   - `board move <card> <column>` moves a card to the bottom of a column, e.g. `board move . Done`.
   - `board status <card> <text>` shows a short status line on a running card; `""` clears it.
+  - `board pr <card> <url>` links a card to its pull request: a chip on the card shows it, with the URL on hover, and a click opens it.
   - `board activity <card> working|waiting|question|none` shows a Working, Waiting for you or Needs your answer pill on a running card; `none` clears it. Claude Code cards set it, and their status line, by themselves.
 
   `<card>` is a card's title or id in the same workspace, or `.` for the card you are in. `board` works only inside a Bikube card: Bikube puts it on the card's PATH, so there is nothing to install. If a shell profile reorders PATH (macOS `path_helper` in a login shell), `"$BIKUBE_BIN/board"` calls it whatever PATH says. `board help` prints the usage.

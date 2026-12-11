@@ -142,6 +142,11 @@ export interface Card {
   lastStatus?: string
   /** Its last usage report (#50), kept across a restart: saved, never synced. */
   lastUsage?: ClaudeUsage
+  /**
+   * Its linked pull request (`board pr`): an http or https URL, shown as a chip that opens it.
+   * Saved and synced like the description; absent for none.
+   */
+  pr?: string
   /** Only a workspace shell's card-shaped record (never stored): see `StartupState`. */
   exitAfterStartup?: boolean
   /**
@@ -440,6 +445,8 @@ export interface WorkspaceStore {
    * longer than `MAX_DESCRIPTION_LENGTH` refused. Nothing is typed into its shell.
    */
   setCardDescription(workspaceId: string, cardId: string, text: string): Result<Card>
+  /** Sets the card's linked pull request to `url` (checked by `checkPrLink`); undefined removes it. */
+  setCardPr(workspaceId: string, cardId: string, url: string | undefined): Result<Card>
   deleteCard(workspaceId: string, cardId: string): Result<void>
   /**
    * Moves the card to `toColumnId` at `toIndex` (0 = top, counted among that column's cards
@@ -876,6 +883,14 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     return this.updateCard(workspaceId, cardId, (card) => {
       const next: Card = { ...card, description: checked.value }
       if (checked.value === undefined) delete next.description
+      return { ok: true, value: next }
+    })
+  }
+
+  setCardPr(workspaceId: string, cardId: string, url: string | undefined): Result<Card> {
+    return this.updateCard(workspaceId, cardId, (card) => {
+      const next: Card = { ...card, ...(url !== undefined && { pr: url }) }
+      if (url === undefined) delete next.pr
       return { ok: true, value: next }
     })
   }

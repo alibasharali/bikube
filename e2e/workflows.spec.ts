@@ -291,6 +291,11 @@ test('a button runs in the background, in a shown terminal, or as a Bikube actio
   await button('Make card').click()
   await expect(button('Make card')).toHaveAttribute('data-result', 'done')
   await expect(page.getByTestId('card').filter({ hasText: 'From a button' })).toHaveCount(1)
+  // Created by the user's click, not the Orchestrator: its first start asks before working.
+  await expect
+    .poll(() => readFileSync(join(dataDir, 'bikube-state.json'), 'utf8'))
+    .toContain('From a button')
+  expect(readFileSync(join(dataDir, 'bikube-state.json'), 'utf8')).not.toContain('orchestrated')
   await button('No card').click()
   await expect(button('No card')).toHaveAttribute('data-result', 'failed')
   await expect(item.getByTestId('notification-result').last()).toContainText('no card "nope"')
@@ -319,6 +324,8 @@ test('bikube workflow creates, lists and runs a workflow with a payload from any
   // A bad schedule and a taken name are refused with the reason.
   await run(`bikube workflow create --schedule '61 * * * *' 'Bad' 'x' 2>> ${out}`)
   await run(`board workflow create 'pr SWEEP' 'x' 2>> ${out}`)
+  // An agent can't switch off its own permission prompts: the option is the tab's only.
+  await run(`bikube workflow create --skip-permissions 'Unsafe' 'x' 2>/dev/null`)
   await expect
     .poll(() => (existsSync(out) ? readFileSync(out, 'utf8') : ''))
     .toMatch(

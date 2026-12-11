@@ -208,7 +208,7 @@ export function runNotificationButton(
       return null
     }
     setResult(key, null)
-    void answerLocally(orchestratorId(workspace.id), action.command).then(
+    void answerLocally(orchestratorId(workspace.id), action.command, undefined, true).then(
       (reply) =>
         setResult(
           key,

@@ -183,7 +183,7 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
   if (command === 'files') return ['files', 'more']
   if (command === 'notify') return ['buttons']
-  if (command === 'workflow') return ['skipPermissions', 'catchUp', 'disabled']
+  if (command === 'workflow') return ['catchUp', 'disabled']
   return []
 }
 
@@ -492,12 +492,12 @@ function asWorkflowRequest(cardId: string, value: Record<string, unknown>): Boar
         : null
     case 'create': {
       const { agent } = value
-      if (!only('name', 'prompt', 'schedule', 'agent', 'skipPermissions', 'catchUp', 'disabled')) {
+      if (!only('name', 'prompt', 'schedule', 'agent', 'catchUp', 'disabled')) {
         return null
       }
       if (!has('name') || !has('prompt')) return null
       if (agent !== undefined && !isBoardAgent(agent)) return null
-      if (!flag('skipPermissions') || !flag('catchUp') || !flag('disabled')) return null
+      if (!flag('catchUp') || !flag('disabled')) return null
       return {
         v: 1,
         cardId,
@@ -507,7 +507,6 @@ function asWorkflowRequest(cardId: string, value: Record<string, unknown>): Boar
         prompt: str('prompt'),
         ...(value.schedule !== undefined && { schedule: str('schedule') }),
         ...(agent !== undefined && { agent }),
-        ...(value.skipPermissions === true && { skipPermissions: true as const }),
         ...(value.catchUp === true && { catchUp: true as const }),
         ...(value.disabled === true && { disabled: true as const })
       }

@@ -111,7 +111,8 @@ export function answerWorkflows(
       schedule: command.schedule ?? '',
       agent: command.agent ?? 'claude',
       enabled: command.disabled !== true,
-      skipPermissions: command.skipPermissions === true,
+      // Never from the command line: an agent must not switch off its own permission prompts.
+      skipPermissions: false,
       catchUp: command.catchUp === true
     })
     if (!created) return { ok: false, error: WORKFLOWS_NOT_AVAILABLE }

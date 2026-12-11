@@ -198,6 +198,12 @@ export interface OrchestratorAnswers {
   /** Runs an action row exactly as picking it in the palette would (D23). */
   runPalette?: (action: PaletteAction) => void
   /**
+   * The request is a notification button's Bikube action the user clicked, answered as the
+   * workspace's Orchestrator: a card it creates is not `orchestrated`, so its first start asks the
+   * user before working on a description an agent wrote.
+   */
+  userAction?: true
+  /**
    * The workflow whose run the terminal is, with when the run started as text; undefined
    * for any other terminal. Its `board guide` is the workflow's.
    */
@@ -721,7 +727,7 @@ export function answerBoardCommand(
       {
         unopened: titles.id !== calling.id,
         // Its fresh start is told to start working (#81 D18).
-        orchestrated: kind === 'orchestrator',
+        orchestrated: kind === 'orchestrator' && orchestrator.userAction !== true,
         ...(command.worktree &&
           command.branch !== undefined && { pendingWorktree: { branch: command.branch } })
       }

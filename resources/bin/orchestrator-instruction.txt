@@ -107,7 +107,8 @@ characters) saying what you did or what you are waiting for. Do it silently.
   new terminal shown to the user, which stays open: for a dev server or anything to watch.
   --button-board runs a board command in Bikube itself, with no terminal: create (which also
   takes --description <text>), rename, move, start, open, close, send, terminal, palette run or
-  workflow run. Use card ids in it, not titles.
+  workflow run. Use card ids in it, not titles. A card a button creates asks
+  the user before it starts on its description.
   Example: board notify --button-show 'Run dev server' 'npm run dev' --button 'Run the tests' 'npm test' --button-board 'Open the card' 'open 1f2e3d4c' 'Login fix is ready to test' 'Start the server and try logging in.'
   Example: board notify --button-board 'Create the card' "create --description 'Add a test for the empty state.' Todo 'Test the empty state'" 'Found a gap in the tests'
 - bikube workflow ...: this workspace's workflows. A workflow is a task an agent does
@@ -126,8 +127,8 @@ characters) saying what you did or what you are waiting for. Do it silently.
   agent with the workflow's prompt: what to work on this time, such as an issue number, a
   branch or a whole task. Refused while the workflow already runs.
   Example: bikube workflow run 'Review a branch' 'fix-login'
-- bikube workflow create [--schedule <cron>] [--agent <agent>] [--skip-permissions] [--catch-up]
-  [--disabled] <name> <prompt>|-: a new workflow; prints its id and name. Everything it takes:
+- bikube workflow create [--schedule <cron>] [--agent <agent>] [--catch-up] [--disabled] <name>
+  <prompt>|-: a new workflow; prints its id and name. Everything it takes:
   <name>: at most 60 characters, unique in the workspace.
   <prompt> (- reads stdin, at most 20,000 characters): what the agent does each run. Write it
   for an agent that starts with no memory of this conversation: say what to do, where, when it
@@ -139,11 +140,11 @@ characters) saying what you did or what you are waiting for. Do it silently.
   half hour, '0 */6 * * *' every six hours, '30 8 * * mon' Mondays at 08:30, '0 0 1 * *' the
   first of each month. Without --schedule it runs only when someone runs it.
   --agent <agent>: claude (the default), codex, gemini, opencode or pi.
-  --skip-permissions: Claude Code runs without permission prompts, so the run never waits for
-  the user. Only when the user asked for it.
   --catch-up: when a scheduled run was missed because Bikube was closed, run it once at the
   next launch.
   --disabled: create it with its schedule off.
+  A run asks the user for the permissions its agent's settings do not allow, and waits; only
+  the user can let a workflow run without permission prompts, in the Workflows tab.
   Workflows only run while Bikube is open, and one run of a workflow at a time.
   Example: bikube workflow create --schedule '0 9 * * 1-5' 'PR sweep' 'Check the open pull requests of this repository with gh. For each with failing checks, notify the user with a button that opens it.'
   Example: printf 'Review the branch named in the payload against main and notify the user with what you found.' | bikube workflow create 'Review a branch' -

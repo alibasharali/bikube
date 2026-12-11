@@ -305,7 +305,6 @@ describe('board workflow', () => {
         '0 9 * * 1-5',
         '--agent',
         'codex',
-        '--skip-permissions',
         '--catch-up',
         '--disabled',
         'PR sweep',
@@ -318,7 +317,6 @@ describe('board workflow', () => {
       prompt: 'Check the PRs.',
       schedule: '0 9 * * 1-5',
       agent: 'codex',
-      skipPermissions: true,
       catchUp: true,
       disabled: true
     })
@@ -337,6 +335,8 @@ describe('board workflow', () => {
     [['workflow', 'show', 'x', '--json']],
     [['workflow', 'run', 'x', '--schedule', '* * * * *']],
     [['workflow', 'create', 'only-a-name']],
+    // Only the user turns permission prompts off, in the Workflows tab.
+    [['workflow', 'create', '--skip-permissions', 'a', 'b']],
     [['workflow', 'create', '--agent', 'vim', 'a', 'b']]
   ])('refuses %j', (argv) => {
     expect(parseBoardArgs(argv).kind).toBe('usage')
@@ -370,6 +370,7 @@ describe('board workflow', () => {
       { action: 'create', name: 'n' },
       { action: 'create', name: 'n', prompt: 'p', agent: 'vim' },
       { action: 'create', name: 'n', prompt: 'p', disabled: 'yes' },
+      { action: 'create', name: 'n', prompt: 'p', skipPermissions: true },
       { action: 'stop', workflow: 'x' }
     ]) {
       expect(parseRequestLine(bad(fields))).toEqual({ ok: false, error: INVALID_REQUEST })
@@ -500,6 +501,33 @@ describe('board workflow', () => {
       ok: false,
       error: NOT_A_WORKFLOW_RUN
     })
+  })
+})
+
+describe('a button’s Bikube action', () => {
+  const create = (userAction: boolean): boolean | undefined => {
+    const store = setup()
+    const reply = answerBoardCommand(
+      store,
+      'orchestrator:w1',
+      { command: 'create', column: 'Todo', title: 'From a button', description: 'Do it.' },
+      () => true,
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      userAction ? { userAction: true } : {}
+    )
+    expect(reply).toMatchObject({ ok: true })
+    return store.getState().workspaces[0].cards.find((c) => c.title === 'From a button')
+      ?.orchestrated
+  }
+
+  it('creates a card that asks before starting, unlike the Orchestrator’s own', () => {
+    expect(create(true)).toBeUndefined()
+    expect(create(false)).toBe(true)
   })
 })
 

@@ -17,7 +17,7 @@ import {
 } from '../../core/workflows'
 import { startInBackground, wasOpened } from './background-shells'
 import { closeCard } from './card-actions'
-import { cardTerminals } from './card-terminals'
+import { cardTerminals, onQuitSave } from './card-terminals'
 import { postNotification } from './notifications'
 import { workspaceStore } from './store'
 
@@ -339,9 +339,10 @@ export function startWorkflowScheduler(): void {
   started = true
   window.bikube.app.onQuitting(() => {
     quitting = true
-    // Until when the schedule was followed, for the next launch's missed runs.
-    window.bikube.workflows.save({ ...file, lastSeen: Date.now() })
   })
+  // Until when the schedule was followed, for the next launch's missed runs: sent with the other
+  // quit saves, before main is told they are done.
+  onQuitSave(() => window.bikube.workflows.save({ ...file, lastSeen: Date.now() }))
   // Runs missed while Bikube was closed, for the workflows set to catch up: once each, shortly
   // after launch. The file's `lastSeen` is the last run of the app's until the first save here.
   const launchedAt = Date.now()

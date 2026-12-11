@@ -79,7 +79,9 @@ export function listenForBoardRequests(): () => void {
 export async function answerLocally(
   cardId: string,
   request: BoardCommand,
-  gone: AbortSignal = new AbortController().signal
+  gone: AbortSignal = new AbortController().signal,
+  /** A notification button's action the user clicked: a card it creates asks before starting. */
+  userAction = false
 ): Promise<BoardReply> {
   {
     const checked = await checkCreateWorktree(
@@ -146,11 +148,12 @@ export async function answerLocally(
         palette: boardPaletteItems,
         runPalette: runBoardPalette,
         // A workflow's run reads its own guide.
-        workflowRun: workflowRunOf
+        workflowRun: workflowRunOf,
+        ...(userAction && { userAction: true as const })
       },
       // `board post` and `board messages` through main's store (#85 D5, D7, D14).
       messageBoardAnswers,
-      // `board notify`, `board events` and `board event`: the app's notifications and schedule.
+      // `board notify` and `board workflow` (`bikube workflow`): the app's notifications and workflows.
       {
         notify: postNotification,
         workflows: workspaceWorkflows,

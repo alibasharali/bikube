@@ -57,8 +57,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board workflow list [--json]
        board workflow show <workflow>
        board workflow run <workflow> [<payload>|-]
-       board workflow create [--schedule <cron>] [--agent <agent>] [--skip-permissions]
-                             [--catch-up] [--disabled] <name> <prompt>|-
+       board workflow create [--schedule <cron>] [--agent <agent>] [--catch-up]
+                             [--disabled] <name> <prompt>|-
        board workflow enable|disable|delete <workflow>
        board workflow done|failed [<result>]
 
@@ -128,9 +128,9 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
                (minute hour day month weekday, e.g. '0 9 * * 1-5' weekdays at 09:00,
                '*/30 * * * *' every half hour); without it the workflow runs only on demand.
                --agent is claude (the default), codex, gemini, opencode or pi.
-               --skip-permissions runs Claude Code without permission prompts. --catch-up
-               runs it once at launch when a scheduled run was missed while Bikube was
-               closed. --disabled creates it with its schedule off
+               --catch-up runs it once at launch when a scheduled run was missed while
+               Bikube was closed. --disabled creates it with its schedule off. Running
+               without permission prompts is the user's to set, in the Workflows tab
     enable, disable
                turn its schedule on or off; delete removes it, stopping its run
     done, failed
@@ -237,7 +237,6 @@ export type BoardCommand =
       /** A cron expression; absent for a workflow run only on demand. */
       schedule?: string
       agent?: BoardAgent
-      skipPermissions?: true
       catchUp?: true
       /** Created with its schedule off. */
       disabled?: true
@@ -364,7 +363,6 @@ interface Options {
   show?: true
   kind?: string
   schedule?: string
-  skipPermissions?: true
   catchUp?: true
   disabled?: true
   tone?: string
@@ -496,14 +494,12 @@ const KNOWN_OPTIONS = new Set([
   '--button-show',
   '--button-board',
   '--schedule',
-  '--skip-permissions',
   '--catch-up',
   '--disabled'
 ])
 
 /** `board workflow create`'s flags. */
-const WORKFLOW_FLAGS: Record<string, 'skipPermissions' | 'catchUp' | 'disabled'> = {
-  '--skip-permissions': 'skipPermissions',
+const WORKFLOW_FLAGS: Record<string, 'catchUp' | 'disabled'> = {
   '--catch-up': 'catchUp',
   '--disabled': 'disabled'
 }
@@ -631,7 +627,6 @@ function parseWorkflowArgs(
   const createOnly =
     options.agent !== undefined ||
     options.schedule !== undefined ||
-    options.skipPermissions ||
     options.catchUp ||
     options.disabled
   if ((createOnly && !creating) || (options.json && action !== 'list')) return USAGE
@@ -669,7 +664,6 @@ function parseWorkflowArgs(
         prompt,
         ...(options.schedule !== undefined && { schedule: options.schedule }),
         ...(options.agent !== undefined && { agent: options.agent as BoardAgent }),
-        ...(options.skipPermissions && { skipPermissions: true as const }),
         ...(options.catchUp && { catchUp: true as const }),
         ...(options.disabled && { disabled: true as const })
       }

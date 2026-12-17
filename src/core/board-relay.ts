@@ -172,6 +172,7 @@ function commandOf(request: BoardRequest): BoardCommand {
         ...(request.tone !== undefined && { tone: request.tone }),
         ...(request.buttons !== undefined && { buttons: request.buttons })
       }
+    case 'architecture':
     case 'workflow': {
       // Checked field by field by `parseRequestLine`: copied without `v` and `cardId`.
       const command: Record<string, unknown> = { ...request }

@@ -9,3 +9,4 @@ docs
 src/core/ghostty-themes.json
 src/core/vscode-icons.json
 src/renderer/public/file-icons
+resources/archify

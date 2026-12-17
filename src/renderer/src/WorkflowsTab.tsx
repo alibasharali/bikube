@@ -26,6 +26,7 @@ import {
   type RunOutcome,
   type Workflow
 } from '../../core/workflows'
+import { SYSTEM_WORKFLOWS } from '../../core/system-workflows'
 import type { Workspace } from '../../core/workspace-store'
 import { useCardStatus } from './card-terminals'
 import ConfirmDialog from './ConfirmDialog'
@@ -160,6 +161,7 @@ function WorkflowRow({
 }): React.JSX.Element {
   const [deleting, setDeleting] = useState(false)
   const [running, setRunning] = useState(false)
+  const system = workflow.system ? SYSTEM_WORKFLOWS[workflow.system] : null
   const next = nextWorkflowRun(workflow, now)
   const last = workflow.runs[0]
   const state = run ? 'running' : workflow.enabled ? 'on' : 'off'
@@ -187,10 +189,19 @@ function WorkflowRow({
           className="workflow-name"
           data-testid="workflow-open"
           title={run ? `Open the terminal of ${workflow.name}` : `Edit ${workflow.name}`}
-          onClick={run ? () => onOpen(run.shellId) : onEdit}
+          onClick={run?.shellId ? () => onOpen(run.shellId) : onEdit}
         >
           {workflow.name}
         </button>
+        {system && (
+          <span
+            className="workflow-system-badge"
+            data-testid="workflow-system"
+            title="Made by Bikube when you asked for what it is for. You can turn it off, change when it runs or remove it; its prompt is Bikube's."
+          >
+            System
+          </span>
+        )}
         <span className="workflow-row-actions">
           {workflow.schedule && (
             <span
@@ -239,7 +250,7 @@ function WorkflowRow({
           >
             {(act) => (
               <>
-                {run && (
+                {run?.shellId && (
                   <button
                     type="button"
                     role="menuitem"
@@ -251,7 +262,7 @@ function WorkflowRow({
                     Open terminal
                   </button>
                 )}
-                {!run && (
+                {!run && !system && (
                   <button
                     type="button"
                     role="menuitem"
@@ -271,7 +282,7 @@ function WorkflowRow({
                   onClick={act(onEdit)}
                 >
                   <Pencil {...MENU_ICON} />
-                  Edit…
+                  {system ? 'Schedule and details…' : 'Edit…'}
                 </button>
                 <button
                   type="button"
@@ -281,13 +292,18 @@ function WorkflowRow({
                   onClick={act(() => setDeleting(true))}
                 >
                   <Trash2 {...MENU_ICON} />
-                  Delete…
+                  {system ? 'Remove…' : 'Delete…'}
                 </button>
               </>
             )}
           </MenuButton>
         </span>
       </div>
+      {system && (
+        <p className="workflow-purpose" data-testid="workflow-purpose">
+          {system.purpose}
+        </p>
+      )}
       <p className="workflow-schedule-line" data-testid="workflow-schedule">
         <span>{describeSchedule(workflow.schedule)}</span>
         <span
@@ -319,10 +335,16 @@ function WorkflowRow({
       )}
       {deleting && (
         <ConfirmDialog
-          title="Delete workflow"
-          message={`Delete "${workflow.name}"?`}
-          detail={run ? 'Its run is stopped.' : undefined}
-          confirmLabel="Delete"
+          title={system ? 'Remove system workflow' : 'Delete workflow'}
+          message={system ? `Remove "${workflow.name}"?` : `Delete "${workflow.name}"?`}
+          detail={
+            system
+              ? `The diagram stays as it is and is no longer updated.${run ? ' Its run is stopped.' : ''} Bikube asks before making the workflow again.`
+              : run
+                ? 'Its run is stopped.'
+                : undefined
+          }
+          confirmLabel={system ? 'Remove' : 'Delete'}
           onConfirm={() => {
             setDeleting(false)
             deleteWorkflow(workspaceId, workflow.id)

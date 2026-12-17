@@ -7,7 +7,9 @@
  * the state or sync file. Plain TS: the renderer schedules, main only keeps the file.
  */
 import { AGENT_KINDS, AGENT_PRESETS, type AgentKind } from './agent-presets'
+import { isBranchName } from './architecture'
 import { nextRun, parseCron } from './cron'
+import { isSystemWorkflowKind, SYSTEM_WORKFLOWS, type SystemWorkflowKind } from './system-workflows'
 
 export const WORKFLOWS_FILE = 'bikube-workflows.json'
 /** The file's name before workflows were called that: read once when the new one is missing. */
@@ -65,6 +67,17 @@ export interface Workflow {
    * Run once at launch when a scheduled run was missed while Bikube was closed. Absent when off.
    */
   catchUp?: true
+  /**
+   * A system workflow (Bikube's own, made when the user asked for what it is for): its name,
+   * prompt and agent are the kind's, whatever the file says, and only its schedule, `enabled`
+   * and `catchUp` are the user's to change. Absent for the user's and agents' workflows.
+   */
+  system?: SystemWorkflowKind
+  /**
+   * The architecture workflow only: the branch it draws, in a checkout of its own. Absent for
+   * whatever the workspace folder has checked out.
+   */
+  branch?: string
   createdAt: number
   /** Its last runs, newest first, at most `MAX_WORKFLOW_RUNS`. */
   runs: WorkflowRun[]
@@ -92,6 +105,8 @@ export interface WorkflowInput {
   skipPermissions: boolean
   /** Missing is off. */
   catchUp?: boolean
+  /** A system workflow's branch; '' or missing for the checked-out one. */
+  branch?: string
 }
 
 export type WorkflowField = 'name' | 'prompt' | 'schedule'
@@ -157,14 +172,16 @@ function readWorkflow(raw: unknown, names: string[]): Workflow | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !ID.test(raw.id)) return null
   if (typeof raw.name !== 'string' || typeof raw.prompt !== 'string') return null
   if (typeof raw.schedule !== 'string' || !isWorkflowAgent(raw.agent)) return null
+  // A system workflow's name, prompt and agent are its kind's, never the file's.
+  const system = isSystemWorkflowKind(raw.system) ? SYSTEM_WORKFLOWS[raw.system] : null
   const checked = checkWorkflow(
     {
-      name: raw.name,
-      prompt: raw.prompt,
+      name: system?.name ?? raw.name,
+      prompt: system?.prompt ?? raw.prompt,
       schedule: raw.schedule,
-      agent: raw.agent,
+      agent: system ? 'claude' : raw.agent,
       enabled: raw.enabled === true,
-      skipPermissions: raw.skipPermissions === true,
+      skipPermissions: !system && raw.skipPermissions === true,
       catchUp: raw.catchUp === true
     },
     names
@@ -180,6 +197,8 @@ function readWorkflow(raw: unknown, names: string[]): Workflow | null {
     ...rest,
     ...(skipPermissions && { skipPermissions: true as const }),
     ...(catchUp && { catchUp: true as const }),
+    ...(system && { system: system.kind }),
+    ...(system && isBranchName(raw.branch) && { branch: raw.branch }),
     createdAt: isTime(raw.createdAt) ? raw.createdAt : 0,
     runs
   }
@@ -256,13 +275,20 @@ const UUID = ID
  */
 export function workflowStartLine(
   workflow: Pick<Workflow, 'agent' | 'skipPermissions'>,
-  sessionId: string
+  sessionId: string,
+  /**
+   * A system workflow's own Claude Code start (`systemClaudeStart`): its settings file, quoted,
+   * in place of Bikube's, and its options before the session id.
+   */
+  system?: { settings: string; args: string }
 ): string | null {
   const prompt = `'${WORKFLOW_FIRST_PROMPT}'`
   if (workflow.agent === 'claude') {
     if (!UUID.test(sessionId)) return null
     const skip = workflow.skipPermissions ? ' --dangerously-skip-permissions' : ''
-    return `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${sessionId}${skip} ${prompt}`
+    const settings = system?.settings ?? '"$BIKUBE_CLAUDE_SETTINGS"'
+    const extra = system ? ` ${system.args}` : ''
+    return `claude --settings ${settings}${extra} --session-id ${sessionId}${skip} ${prompt}`
   }
   const { plain, promptFlag } = AGENT_PRESETS[workflow.agent]
   return [plain, promptFlag, prompt].filter(Boolean).join(' ')
@@ -359,6 +385,7 @@ export function formatWorkflowsListing(
       schedule: workflow.schedule,
       agent: workflow.agent,
       enabled: workflow.enabled,
+      ...(workflow.system && { system: true }),
       running: running(workflow.id),
       ...(next !== null && { nextRun: new Date(next).toISOString() }),
       ...(last && {
@@ -379,7 +406,8 @@ export function formatWorkflowsListing(
         ? `last ${row.lastRun.outcome}${row.lastRun.summary ? `: ${row.lastRun.summary}` : ''}`
         : 'never ran'
       const state2 = row.schedule ? state : row.running ? 'running' : 'on demand'
-      return `${row.id}  ${row.name}  [${row.schedule || 'no schedule'}]  ${state2}  ${last}\n`
+      const kind = row.system ? '  (system)' : ''
+      return `${row.id}  ${row.name}${kind}  [${row.schedule || 'no schedule'}]  ${state2}  ${last}\n`
     })
     .join('')
 }
@@ -405,6 +433,11 @@ export function formatWorkflow(workflow: Workflow, running: boolean, now: number
   const lines = [
     `id: ${workflow.id}`,
     `name: ${workflow.name}`,
+    ...(workflow.system
+      ? [
+          `system: ${SYSTEM_WORKFLOWS[workflow.system].purpose} Only the user changes or removes it.`
+        ]
+      : []),
     `schedule: ${workflow.schedule || 'none (run on demand)'}`,
     `agent: ${workflow.agent}`,
     `enabled: ${workflow.enabled}`,

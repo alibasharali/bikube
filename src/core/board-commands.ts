@@ -187,7 +187,8 @@ const REMOTE_REFUSED: ReadonlySet<BoardCommand['command']> = new Set([
   'files',
   // Notifications and workflows are local terminals' only.
   'notify',
-  'workflow'
+  'workflow',
+  'architecture'
 ])
 
 /** The startup `board create --agent <agent>` gives a card (#69 D8). */

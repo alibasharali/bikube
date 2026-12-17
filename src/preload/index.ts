@@ -202,6 +202,27 @@ const api: BikubeApi = {
       return () => ipcRenderer.removeListener(IPC.workflowsTick, handler)
     }
   },
+  architecture: {
+    info: () => ipcRenderer.invoke(IPC.architectureInfo),
+    read: (workspaceId) => ipcRenderer.invoke(IPC.architectureRead, workspaceId),
+    status: (workspaceId, folder, branch) =>
+      ipcRenderer.invoke(IPC.architectureStatus, workspaceId, folder, branch),
+    prepare: (workspaceId, folder, branch) =>
+      ipcRenderer.invoke(IPC.architecturePrepare, workspaceId, folder, branch),
+    publish: (workspaceId, folder) =>
+      ipcRenderer.invoke(IPC.architecturePublish, workspaceId, folder),
+    saveChangelog: (workspaceId, key) =>
+      ipcRenderer.invoke(IPC.architectureSaveChangelog, workspaceId, key),
+    readChangelog: (workspaceId, key) =>
+      ipcRenderer.invoke(IPC.architectureReadChangelog, workspaceId, key),
+    openHtml: (workspaceId) => ipcRenderer.invoke(IPC.architectureOpenHtml, workspaceId),
+    remove: (workspaceId) => ipcRenderer.send(IPC.architectureRemove, workspaceId),
+    onChanged: (listener) => {
+      const handler = (_event: unknown, workspaceId: string): void => listener(workspaceId)
+      ipcRenderer.on(IPC.architectureChanged, handler)
+      return () => ipcRenderer.removeListener(IPC.architectureChanged, handler)
+    }
+  },
   notifications: {
     read: () => ipcRenderer.invoke(IPC.notificationsRead),
     save: (value) => ipcRenderer.send(IPC.notificationsSave, value)

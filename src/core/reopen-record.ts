@@ -184,6 +184,7 @@ function parseView(value: unknown): ReopenView | null {
   if (value.kind === 'agentSetup') return { kind: 'agentSetup' }
   if (value.kind === 'files') return { kind: 'files' }
   if (value.kind === 'messages') return { kind: 'messages' }
+  if (value.kind === 'architecture') return { kind: 'architecture' }
   return null
 }
 
@@ -353,7 +354,11 @@ export function buildReopenRecord(input: ReopenBuildInput): ReopenRecord {
       })
     }
     const entry: ReopenWorkspace = { running }
-    if (Object.hasOwn(input.views, workspace.id)) entry.view = { ...input.views[workspace.id] }
+    if (Object.hasOwn(input.views, workspace.id)) {
+      const view = input.views[workspace.id]
+      // The diagram comes back, a card's changelog on it doesn't: its agent may be gone.
+      entry.view = view.kind === 'architecture' ? { kind: 'architecture' } : { ...view }
+    }
     if (input.openSetups.includes(workspace.id)) entry.agentSetupOpen = true
     if (input.openBoards?.includes(workspace.id)) entry.messagesOpen = true
     const tabs = Object.hasOwn(input.tabs, workspace.id) ? input.tabs[workspace.id] : undefined

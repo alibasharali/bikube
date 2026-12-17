@@ -1,22 +1,30 @@
 import {
   Blocks,
   ChevronDown,
+  CircleHelp,
+  LoaderCircle,
   MessageSquarePlus,
   MessagesSquare,
+  Network,
   Pencil,
   SquareTerminal,
   Trash2
 } from 'lucide-react'
+import { isStale } from '../../core/architecture'
 import { unseenCount } from '../../core/message-board'
 import { badgeLabel } from '../../core/message-board-view'
 import { hasOrchestrator } from '../../core/orchestrator'
 import type { Workspace } from '../../core/workspace-store'
 import { ToolIcon } from './AgentLogo'
+import { useArchitecture, useArchitectureStatus } from './architecture-data'
+import { useCardStatus } from './card-terminals'
 import { ICON, SMALL_ICON } from './icons'
 import { useMessageBoard } from './message-boards'
 import MenuButton from './MenuButton'
 import { useOrchestratorStartup } from './orchestrator'
+import { useRedrawClock } from './status-times'
 import Tooltip from './Tooltip'
+import { useActiveRuns, useWorkflows } from './workflows'
 
 /**
  * The workspace's own buttons above its board (Kanban or Grid), left of the side panel: its
@@ -27,6 +35,7 @@ function WorkspaceToolbar({
   workspace,
   onAgentSetup,
   onMessageBoard,
+  onArchitecture,
   onEdit,
   onDelete,
   onNewShell,
@@ -37,6 +46,8 @@ function WorkspaceToolbar({
   onAgentSetup: () => void
   /** Opens the workspace's Message board (#85 D16). */
   onMessageBoard: () => void
+  /** Opens the workspace's architecture diagram, or the question whether to map it. */
+  onArchitecture: () => void
   onEdit: () => void
   onDelete: () => void
   /** The New shell action (#66 D1), as its shortcut runs it. */
@@ -78,6 +89,7 @@ function WorkspaceToolbar({
         on={workspace.messageBoard === true}
         onOpen={onMessageBoard}
       />
+      <ArchitectureButton workspace={workspace} onOpen={onArchitecture} />
       <Tooltip label="Edit workspace" description="Its name, folder, cards' agent and rules">
         <button
           type="button"
@@ -123,6 +135,66 @@ function WorkspaceToolbar({
         </button>
       </Tooltip>
     </div>
+  )
+}
+
+/**
+ * Architecture: the workspace's diagram, or the question whether to map it. A dot marks a diagram
+ * the code moved on from, a spinner a run going.
+ */
+function ArchitectureButton({
+  workspace,
+  onOpen
+}: {
+  workspace: Workspace
+  onOpen: () => void
+}): React.JSX.Element {
+  const snapshot = useArchitecture(workspace.id)
+  const status = useArchitectureStatus(workspace.id)
+  const workflow = useWorkflows(workspace.id).find((w) => w.system === 'architecture')
+  const run = useActiveRuns().get(workflow?.id ?? '')
+  const running = run !== undefined
+  // Its agent stopped to ask something: the button says so instead of spinning.
+  const asking = useCardStatus(run?.shellId ?? '').activity === 'question'
+  const now = useRedrawClock()
+  const stale = snapshot && status ? isStale(status, now) : false
+  return (
+    <Tooltip
+      label="Architecture"
+      description={
+        snapshot
+          ? stale
+            ? 'The project’s architecture diagram; the code changed since it was drawn'
+            : 'The project’s architecture diagram: its parts, how they talk and where they run'
+          : 'Map this project’s architecture: its parts, how they talk and where they run'
+      }
+    >
+      <button
+        type="button"
+        className="btn btn-small workspace-toolbar-btn"
+        data-testid="toolbar-architecture"
+        onClick={onOpen}
+      >
+        {asking ? (
+          <CircleHelp {...SMALL_ICON} className="toolbar-asking" />
+        ) : running ? (
+          <LoaderCircle {...SMALL_ICON} className="toolbar-spin" />
+        ) : (
+          <Network {...SMALL_ICON} />
+        )}
+        <span className="workspace-toolbar-label">Architecture</span>
+        {asking && (
+          <span className="toolbar-dot" data-testid="toolbar-architecture-asking">
+            <span className="visually-hidden">Needs your answer</span>
+          </span>
+        )}
+        {stale && !running && (
+          <span className="toolbar-dot" data-testid="toolbar-architecture-stale">
+            <span className="visually-hidden">Out of date</span>
+          </span>
+        )}
+      </button>
+    </Tooltip>
   )
 }
 

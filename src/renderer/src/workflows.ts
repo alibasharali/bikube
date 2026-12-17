@@ -15,6 +15,17 @@ import {
   type RunOutcome,
   type Workflow
 } from '../../core/workflows'
+import { folderKey, isBranchName, isStale } from '../../core/architecture'
+import {
+  isReservedWorkflowName,
+  SYSTEM_WORKFLOWS,
+  architectureRunState,
+  systemClaudeStart,
+  systemWorkflowPrompt,
+  type ArchitectureRunPaths,
+  type SystemWorkflowKind
+} from '../../core/system-workflows'
+import type { ArchitectureInfo, ArchitecturePrepared } from '../../shared/api'
 import { startInBackground, wasOpened } from './background-shells'
 import { closeCard } from './card-actions'
 import { cardTerminals, onQuitSave } from './card-terminals'
@@ -46,9 +57,13 @@ export interface ActiveRun {
   payload: string
   /** It asked something: the user was told once. */
   asked?: true
+  /** A system run: where it reads the project and where its diagram stands, for its guide. */
+  system?: { project: string; state: string }
 }
 
 let file: WorkflowsFile = { version: 1, workspaces: {} }
+/** Where the architecture diagrams and the bundled Archify are; null until read (or on failure). */
+let architectureInfo: ArchitectureInfo | null = null
 /** The runs going now, by workflow id. */
 let runs: ReadonlyMap<string, ActiveRun> = new Map()
 let lastTick = Date.now()
@@ -90,6 +105,7 @@ export async function loadWorkflows(): Promise<void> {
   } catch {
     file = { version: 1, workspaces: {} }
   }
+  architectureInfo = await window.bikube.architecture.info().catch(() => null)
   lastTick = Date.now()
 }
 
@@ -119,6 +135,20 @@ export function saveWorkflow(
 ): WorkflowCheck {
   const workflows = workspaceWorkflows(workspaceId)
   const others = workflows.filter((e) => e.id !== workflowId).map((e) => e.name)
+  const editing = workflows.find((e) => e.id === workflowId)
+  // A system workflow keeps its kind's name, prompt and agent: only when it runs is the user's.
+  const system = editing?.system ? SYSTEM_WORKFLOWS[editing.system] : null
+  if (system) {
+    input = {
+      ...input,
+      name: system.name,
+      prompt: system.prompt,
+      agent: 'claude',
+      skipPermissions: false
+    }
+  } else if (isReservedWorkflowName(input.name)) {
+    return { ok: false, field: 'name', message: 'This name is a system workflow’s' }
+  }
   const checked = checkWorkflow(input, others)
   if (!checked.ok) return checked
   const { skipPermissions, catchUp, ...rest } = checked.value
@@ -148,7 +178,16 @@ export function saveWorkflow(
   setWorkflows(
     workspaceId,
     workflows.map((e) =>
-      e.id === workflowId ? { id: e.id, ...fields, createdAt: e.createdAt, runs: e.runs } : e
+      e.id === workflowId
+        ? {
+            id: e.id,
+            ...fields,
+            ...(e.system && { system: e.system }),
+            ...(e.system && isBranchName(input.branch) && { branch: input.branch }),
+            createdAt: e.createdAt,
+            runs: e.runs
+          }
+        : e
     )
   )
   return checked
@@ -161,6 +200,56 @@ export function createWorkflow(
 ): { ok: true; id: string } | Extract<WorkflowCheck, { ok: false }> {
   const saved = saveWorkflow(workspaceId, null, input)
   return saved.ok ? { ok: true, id: lastCreated } : saved
+}
+
+/** The workspace's system workflow of `kind`, if the user ever asked for it. */
+export const systemWorkflow = (
+  workspaceId: string,
+  kind: SystemWorkflowKind
+): Workflow | undefined => workspaceWorkflows(workspaceId).find((e) => e.system === kind)
+
+/**
+ * Makes the workspace's system workflow of `kind`, on the user's yes only: first in the list,
+ * on, with its kind's schedule. Answers with it (the one already there, if any); undefined for an
+ * SSH or unknown workspace.
+ */
+export function createSystemWorkflow(
+  workspaceId: string,
+  kind: SystemWorkflowKind
+): Workflow | undefined {
+  const existing = systemWorkflow(workspaceId, kind)
+  if (existing) return existing
+  if (!localWorkspace(workspaceId)) return undefined
+  const def = SYSTEM_WORKFLOWS[kind]
+  const workflow: Workflow = {
+    id: crypto.randomUUID(),
+    name: def.name,
+    prompt: def.prompt,
+    schedule: def.schedule,
+    agent: 'claude',
+    enabled: true,
+    catchUp: true,
+    system: kind,
+    createdAt: Date.now(),
+    runs: []
+  }
+  // A user's workflow that took the name first gives it up.
+  const others = workspaceWorkflows(workspaceId).map((e) =>
+    e.name.toLowerCase() === def.name.toLowerCase() ? { ...e, name: `${e.name} (mine)` } : e
+  )
+  setWorkflows(workspaceId, [workflow, ...others])
+  return workflow
+}
+
+/** Where a run of the workspace's architecture workflow works; null when it can't be known. */
+function runPaths(workspaceId: string): ArchitectureRunPaths | null {
+  const workspace = workspaceStore.getState().workspaces.find((w) => w.id === workspaceId)
+  if (!architectureInfo || !workspace) return null
+  return {
+    work: `${architectureInfo.root}/${folderKey(workspaceId)}/work`,
+    archify: architectureInfo.archify,
+    folder: workspace.directory
+  }
 }
 
 export function setWorkflowEnabled(
@@ -233,7 +322,7 @@ function finish(workflowId: string, outcome: RunOutcome, summary: string, force 
   next.delete(workflowId)
   setRuns(next)
   record(run, outcome, summary)
-  if (force || !wasOpened(run.shellId)) {
+  if (run.shellId && (force || !wasOpened(run.shellId))) {
     setTimeout(() => closeCard(run.shellId), force ? 0 : CLOSE_DELAY_MS)
   }
 }
@@ -246,8 +335,72 @@ function finish(workflowId: string, outcome: RunOutcome, summary: string, force 
 export function runWorkflowNow(workspaceId: string, workflowId: string, payload = ''): boolean {
   const workflow = findWorkflow(workspaceId, workflowId)
   if (!workflow || runs.has(workflowId) || !localWorkspace(workspaceId) || quitting) return false
+  if (!workflow.system) return startRun(workspaceId, workflow, payload)
+  // A system run first gets its work folder and settings file from main: the run shows as going
+  // meanwhile.
+  const kind = workflow.system
+  const paths = runPaths(workspaceId)
   const startedAt = Date.now()
-  const base = workflowStartLine(workflow, crypto.randomUUID())
+  if (!paths) {
+    record(
+      { workflowId, workspaceId, shellId: '', startedAt, payload },
+      'failed',
+      "Couldn't find Bikube's Archify or its data folder"
+    )
+    return false
+  }
+  setRuns(
+    new Map(runs).set(workflowId, { workflowId, workspaceId, shellId: '', startedAt, payload })
+  )
+  void window.bikube.architecture
+    .prepare(workspaceId, paths.folder, workflow.branch)
+    .catch((): ArchitecturePrepared => ({ ok: false, error: 'No answer from Bikube' }))
+    .then((prepared) => {
+      // Stopped, or its workflow removed, while main prepared.
+      if (runs.get(workflowId)?.startedAt !== startedAt) return
+      const next = new Map(runs)
+      next.delete(workflowId)
+      runs = next
+      const current = findWorkflow(workspaceId, workflowId)
+      const ended = (outcome: RunOutcome, summary: string): void => {
+        emit()
+        if (current) {
+          record({ workflowId, workspaceId, shellId: '', startedAt, payload }, outcome, summary)
+        }
+      }
+      if (!prepared.ok) return ended('failed', prepared.error)
+      const { run } = prepared
+      // Nothing changed since the diagram was drawn: no agent is started for an update.
+      if (!payload && run.base && run.changedFiles === 0) {
+        return ended(
+          'done',
+          `Up to date: nothing changed since ${(run.base.commit ?? '').slice(0, 10) || 'the diagram was drawn'}`
+        )
+      }
+      const start = systemClaudeStart(kind, prepared.settings, paths.archify)
+      if (!start || !current) return ended('failed', "Couldn't prepare its work folder")
+      const system = {
+        project: run.project,
+        state: architectureRunState({ ...run, chosenBranch: current.branch !== undefined })
+      }
+      if (!startRun(workspaceId, current, payload, start, system)) emit()
+    })
+  return true
+}
+
+/** Adds the run's terminal and starts it in the background; false when it couldn't. */
+function startRun(
+  workspaceId: string,
+  workflow: Workflow,
+  payload: string,
+  system?: { settings: string; args: string },
+  /** A system run's project folder and where its diagram stands. */
+  context?: { project: string; state: string }
+): boolean {
+  const workflowId = workflow.id
+  if (quitting) return false
+  const startedAt = Date.now()
+  const base = workflowStartLine(workflow, crypto.randomUUID(), system)
   // The agent gone without reporting (not installed, crashed, /exit) still ends the run.
   const line =
     base &&
@@ -279,7 +432,8 @@ export function runWorkflowNow(workspaceId: string, workflowId: string, payload 
       workspaceId,
       shellId: added.value.id,
       startedAt,
-      payload
+      payload,
+      ...(context && { system: context })
     })
   )
   startInBackground(workspaceId, added.value.id)
@@ -292,7 +446,7 @@ export function stopWorkflowRun(workflowId: string): void {
 }
 
 const runOfTerminal = (terminalId: string): ActiveRun | undefined =>
-  [...runs.values()].find((run) => run.shellId === terminalId)
+  terminalId ? [...runs.values()].find((run) => run.shellId === terminalId) : undefined
 
 /** `board workflow done|failed` from a run's terminal: false when `terminalId` is no run going. */
 export function finishRunFromBoard(
@@ -315,7 +469,35 @@ export function workflowRunOf(
   const run = runOfTerminal(terminalId)
   const workflow = run && findWorkflow(run.workspaceId, run.workflowId)
   if (!run || !workflow) return undefined
-  return { workflow, startedAt: new Date(run.startedAt).toString(), payload: run.payload }
+  const startedAt = new Date(run.startedAt).toString()
+  // A system workflow's prompt names this run's folders.
+  const paths = workflow.system ? runPaths(run.workspaceId) : null
+  if (workflow.system && paths) {
+    const prompt = systemWorkflowPrompt(
+      workflow.system,
+      { ...paths, folder: run.system?.project ?? paths.folder },
+      run.system?.state
+    )
+    return { workflow: { ...workflow, prompt }, startedAt, payload: run.payload }
+  }
+  return { workflow, startedAt, payload: run.payload }
+}
+
+/**
+ * A scheduled run: the architecture workflow's only when the code moved since the diagram (or
+ * there is none yet), so a quiet project costs nothing.
+ */
+function runWhenDue(workspaceId: string, folder: string, workflow: Workflow): void {
+  if (workflow.system !== 'architecture') {
+    runWorkflowNow(workspaceId, workflow.id)
+    return
+  }
+  void window.bikube.architecture
+    .status(workspaceId, folder, workflow.branch)
+    .then((status) => {
+      if (isStale(status, Date.now())) runWorkflowNow(workspaceId, workflow.id)
+    })
+    .catch(() => {})
 }
 
 function tick(): void {
@@ -324,7 +506,7 @@ function tick(): void {
   for (const workspace of workspaceStore.getState().workspaces) {
     if (workspace.host !== undefined) continue
     for (const workflow of dueWorkflows(workspaceWorkflows(workspace.id), lastTick, now)) {
-      runWorkflowNow(workspace.id, workflow.id)
+      runWhenDue(workspace.id, workspace.directory, workflow)
     }
   }
   lastTick = now
@@ -355,7 +537,7 @@ export function startWorkflowScheduler(): void {
         lastSeen,
         launchedAt
       )) {
-        runWorkflowNow(workspace.id, workflow.id)
+        runWhenDue(workspace.id, workspace.directory, workflow)
       }
     }
   }, CATCH_UP_DELAY_MS)

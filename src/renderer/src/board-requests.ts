@@ -162,7 +162,13 @@ export async function answerLocally(
         finish: finishRunFromBoard,
         create: createWorkflow,
         setEnabled: setWorkflowEnabled,
-        remove: deleteWorkflow
+        remove: deleteWorkflow,
+        // `board architecture`: main checks the run's work folder and publishes or saves.
+        architecture: (workspace, _terminalId, request) =>
+          (request.action === 'publish'
+            ? window.bikube.architecture.publish(workspace.id, workspace.directory)
+            : window.bikube.architecture.saveChangelog(workspace.id, request.key)
+          ).catch(() => ({ ok: false as const, error: 'board: no answer from Bikube' }))
       }
     )
   }

@@ -1,3 +1,6 @@
+import { ARCHITECTURE_SWITCH_LINE } from '../../core/system-workflows'
+import { runArchitectureWorkflow } from './architecture-data'
+import { useInstalledAgents } from './installed-agents'
 import { Laptop, Server, Settings2, type LucideIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import {
@@ -97,6 +100,12 @@ function WorkspaceDialog({
   const [messageBoard, setMessageBoard] = useState<boolean>(() =>
     workspace ? workspace.messageBoard === true : messageBoardDefault
   )
+  // The architecture diagram, asked when the workspace is made: yes makes its system workflow
+  // and runs it; no makes nothing (the toolbar's Architecture button asks again). On while
+  // Claude Code, which draws it, is known to be installed.
+  const installedAgents = useInstalledAgents()
+  const [architectureChoice, setArchitectureChoice] = useState<boolean | null>(null)
+  const architecture = architectureChoice ?? installedAgents?.has('claude') === true
   const defaultLabel = VIEWS.find(([v]) => v === defaultView)?.[1] ?? ''
   // How its Kanban columns order their cards (#69 D12): edited here, stored only on Save.
   const [sort, setSort] = useState<WorkspaceSort>(workspace?.sort ?? 'manual')
@@ -173,6 +182,9 @@ function WorkspaceDialog({
         return
       }
       if (!workspace) workspaceStore.selectWorkspace(stored.value.id)
+      if (!workspace && architecture && stored.value.host === undefined) {
+        runArchitectureWorkflow(stored.value.id)
+      }
       onClose()
     } finally {
       setBusy(false)
@@ -394,6 +406,28 @@ function WorkspaceDialog({
             {MESSAGE_BOARD_SWITCH_LINE}
           </p>
         </div>
+        {!workspace && !ssh && (
+          <div className="field">
+            <div className="field-switch">
+              <label htmlFor={`${id}-architecture`}>Architecture diagram</label>
+              <span className="switch">
+                <input
+                  id={`${id}-architecture`}
+                  type="checkbox"
+                  role="switch"
+                  data-testid="workspace-architecture-switch"
+                  checked={architecture}
+                  aria-describedby={`${id}-architecture-hint`}
+                  onChange={(e) => setArchitectureChoice(e.target.checked)}
+                />
+                <span className="switch-track" aria-hidden="true" />
+              </span>
+            </div>
+            <p className="field-hint" id={`${id}-architecture-hint`}>
+              {ARCHITECTURE_SWITCH_LINE}
+            </p>
+          </div>
+        )}
         <StartupField
           draft={startup}
           onChange={(next) => {

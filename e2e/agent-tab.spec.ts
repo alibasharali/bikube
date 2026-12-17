@@ -842,26 +842,7 @@ const changesFixture = (): string[] => [
 ]
 
 const changes = (): Locator => group('What changed')
-const changeRows = (): Locator => changes().getByTestId('agent-change')
-
-/** Each shown file as `<folder> <name> <badge> <size>`, the size empty when it shows none. */
-const shownChanges = (): Promise<string[]> =>
-  changes()
-    .getByTestId('agent-changes-folder')
-    .evaluateAll((folders) =>
-      folders.flatMap((folder) =>
-        [...folder.querySelectorAll('[data-testid=agent-change]')].map((row) =>
-          [
-            folder.querySelector('[data-testid=agent-changes-folder-name]')?.textContent,
-            row.querySelector('[data-testid=agent-change-name]')?.textContent,
-            row.querySelector('[data-testid=agent-change-badge]')?.textContent,
-            row.querySelector('[data-testid=agent-change-size]')?.textContent ?? ''
-          ].join(' ')
-        )
-      )
-    )
-
-test('#75 AC10, AC11: What changed for the last prompt, the whole session and an earlier prompt', async () => {
+test('What changed: the totals per view and View changelog, which opens the diagram', async () => {
   await launch()
   await createWorkspace(repo, 'repo')
   await agentTab().click()
@@ -869,31 +850,38 @@ test('#75 AC10, AC11: What changed for the last prompt, the whole session and an
 
   const select = changes().getByTestId('agent-changes-view')
   await expect(select).toHaveValue('last')
-  await expect(select.locator('option:checked')).toHaveText('Last prompt')
   await expect(select.locator('option')).toHaveText([
     'Last prompt',
     'Whole session',
     '#1 Add the panel'
   ])
-  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('2 files · +1 −0')
-  await expect.poll(shownChanges).toEqual(['docs x.md Edited +1 −0', 'src b.ts → c.ts Renamed '])
+  const heading = changes().getByTestId('agent-changes-heading')
+  await expect(heading).toHaveText('2 files · +1 −0')
   await expect(group('What changed').getByTestId('agent-tab-group-count')).toHaveText('2')
-
-  // AC11: the whole session, then prompt 1.
+  // The files themselves are on the diagram, not in the panel.
+  await expect(changes().getByTestId('agent-change')).toHaveCount(0)
   await select.selectOption({ label: 'Whole session' })
-  await expect
-    .poll(shownChanges)
-    .toEqual(['docs x.md Edited +1 −0', 'src a.ts New +10 −0', 'src b.ts → c.ts Renamed '])
+  await expect(heading).toHaveText('3 files · +11 −0')
   await select.selectOption({ label: '#1 Add the panel' })
-  await expect.poll(shownChanges).toEqual(['src a.ts New +10 −0', 'src b.ts Edited +2 −1'])
+  await expect(heading).toHaveText('2 files · +12 −1')
 
-  // Another card starts at Last prompt again, with its empty line.
-  await backToBoard(page)
+  // View changelog: the architecture view on that card and view; with no diagram, its question.
+  await changes().getByTestId('agent-changes-open').click()
+  const architecture = page.getByTestId('architecture')
+  await expect(architecture.getByTestId('architecture-title')).toHaveText(
+    'repo › Architecture › Changelog'
+  )
+  await expect(architecture.getByTestId('architecture-first-run')).toBeVisible()
+  await expect(cardView(page)).toHaveCount(0)
+
+  // Another card starts at Last prompt again, with its empty line and no button.
+  await architecture.getByTestId('architecture-close').click()
   await claudeCard('second', [userPrompt('Nothing yet', 1)])
   await expect(changes().getByTestId('agent-changes-view')).toHaveValue('last')
   await expect(changes().getByTestId('agent-changes-empty')).toHaveText(
     'No file changes in this prompt.'
   )
+  await expect(changes().getByTestId('agent-changes-open')).toHaveCount(0)
 })
 
 /** A fake `code` on the fake login PATH logging each run; returns what it logged so far. */
@@ -907,7 +895,7 @@ function fakeCode(): () => string[] {
 
 const editorView = (): Locator => page.getByTestId('file-editor')
 
-test('#83 AC10: a changed file inside the folder opens in the editor, no external editor', async () => {
+test('#83 AC10: a file the agent made inside the folder opens in the editor, no external editor', async () => {
   // Outside the temp folders, whose files Files and artifacts leaves out (#79 D7).
   outsideHome()
   repo = join(fake.home, '..', 'repo')
@@ -931,7 +919,7 @@ test('#83 AC10: a changed file inside the folder opens in the editor, no externa
     bashResult('x1', 'The file has been updated.', 102),
     ...writeFile('w1', join(repo, 'report.html'), 103)
   ])
-  await expect.poll(shownChanges).toEqual(['./ report.html New +1 −0', 'src x.ts Edited +1 −1'])
+  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('2 files · +2 −1')
 
   // A Files and artifacts row inside the folder opens in the editor, not with the default app.
   await outputRows().filter({ hasText: 'report.html' }).getByTestId('agent-output-open').click()
@@ -939,74 +927,13 @@ test('#83 AC10: a changed file inside the folder opens in the editor, no externa
   await expect(editorView().getByTestId('file-editor-tab')).toHaveText(['report.html'])
   await expect(editorView().locator('.cm-content')).toHaveText('<p>report</p>')
 
-  // The card again, then its What changed row.
-  await backToBoard(page)
-  await boardCard(page, 'agent').getByTestId('card-open').click()
-  await expectCardOpen(page, 'agent')
-  await changeRows().getByRole('button', { name: 'x.ts' }).click()
-  await expect(editorView()).toBeVisible()
-  await expect(editorView().getByTestId('file-editor-tab')).toHaveText(['report.html', 'x.ts'])
-  await expect(editorView().getByTestId('file-editor-path')).toHaveText('src/x.ts')
-  await expect(editorView().locator('.cm-content')).toHaveText('export const x = 1')
-  await expect(
-    page.getByTestId('sidebar').getByTestId('workspace-file').getByTestId('workspace-file-count')
-  ).toHaveText('2')
   await page.waitForTimeout(500)
   expect(runs()).toEqual([])
   expect(await openedPaths(app!)).toEqual([])
 })
 
-test("#75 AC12: in a card window a changed file opens with the folder, as that window's Files tab does", async () => {
-  const runs = fakeCode()
-  mkdirSync(join(repo, 'docs'), { recursive: true })
-  mkdirSync(join(repo, 'src'), { recursive: true })
-  writeFileSync(join(repo, 'docs', 'x.md'), 'one\ntwo\n')
-  writeFileSync(join(repo, 'src', 'c.ts'), 'c\n')
-
-  await launch()
-  await createWorkspace(repo, 'repo')
-  await agentTab().click()
-  const id = await claudeCard('agent', [...changesFixture(), userPrompt('Delete it', 300)])
-  // Deleted and outside files aren't buttons.
-  appendFileSync(
-    transcriptOf(id),
-    [
-      toolUse('d1', 'Bash', { command: 'rm src/c.ts', description: 'Remove c' }, 301),
-      bashResult('d1', '', 302),
-      toolUse(
-        'o1',
-        'Edit',
-        { file_path: '/tmp/elsewhere.txt', old_string: 'a', new_string: 'b' },
-        303
-      ),
-      bashResult('o1', 'ok', 304)
-    ].join('')
-  )
-  await expect.poll(shownChanges).toEqual(['src c.ts Deleted ', '/tmp elsewhere.txt Edited +1 −1'])
-  await expect(changeRows().getByRole('button')).toHaveCount(0)
-
-  // A card window has no editor view (#83 D2): there the row runs Settings > Editor.
-  const opened = app!.waitForEvent('window')
-  await page.getByTestId('titlebar-open-in-window').click()
-  const window = await opened
-  await expect(window.getByTestId('card-view')).toHaveAttribute('aria-label', 'agent')
-  const windowChanges = window
-    .getByTestId('side-panel')
-    .getByTestId('agent-tab-group')
-    .filter({ hasText: 'What changed' })
-  await windowChanges.getByTestId('agent-changes-view').selectOption({ label: '#2 Rename b' })
-  await windowChanges
-    .getByTestId('agent-change')
-    .filter({ hasText: 'x.md' })
-    .getByRole('button', { name: 'x.md' })
-    .click()
-  await expect.poll(runs).toEqual(['run code', repo, join(repo, 'docs', 'x.md')])
-  await expect(windowChanges.getByTestId('agent-changes-open-error')).toHaveCount(0)
-  await expect(page.getByTestId('file-editor')).toHaveCount(0)
-})
-
-// #77: What changed and Commands show their first 10 rows, the rest behind Show all.
-test('#77: What changed and Commands cut at 10 rows with Show all and Show fewer', async () => {
+// #77: Commands shows its first 10 rows, the rest behind Show all; What changed only its totals.
+test('#77: Commands cut at 10 rows with Show all and Show fewer', async () => {
   await launch()
   await createWorkspace(repo, 'repo')
   await agentTab().click()
@@ -1032,26 +959,10 @@ test('#77: What changed and Commands cut at 10 rows with Show all and Show fewer
       bashResult(`c${i}`, `${i}`, 201 + 2 * i)
     )
   }
-  const id = await claudeCard('agent', lines)
+  await claudeCard('agent', lines)
 
-  // AC1: 10 of the 12 files, the heading still all of them.
-  const changesAll = changes().getByTestId('agent-changes-show-all')
-  await expect(changeRows()).toHaveCount(10)
   await expect(changes().getByTestId('agent-changes-heading')).toHaveText('12 files · +12 −0')
-  await expect(group('What changed').getByTestId('agent-tab-group-count')).toHaveText('10')
-  await expect(changesAll).toHaveText('Show all (2 more)')
-  await changesAll.click()
-  await expect(changeRows()).toHaveCount(12)
   await expect(group('What changed').getByTestId('agent-tab-group-count')).toHaveText('12')
-  await expect(changesAll).toHaveText('Show fewer')
-  await changesAll.click()
-  await expect(changeRows()).toHaveCount(10)
-
-  // AC4: another view after Show all starts cut again.
-  await changesAll.click()
-  await changes().getByTestId('agent-changes-view').selectOption({ label: 'Whole session' })
-  await expect(changeRows()).toHaveCount(10)
-  await expect(changesAll).toHaveText('Show all (2 more)')
 
   // AC2: the newest 10 commands.
   const commandsAll = group('Commands').getByTestId('agent-commands-show-all')
@@ -1063,42 +974,15 @@ test('#77: What changed and Commands cut at 10 rows with Show all and Show fewer
   await expect(commandsAll).toHaveText('Show fewer')
   await commandsAll.click()
   await expect(commandRows()).toHaveCount(10)
-
-  // AC4: Show all at Last prompt, then a new prompt with 12 more files starts cut again.
-  await changes().getByTestId('agent-changes-view').selectOption({ label: 'Last prompt' })
-  await changesAll.click()
-  await expect(changeRows()).toHaveCount(12)
-  const more = [userPrompt('Write twelve more', 300)]
-  for (let i = 0; i < 12; i++) {
-    const name = `g${String(i).padStart(2, '0')}.ts`
-    more.push(
-      toolUse(
-        `x${i}`,
-        'Write',
-        { file_path: join(repo, 'src', name), content: 'a\n' },
-        301 + 2 * i
-      ),
-      bashResult(`x${i}`, 'File created successfully', 302 + 2 * i, false, {
-        type: 'create',
-        filePath: join(repo, 'src', name)
-      })
-    )
-  }
-  appendFileSync(transcriptOf(id), more.join(''))
-  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('12 files · +12 −0')
-  await expect(changeRows()).toHaveCount(10)
-  await expect(changesAll).toHaveText('Show all (2 more)')
 })
 
-// #77 AC3: lists within the limit show no button.
+// #77 AC3: a list within the limit shows no button.
 test('#77 AC3: 10 or fewer rows show no Show all', async () => {
   await launch()
   await createWorkspace(repo, 'repo')
   await agentTab().click()
   await claudeCard('agent', changesFixture())
-  await expect(changeRows()).toHaveCount(2)
   await expect(commandRows()).toHaveCount(1)
-  await expect(changes().getByTestId('agent-changes-show-all')).toHaveCount(0)
   await expect(group('Commands').getByTestId('agent-commands-show-all')).toHaveCount(0)
 })
 
@@ -1160,17 +1044,7 @@ test('#75 AC17: at 200 px the tab has no sideways scroll, and its colours are th
         return el ? getComputedStyle(el).color : 'missing'
       }
       return {
-        name: [color('[data-testid=agent-change-name]'), resolve('--text')],
-        edited: [
-          color('[data-testid=agent-change-badge][data-badge=Edited]'),
-          resolve('--pill-question-text')
-        ],
-        renamed: [
-          color('[data-testid=agent-change-badge][data-badge=Renamed]'),
-          resolve('--pill-working-text')
-        ],
-        added: [color('.agent-change-added'), resolve('--pill-waiting-text')],
-        removed: [color('.agent-change-removed'), resolve('--danger')],
+        name: [color('[data-testid=agent-command-title]'), resolve('--text')],
         heading: [color('[data-testid=agent-changes-heading]'), resolve('--text-muted')],
         command: [color('[data-testid=agent-command-title]'), resolve('--text')]
       }
@@ -1182,7 +1056,7 @@ test('#75 AC17: at 200 px the tab has no sideways scroll, and its colours are th
     }
   }
 
-  await expect(changeRows().first()).toBeVisible()
+  await expect(changes().getByTestId('agent-changes-open')).toBeVisible()
   await expectThemed()
   const darkText = (await colours()).name[1]
 

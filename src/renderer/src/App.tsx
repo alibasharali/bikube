@@ -14,6 +14,9 @@ import {
   rememberCard,
   rememberFiles,
   rememberMessages,
+  rememberArchitecture,
+  architectureChanges,
+  showsArchitecture,
   selectWorkspace,
   showsAgentSetup,
   showsFiles,
@@ -64,6 +67,8 @@ import { runOpenInEditor } from './editor-view-actions'
 import { startEditorChecks } from './editor-checks'
 import FileEditorView from './FileEditorView'
 import MessageBoardView from './MessageBoardView'
+import ArchitectureView from './ArchitectureView'
+import { onShowArchitecture } from './architecture-view'
 import CardView from './CardView'
 import CommandPalette from './CommandPalette'
 import ConfirmDialog from './ConfirmDialog'
@@ -194,6 +199,26 @@ function App(): React.JSX.Element {
     setOpenBoards((open) => open.filter((id) => id !== activeId))
     setViews((v) => forgetView(v, activeId))
   }, [activeId, setViews])
+  // The architecture diagram: a workspace's view beside the side panel, with a card's changelog on
+  // it when the Agent tab asked for one. Runtime only: after a restart the board shows.
+  const architectureShown = activeId !== null && showsArchitecture(views, activeId)
+  const shownChanges = activeId !== null ? architectureChanges(views, activeId) : null
+  const openArchitecture = useCallback(() => {
+    if (activeId) setViews((v) => rememberArchitecture(v, activeId))
+  }, [activeId, setViews])
+  const closeArchitecture = useCallback(() => {
+    if (activeId) setViews((v) => forgetView(v, activeId))
+  }, [activeId, setViews])
+  useEffect(
+    () =>
+      onShowArchitecture(({ workspaceId, changes }) => {
+        setViews((v) => rememberArchitecture(v, workspaceId, changes))
+        if (workspaceId !== workspaceStore.getState().activeId) {
+          workspaceStore.selectWorkspace(workspaceId)
+        }
+      }),
+    [setViews]
+  )
   // Reopen at launch's record keeps each workspace's view and open Agent setup and Message board
   // rows (#84 D1.5, #85 D17).
   useEffect(() => noteReopenViews(views, openSetups, openBoards), [views, openSetups, openBoards])
@@ -525,6 +550,7 @@ function App(): React.JSX.Element {
       else if (action.id === 'togglePanel') togglePanel()
       else if (action.id === 'agentSetup') openAgentSetup()
       else if (action.id === 'messageBoard') openMessageBoard()
+      else if (action.id === 'architecture') openArchitecture()
       // To the column's bottom, as the card menu's move (#6 D8); the card stays open.
       else if (action.id === 'moveCard') {
         if (activeId && openCard && openOnBoard) {
@@ -587,9 +613,22 @@ function App(): React.JSX.Element {
   const editorFor = !openCard && !agentSetup && filesShown ? activeId : null
   // The Message board in front (#85 D17): its Back row, no Message board row.
   const messageBoardFor = !openCard && messagesShown
-  const paletteFor = useRef({ view: paletteView, agentSetup, editorFor, messageBoardFor })
+  const architectureFor = !openCard && architectureShown
+  const paletteFor = useRef({
+    view: paletteView,
+    agentSetup,
+    editorFor,
+    messageBoardFor,
+    architectureFor
+  })
   useEffect(() => {
-    paletteFor.current = { view: paletteView, agentSetup, editorFor, messageBoardFor }
+    paletteFor.current = {
+      view: paletteView,
+      agentSetup,
+      editorFor,
+      messageBoardFor,
+      architectureFor
+    }
   })
   // The Orchestrator's `board palette` (#81 D23): the rows the palette would show now, each run
   // at once exactly as picking it would, whatever the user is looking at.
@@ -601,7 +640,8 @@ function App(): React.JSX.Element {
             paletteFor.current.view,
             paletteFor.current.agentSetup,
             paletteFor.current.editorFor,
-            paletteFor.current.messageBoardFor
+            paletteFor.current.messageBoardFor,
+            paletteFor.current.architectureFor
           ),
         run: (action) => runAction.current(action)
       }),
@@ -791,6 +831,31 @@ function App(): React.JSX.Element {
                 />
               )}
             </div>
+          ) : active && architectureShown ? (
+            // The architecture diagram in place of the board, the side panel beside it.
+            <div className="board-layout">
+              <div className="board-main">
+                <ArchitectureView
+                  key={active.id}
+                  workspace={active}
+                  changes={shownChanges}
+                  onChanges={(changes) =>
+                    setViews((v) => rememberArchitecture(v, active.id, changes ?? undefined))
+                  }
+                  onBack={closeCard}
+                  onClose={closeArchitecture}
+                  onOpenTerminal={(cardId) => onPaletteOpen(active.id, cardId)}
+                />
+              </div>
+              {sidePanelOpen && (
+                <SidePanel
+                  folder={active.directory}
+                  ssh={active.host !== undefined}
+                  workspaceId={active.id}
+                  onOpenShell={onOpenCard}
+                />
+              )}
+            </div>
           ) : active && filesShown ? (
             // The editor in place of the board, the side panel beside it (#83 D2, D8).
             <div className="board-layout">
@@ -820,6 +885,7 @@ function App(): React.JSX.Element {
                   workspace={active}
                   onAgentSetup={openAgentSetup}
                   onMessageBoard={openMessageBoard}
+                  onArchitecture={openArchitecture}
                   onEdit={() => setDialog({ kind: 'edit', id: active.id })}
                   onDelete={() => setDialog({ kind: 'delete', id: active.id })}
                   onNewShell={() => openNewShell.current()}
@@ -852,6 +918,7 @@ function App(): React.JSX.Element {
           agentSetup={agentSetup}
           editorFor={editorFor}
           messageBoard={messageBoardFor}
+          architecture={architectureFor}
           onClose={() => setPaletteOpen(false)}
           onOpenTerminal={(row) => onPaletteOpen(row.workspaceId, row.cardId)}
           onOpenFile={(row) => showFileTab(row.workspaceId, row.tabId)}

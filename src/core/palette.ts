@@ -134,6 +134,7 @@ export type PaletteAction =
   | { id: 'workspaceView'; view: WorkspaceView }
   | { id: 'agentSetup' }
   | { id: 'messageBoard' }
+  | { id: 'architecture' }
   | { id: 'sidebarLayout'; layout: SidebarLayout }
   | { id: 'saveFile' }
   | { id: 'closeTab' }
@@ -194,6 +195,8 @@ export interface PaletteInput {
   agentSetup?: boolean
   /** Whether the active workspace shows its Message board (#85 D17). */
   messageBoard?: boolean
+  /** Whether the active workspace shows its architecture diagram. */
+  architecture?: boolean
   theme: Theme
   /** The current app theme (#64 D9). */
   appTheme: AppThemeId
@@ -289,6 +292,7 @@ type KeymapAction = Exclude<
   | 'workspaceView'
   | 'agentSetup'
   | 'messageBoard'
+  | 'architecture'
   | 'sidebarLayout'
   | 'orchestratorNewConversation'
   | 'saveFile'
@@ -395,7 +399,7 @@ function actionRows(input: PaletteInput): ActionRow[] {
     ? viewRows(input, view)
     : hasActive && input.editor
       ? editorRows(input, input.editor)
-      : hasActive && input.messageBoard
+      : hasActive && (input.messageBoard || input.architecture)
         ? // The Message board goes back to the board, its side panel beside it (#85 D17).
           [keymapRow('back', keymap), keymapRow('togglePanel', keymap)]
         : hasActive
@@ -446,6 +450,10 @@ function actionRows(input: PaletteInput): ActionRow[] {
   // The active workspace's Message board, unless it is in front (#85 D16).
   if (active && !input.messageBoard) {
     rows.push({ kind: 'action', action: { id: 'messageBoard' }, label: 'Message board' })
+  }
+  // The active local workspace's architecture diagram, unless it is in front.
+  if (active && active.host === undefined && !input.architecture) {
+    rows.push({ kind: 'action', action: { id: 'architecture' }, label: 'Architecture diagram' })
   }
   rows.push(keymapRow('settings', keymap))
   for (const theme of THEME_ORDER) {

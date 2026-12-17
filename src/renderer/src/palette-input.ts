@@ -64,6 +64,8 @@ interface PaletteSources {
   agentSetup: boolean
   /** Whether the active workspace shows its Message board (#85 D17). */
   messageBoard?: boolean
+  /** Whether the active workspace shows its architecture diagram. */
+  architecture?: boolean
   /** The workspace whose file editor is in front (#83 D15), or null. */
   editorFor: string | null
   /** Every workspace's open files (#83 D3). */
@@ -90,6 +92,7 @@ export function paletteInput({
   open,
   agentSetup,
   messageBoard = false,
+  architecture = false,
   editorFor,
   files,
   runState,
@@ -106,6 +109,7 @@ export function paletteInput({
     view: openView(open, runState, layout),
     agentSetup,
     messageBoard,
+    architecture,
     theme: settings.theme,
     appTheme: settings.appTheme,
     defaultView: settings.defaultView,
@@ -131,7 +135,8 @@ export function currentPaletteItems(
   open: OpenTerminal | null,
   agentSetup: boolean,
   editorFor: string | null,
-  messageBoard = false
+  messageBoard = false,
+  architecture = false
 ): PaletteItems {
   const id = open?.cardId ?? ''
   return paletteItems(
@@ -140,6 +145,7 @@ export function currentPaletteItems(
       open,
       agentSetup,
       messageBoard,
+      architecture,
       editorFor,
       files: editorFiles.get(),
       runState: knownRunState(cardTerminals().runState(id)),

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { AGENT_PRESETS } from '../../core/agent-presets'
 import {
   describeSchedule,
@@ -17,8 +17,10 @@ import {
   type WorkflowField,
   type Workflow
 } from '../../core/workflows'
+import { SYSTEM_WORKFLOWS } from '../../core/system-workflows'
 import { saveWorkflow } from './workflows'
 import { useInstalledAgents } from './installed-agents'
+import { workspaceStore } from './store'
 import Modal from './Modal'
 
 /** A schedule's shape in the dialog, or `manual`: no schedule, run only on demand. */
@@ -143,6 +145,25 @@ function WorkflowDialog({
   const [agent, setAgent] = useState<WorkflowAgent>(workflow?.agent ?? 'claude')
   const [skipPermissions, setSkipPermissions] = useState(workflow?.skipPermissions === true)
   const [catchUp, setCatchUp] = useState(workflow?.catchUp === true)
+  // The architecture workflow's branch: '' for whatever is checked out.
+  const [branch, setBranch] = useState(workflow?.branch ?? '')
+  const [branches, setBranches] = useState<string[]>([])
+  const isSystem = workflow?.system !== undefined
+  useEffect(() => {
+    if (!isSystem) return
+    const folder = workspaceStore.getState().workspaces.find((w) => w.id === workspaceId)?.directory
+    if (!folder) return
+    let current = true
+    void window.bikube.git
+      .branches(folder)
+      .then((list) => {
+        if (current && list) setBranches(list.local)
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [isSystem, workspaceId])
   const [error, setError] = useState<{ field: WorkflowField; message: string } | null>(null)
   const [openedAt] = useState(() => Date.now())
 
@@ -173,7 +194,8 @@ function WorkflowDialog({
       agent,
       enabled: workflow?.enabled ?? true,
       skipPermissions,
-      catchUp: catchUp && !manual
+      catchUp: catchUp && !manual,
+      branch
     })
     if (saved.ok) onDone()
     else setError({ field: saved.field, message: saved.message })
@@ -187,9 +209,12 @@ function WorkflowDialog({
   const timed =
     schedule.kind === 'daily' || schedule.kind === 'weekdays' || schedule.kind === 'weekly'
 
+  // A system workflow: what it is for in place of its name, its prompt shown but not changed.
+  const system = workflow?.system ? SYSTEM_WORKFLOWS[workflow.system] : null
+
   return (
     <Modal
-      title={workflow ? 'Edit workflow' : 'New workflow'}
+      title={system ? system.name : workflow ? 'Edit workflow' : 'New workflow'}
       onClose={onDone}
       testId="workflow-dialog"
       className="modal-workflow"
@@ -201,32 +226,40 @@ function WorkflowDialog({
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
         }}
       >
-        <div className="field">
-          <label htmlFor={`${id}-name`}>Name</label>
-          <input
-            id={`${id}-name`}
-            data-testid="workflow-name"
-            value={name}
-            placeholder="Nightly review"
-            autoComplete="off"
-            aria-invalid={errorOf('name') ? true : undefined}
-            aria-describedby={errorOf('name') ? `${id}-name-error` : undefined}
-            onChange={(e) => {
-              setName(e.target.value)
-              if (error?.field === 'name') setError(null)
-            }}
-          />
-          {errorOf('name') && (
-            <p
-              className="field-error"
-              id={`${id}-name-error`}
-              role="alert"
-              data-testid="workflow-error-name"
-            >
-              {errorOf('name')}
-            </p>
-          )}
-        </div>
+        {system && (
+          <div className="workflow-system-note" data-testid="workflow-system-note">
+            <span className="workflow-system-badge">System workflow</span>
+            <p>{system.description}</p>
+          </div>
+        )}
+        {!system && (
+          <div className="field">
+            <label htmlFor={`${id}-name`}>Name</label>
+            <input
+              id={`${id}-name`}
+              data-testid="workflow-name"
+              value={name}
+              placeholder="Nightly review"
+              autoComplete="off"
+              aria-invalid={errorOf('name') ? true : undefined}
+              aria-describedby={errorOf('name') ? `${id}-name-error` : undefined}
+              onChange={(e) => {
+                setName(e.target.value)
+                if (error?.field === 'name') setError(null)
+              }}
+            />
+            {errorOf('name') && (
+              <p
+                className="field-error"
+                id={`${id}-name-error`}
+                role="alert"
+                data-testid="workflow-error-name"
+              >
+                {errorOf('name')}
+              </p>
+            )}
+          </div>
+        )}
 
         <fieldset className="field workflow-schedule">
           <legend>Runs</legend>
@@ -352,25 +385,27 @@ function WorkflowDialog({
           )}
         </fieldset>
 
-        <div className="field">
-          <label htmlFor={`${id}-agent`}>Agent</label>
-          <select
-            id={`${id}-agent`}
-            data-testid="workflow-agent"
-            value={agent}
-            onChange={(e) => setAgent(e.target.value as WorkflowAgent)}
-          >
-            {WORKFLOW_AGENTS.map((a) => {
-              const missing = installed !== null && !installed.has(a) && a !== agent
-              return (
-                <option key={a} value={a} disabled={missing}>
-                  {agentLabel(a)}
-                  {missing ? ' (not installed)' : ''}
-                </option>
-              )
-            })}
-          </select>
-        </div>
+        {!system && (
+          <div className="field">
+            <label htmlFor={`${id}-agent`}>Agent</label>
+            <select
+              id={`${id}-agent`}
+              data-testid="workflow-agent"
+              value={agent}
+              onChange={(e) => setAgent(e.target.value as WorkflowAgent)}
+            >
+              {WORKFLOW_AGENTS.map((a) => {
+                const missing = installed !== null && !installed.has(a) && a !== agent
+                return (
+                  <option key={a} value={a} disabled={missing}>
+                    {agentLabel(a)}
+                    {missing ? ' (not installed)' : ''}
+                  </option>
+                )
+              })}
+            </select>
+          </div>
+        )}
 
         <div className="field">
           <label htmlFor={`${id}-prompt`}>Prompt</label>
@@ -379,6 +414,7 @@ function WorkflowDialog({
             className="workflow-prompt"
             data-testid="workflow-prompt"
             value={prompt}
+            readOnly={system !== null}
             rows={7}
             maxLength={MAX_WORKFLOW_PROMPT_LENGTH}
             placeholder={
@@ -395,6 +431,12 @@ function WorkflowDialog({
             <p className="field-error" role="alert" data-testid="workflow-error-prompt">
               {errorOf('prompt')}
             </p>
+          ) : system ? (
+            <p className="field-hint" id={`${id}-prompt-hint`}>
+              Bikube’s own prompt, shown so you know what the run does; it can’t be changed. The run
+              uses Claude Code with only the permissions this job needs: it reads the project,
+              writes in Bikube’s own data folder and runs Archify.
+            </p>
           ) : (
             <p className="field-hint" id={`${id}-prompt-hint`}>
               What the agent does each run, in a new session in the workspace folder. It knows it
@@ -404,7 +446,7 @@ function WorkflowDialog({
           )}
         </div>
 
-        {agent === 'claude' && (
+        {agent === 'claude' && !system && (
           <div className="workflow-option">
             <label className="new-card-check">
               <input
@@ -420,6 +462,31 @@ function WorkflowDialog({
               {skipPermissions
                 ? 'Runs with --dangerously-skip-permissions: the agent runs any command and edits any file without asking. Only for prompts you trust.'
                 : 'Off: when the agent needs a permission its settings do not allow, the run waits and you get a notification to answer it.'}
+            </p>
+          </div>
+        )}
+
+        {system && (
+          <div className="field">
+            <label htmlFor={`${id}-branch`}>Branch</label>
+            <select
+              id={`${id}-branch`}
+              data-testid="workflow-branch"
+              value={branch}
+              aria-describedby={`${id}-branch-hint`}
+              onChange={(e) => setBranch(e.target.value)}
+            >
+              <option value="">Checked-out branch</option>
+              {[...new Set([...(branch ? [branch] : []), ...branches])].map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <p className="field-hint" id={`${id}-branch-hint`}>
+              {branch
+                ? `The diagram is always drawn from ${branch}, whatever you have checked out: Bikube reads it from a checkout of its own and never switches yours.`
+                : 'The diagram is drawn from whatever the workspace folder has checked out when it runs. Pick a branch (develop, main) to keep it on one.'}
             </p>
           </div>
         )}

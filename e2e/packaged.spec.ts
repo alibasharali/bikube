@@ -74,6 +74,12 @@ test("#81 D12: the orchestrator's guide ships beside board, outside the asar", (
 
 test('the unpacked app ships the third-party notices', () => {
   expect(statSync(join(resources, 'THIRD_PARTY_NOTICES')).isFile()).toBe(true)
+  // The bundled Archify plugin and its command beside `board`.
+  expect(statSync(join(resources, 'bin', 'archify')).mode & 0o111).not.toBe(0)
+  expect(statSync(join(resources, 'archify', '.claude-plugin', 'plugin.json')).isFile()).toBe(true)
+  expect(
+    statSync(join(resources, 'archify', 'skills', 'archify', 'bin', 'archify.mjs')).isFile()
+  ).toBe(true)
 })
 
 test('#45 AC9: the unpacked app ships the zsh, bash and fish shell integration scripts', () => {

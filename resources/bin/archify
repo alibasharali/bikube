@@ -1,0 +1,10 @@
+#!/bin/sh
+# archify: the bundled Archify CLI (resources/archify), run with Bikube's own executable as Node.
+# Bikube prepends this directory to PATH in every terminal; update checks and notices stay off.
+if [ -z "${BIKUBE_EXECUTABLE:-}" ]; then
+  echo "archify: not running inside a Bikube terminal" >&2
+  exit 1
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+ARCHIFY_UPDATE_CHECK_DISABLED=1 ARCHIFY_UPDATE_NOTICE_DISABLED=1 ELECTRON_RUN_AS_NODE=1 \
+  exec "$BIKUBE_EXECUTABLE" "$here/../archify/skills/archify/bin/archify.mjs" "$@"

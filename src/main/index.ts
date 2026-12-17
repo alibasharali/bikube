@@ -24,6 +24,7 @@ import { registerDrafts, workspaceIds } from './drafts'
 import { registerMessageBoards } from './message-boards'
 import { registerReopen } from './reopen'
 import { registerLocalFiles } from './local-files'
+import { registerArchitecture } from './architecture'
 import { registerAgentTab } from './agent-tab'
 import { registerClaudeRetention } from './claude-retention'
 import { enableGlobalShortcutsPortal, registerGlobalShortcut } from './global-shortcut'
@@ -214,6 +215,9 @@ function startApp(): void {
   // Reopen at launch's record (#84 D5), this machine's only.
   registerReopen()
   registerLocalFiles()
+  // Architecture diagrams of workspaces on neither board go.
+  const architecture = registerArchitecture()
+  void sync.launched.then(() => architecture.store.prune(workspaceIds(localBoard, state.load())))
   registerAgentTab()
   registerClaudeRetention()
   const updates = registerUpdates(() => terminals.sessionCount)

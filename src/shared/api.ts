@@ -41,6 +41,12 @@ import type { AheadBehind, BranchList, GitResult, NewBranchResult, SyncResult } 
 import type { CreateResult } from '../core/worktrees'
 import type { ReopenRecord } from '../core/reopen-record'
 import type { WorkflowsFile } from '../core/workflows'
+import type {
+  ArchitectureRun,
+  ArchitectureSnapshot,
+  ArchitectureStatus,
+  ChangelogNarrative
+} from '../core/architecture'
 import type { NotificationsFile } from '../core/notifications'
 import type { Settings } from '../core/settings'
 import type { SyncStatus } from '../core/sync-status'
@@ -141,6 +147,16 @@ export const IPC = {
   reopenRead: 'reopen:read',
   reopenSave: 'reopen:save',
   reopenDelete: 'reopen:delete',
+  architectureInfo: 'architecture:info',
+  architectureRead: 'architecture:read',
+  architectureStatus: 'architecture:status',
+  architecturePrepare: 'architecture:prepare',
+  architecturePublish: 'architecture:publish',
+  architectureSaveChangelog: 'architecture:saveChangelog',
+  architectureReadChangelog: 'architecture:readChangelog',
+  architectureOpenHtml: 'architecture:openHtml',
+  architectureRemove: 'architecture:remove',
+  architectureChanged: 'architecture:changed',
   workflowsRead: 'workflows:read',
   workflowsSave: 'workflows:save',
   workflowsTick: 'workflows:tick',
@@ -597,6 +613,52 @@ export interface LocalFileApi<T> {
   save(value: T): void
 }
 
+/** Where the architecture diagrams and the bundled Archify are, for a run's start line. */
+export interface ArchitectureInfo {
+  /** `<userData>/architecture`; a workspace's folder in it is `folderKey(id)`. */
+  root: string
+  /** The bundled Archify plugin folder. */
+  archify: string
+}
+
+/**
+ * A workspace's architecture diagram: main window's main frame only. Main alone reads and writes
+ * the files and runs Archify; a workspace's folder must be an absolute existing directory.
+ */
+export interface ArchitectureApi {
+  info(): Promise<ArchitectureInfo>
+  /** The diagram as shown; null for none. */
+  read(workspaceId: string): Promise<ArchitectureSnapshot | null>
+  /** How far the code moved since the diagram, against `branch` or what is checked out. */
+  status(workspaceId: string, folder: string, branch?: string): Promise<ArchitectureStatus>
+  /**
+   * Before a run: empties its work folder, seeds it with the current sources, checks `branch`
+   * out for it (none: the workspace folder as it is) and writes the run's Claude Code settings.
+   */
+  prepare(workspaceId: string, folder: string, branch?: string): Promise<ArchitecturePrepared>
+  /** `board architecture publish`: checks the work folder's diagram and makes it the workspace's. */
+  publish(
+    workspaceId: string,
+    folder: string
+  ): Promise<{ ok: true; output: string } | { ok: false; error: string }>
+  /** `board architecture changelog <key>`: saves the work folder's changelog. */
+  saveChangelog(
+    workspaceId: string,
+    key: string
+  ): Promise<{ ok: true; output: string } | { ok: false; error: string }>
+  readChangelog(workspaceId: string, key: string): Promise<ChangelogNarrative | null>
+  /** Opens Archify's own page of the diagram in the browser; false when there is none. */
+  openHtml(workspaceId: string): Promise<boolean>
+  /** Removes everything kept for the workspace. */
+  remove(workspaceId: string): void
+  /** Called with a workspace id whenever its diagram or a changelog changed. */
+  onChanged(listener: (workspaceId: string) => void): () => void
+}
+
+/** What `architecture.prepare` answers: the run and its settings file, or why it can't start. */
+export type ArchitecturePrepared =
+  { ok: true; run: ArchitectureRun; settings: string } | { ok: false; error: string }
+
 export interface AgentSetupApi {
   /**
    * Everything the Agent setup page shows for the workspace folder `folder` (#68 D8, D28): read by
@@ -803,6 +865,7 @@ export interface BikubeApi {
     onTick(listener: () => void): () => void
   }
   notifications: LocalFileApi<NotificationsFile>
+  architecture: ArchitectureApi
   agentTab: AgentTabApi
   claudeRetention: ClaudeRetentionApi
   update: UpdateApi

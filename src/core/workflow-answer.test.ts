@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { answerWorkflows, ARCHITECTURE_RUN_ONLY } from './workflow-answer'
 import { answerBoardCommand, answerBoardRequest } from './board-answer'
 import { parseBoardArgs } from './board-args'
 import { boardShellEnv } from './board-env'
@@ -643,5 +644,48 @@ describe('LocalFileStore', () => {
     }
     writeFileSync(join(dir, 'e.json'), '{not json')
     expect(store.read()).toEqual({ version: 1, workspaces: {} })
+  })
+})
+
+describe('board architecture', () => {
+  const workspace = {
+    id: 'w1',
+    name: 'W',
+    directory: '/w',
+    cards: [],
+    shells: []
+  } as unknown as Workspace
+  const publish = { command: 'architecture', action: 'publish' } as const
+
+  it("is answered only for the architecture diagram's own run", async () => {
+    const published: string[] = []
+    const answers = {
+      systemRun: (workspaceId: string, terminalId: string) =>
+        workspaceId === 'w1' && terminalId === 'workflow:run'
+          ? ('architecture' as const)
+          : undefined,
+      architecture: async (_workspace: Workspace, terminalId: string) => {
+        published.push(terminalId)
+        return { ok: true as const, output: '' }
+      }
+    }
+    // A card's agent, a shell, another workflow's run: refused, nothing reaching main.
+    for (const id of ['card-1', 'workflow:other']) {
+      expect(await answerWorkflows(workspace, id, publish, answers)).toEqual({
+        ok: false,
+        error: ARCHITECTURE_RUN_ONLY
+      })
+    }
+    expect(
+      await answerWorkflows(workspace, 'workflow:run', publish, {
+        architecture: answers.architecture
+      })
+    ).toEqual({ ok: false, error: ARCHITECTURE_RUN_ONLY })
+    expect(published).toEqual([])
+    expect(await answerWorkflows(workspace, 'workflow:run', publish, answers)).toEqual({
+      ok: true,
+      output: ''
+    })
+    expect(published).toEqual(['workflow:run'])
   })
 })

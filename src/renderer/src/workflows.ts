@@ -463,6 +463,16 @@ export function finishRunFromBoard(
   return true
 }
 
+/** The system workflow whose run `terminalId` is in `workspaceId`; undefined for any other terminal. */
+export function systemRunOf(
+  workspaceId: string,
+  terminalId: string
+): SystemWorkflowKind | undefined {
+  const run = runOfTerminal(terminalId)
+  if (!run || run.workspaceId !== workspaceId) return undefined
+  return findWorkflow(run.workspaceId, run.workflowId)?.system
+}
+
 /** The workflow whose run `terminalId` is, for its `board guide`; undefined for any other terminal. */
 export function workflowRunOf(
   terminalId: string

@@ -13,6 +13,7 @@ import { clearShellAgent, setShellSession, setShellUsage } from './shell-agents'
 import type { MessageBoardAnswers } from '../../core/message-board-answer'
 import { branchOf } from './branches'
 import {
+  systemRunOf,
   workflowRunOf,
   finishRunFromBoard,
   createWorkflow,
@@ -163,6 +164,7 @@ export async function answerLocally(
         create: createWorkflow,
         setEnabled: setWorkflowEnabled,
         remove: deleteWorkflow,
+        systemRun: systemRunOf,
         // `board architecture`: main checks the run's work folder and publishes or saves.
         architecture: (workspace, _terminalId, request) =>
           (request.action === 'publish'

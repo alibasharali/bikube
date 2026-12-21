@@ -16,7 +16,7 @@ import {
   type WorkflowCheck,
   type WorkflowInput
 } from './workflows'
-import { isReservedWorkflowName } from './system-workflows'
+import { isReservedWorkflowName, type SystemWorkflowKind } from './system-workflows'
 import type { Workspace } from './workspace-store'
 
 export type WorkflowCommand = Extract<
@@ -71,10 +71,18 @@ export interface WorkflowAnswers {
     terminalId: string,
     command: Extract<BoardCommand, { command: 'architecture' }>
   ) => Promise<BoardReply>
+  /**
+   * The system workflow whose run `terminalId` is in workspace `workspaceId`; undefined for any
+   * other terminal.
+   */
+  systemRun?: (workspaceId: string, terminalId: string) => SystemWorkflowKind | undefined
   /** Removes the workflow, stopping its run. */
   remove?: (workspaceId: string, workflowId: string) => void
   now?: () => number
 }
+
+export const ARCHITECTURE_RUN_ONLY =
+  "board: only the architecture diagram's own run publishes the diagram or a changelog"
 
 export const NOT_A_WORKFLOW_RUN = 'board: this terminal is not a workflow run'
 export const WORKFLOWS_NOT_AVAILABLE = 'board: workflows are not available'
@@ -100,6 +108,10 @@ export function answerWorkflows(
     if (workspace.host !== undefined) return { ok: false, error: SSH_NO_WORKFLOWS }
     if (!answers.architecture) {
       return { ok: false, error: 'board: the architecture diagram is not available' }
+    }
+    // Only the diagram's own run: any other terminal's agent could replace what the user sees.
+    if (answers.systemRun?.(workspace.id, callingCardId) !== 'architecture') {
+      return { ok: false, error: ARCHITECTURE_RUN_ONLY }
     }
     return answers.architecture(workspace, callingCardId, command)
   }

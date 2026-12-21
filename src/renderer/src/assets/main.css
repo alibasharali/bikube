@@ -7360,6 +7360,7 @@ button.dev-server-chip:focus-visible {
 }
 
 @container workspace-toolbar (max-width: 719.98px) {
+  .workspace-toolbar-btn .workspace-toolbar-wide-label,
   .workspace-toolbar-messages .workspace-toolbar-messages-label {
     position: absolute;
     width: 1px;
@@ -7370,6 +7371,7 @@ button.dev-server-chip:focus-visible {
     white-space: nowrap;
   }
 
+  .workspace-toolbar .workspace-toolbar-btn:has(.workspace-toolbar-wide-label),
   .workspace-toolbar .workspace-toolbar-messages {
     padding-inline: var(--space-2);
   }

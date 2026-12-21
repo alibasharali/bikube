@@ -474,6 +474,7 @@ test("the workspace toolbar holds the active workspace's Agent setup, Edit and D
     'Message board',
     // The architecture diagram, or the question whether to map it.
     'Architecture',
+    'Git',
     'Edit',
     'Delete',
     ''

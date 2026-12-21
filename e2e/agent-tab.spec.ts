@@ -875,7 +875,9 @@ test('What changed: the totals per view and View changelog, which opens the diag
   await expect(cardView(page)).toHaveCount(0)
 
   // Another card starts at Last prompt again, with its empty line and no button.
+  // The closed diagram gives way to the card shown before it.
   await architecture.getByTestId('architecture-close').click()
+  await backToBoard(page)
   await claudeCard('second', [userPrompt('Nothing yet', 1)])
   await expect(changes().getByTestId('agent-changes-view')).toHaveValue('last')
   await expect(changes().getByTestId('agent-changes-empty')).toHaveText(

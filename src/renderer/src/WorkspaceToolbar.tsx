@@ -107,7 +107,7 @@ function WorkspaceToolbar({
             onClick={onGit}
           >
             <GitBranch {...SMALL_ICON} />
-            <span className="workspace-toolbar-label">Git</span>
+            <span className="workspace-toolbar-wide-label">Git</span>
           </button>
         </Tooltip>
       )}
@@ -120,7 +120,7 @@ function WorkspaceToolbar({
           onClick={onEdit}
         >
           <Pencil {...SMALL_ICON} />
-          <span className="workspace-toolbar-label">Edit</span>
+          <span className="workspace-toolbar-wide-label">Edit</span>
         </button>
       </Tooltip>
       <Tooltip
@@ -135,7 +135,7 @@ function WorkspaceToolbar({
           onClick={onDelete}
         >
           <Trash2 {...SMALL_ICON} />
-          <span className="workspace-toolbar-label">Delete</span>
+          <span className="workspace-toolbar-wide-label">Delete</span>
         </button>
       </Tooltip>
       <span className="workspace-toolbar-gap" />
@@ -203,7 +203,7 @@ function ArchitectureButton({
         ) : (
           <Network {...SMALL_ICON} />
         )}
-        <span className="workspace-toolbar-label">Architecture</span>
+        <span className="workspace-toolbar-wide-label">Architecture</span>
         {asking && (
           <span className="toolbar-dot" data-testid="toolbar-architecture-asking">
             <span className="visually-hidden">Needs your answer</span>

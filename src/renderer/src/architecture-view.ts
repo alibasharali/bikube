@@ -3,9 +3,11 @@
  * tab's View changelog lives in the side panel): with `changes`, the changelog of what the agent
  * of that card or shell changed in that view.
  */
+import type { ArchitectureChangesOf } from '../../core/view-memory'
+
 export interface ArchitectureRequest {
   workspaceId: string
-  changes?: { cardId: string; view: string }
+  changes?: ArchitectureChangesOf
 }
 
 type Listener = (request: ArchitectureRequest) => void

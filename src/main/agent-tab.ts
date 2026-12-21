@@ -1,5 +1,6 @@
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { ListedOutputs, openListedOutput, revealListedOutput } from '../core/agent-output-open'
+import { readFileEdits } from '../core/agent-edits'
 import { readLastReply, readSessionReply } from '../core/agent-reply'
 import { readTurns, type TurnsRead } from '../core/agent-turns'
 import { readTurnEnded } from '../core/agent-turn'
@@ -69,6 +70,15 @@ export function registerAgentTab(): void {
     fromMainFrame(event, IPC.agentTabSessionReply)
     return readSessionReply(sessionId, { home: userHome() })
   })
+  // What a session's agents wrote into one file, for the editor's change marks: main only reads
+  // that session's transcript.
+  ipcMain.handle(
+    IPC.agentTabFileEdits,
+    (event, folder: unknown, sessionId: unknown, path: unknown): Promise<string[]> => {
+      fromMainFrame(event, IPC.agentTabFileEdits)
+      return readFileEdits({ folder, sessionId, path }, userHome()).catch(() => [])
+    }
+  )
   ipcMain.handle(
     IPC.agentTabTurns,
     (event, sessionId: unknown, last: unknown): Promise<TurnsRead> => {

@@ -201,6 +201,7 @@ describe('paletteItems actions (#40 D6)', () => {
     'Agent setup',
     'Message board',
     'Architecture diagram',
+    'Git',
     'Open Settings',
     'Theme: Dark',
     'Theme: Light',

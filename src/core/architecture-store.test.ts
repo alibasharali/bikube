@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { branchChangelogKey } from './architecture'
 import { ArchitectureStore, type CommandOutput } from './architecture-store'
 
 /** The bundled Archify CLI, run with this Node: what main runs with Bikube's own executable. */
@@ -93,10 +94,15 @@ describe('ArchitectureStore', () => {
   let now = 1000
   let commit = 'a'.repeat(40)
   const git = async (_cwd: string, args: string[]): Promise<CommandOutput> => {
+    // The only branch there is: `main`.
+    if (args[0] === 'rev-parse' && args.some((a) => a.startsWith('refs/') && !a.includes('main'))) {
+      return { code: 1, stdout: '', stderr: '' }
+    }
     if (args[0] === 'rev-parse') return { code: 0, stdout: `${commit}\n`, stderr: '' }
     if (args[0] === 'symbolic-ref') return { code: 0, stdout: 'main\n', stderr: '' }
     if (args[0] === 'rev-list') return { code: 0, stdout: '2\n', stderr: '' }
     if (args[0] === 'diff') return { code: 0, stdout: 'a.ts\nb.ts\n\n', stderr: '' }
+    if (args[0] === 'worktree') return { code: 0, stdout: '', stderr: '' }
     return { code: 1, stdout: '', stderr: '' }
   }
   const write = (work: string, name: string, value: unknown): void =>
@@ -115,7 +121,9 @@ describe('ArchitectureStore', () => {
       exists: false,
       updatedAt: null,
       behind: null,
-      changedFiles: null
+      changedFiles: null,
+      defaultBranch: 'main',
+      currentBranch: 'main'
     })
     const { work } = await store.prepareRun('w1', root, null)
     expect(work).toBe(join(root, 'w1', 'work'))
@@ -153,7 +161,7 @@ describe('ArchitectureStore', () => {
     })
     expect(snapshot?.hasHtml).toBe(true)
     expect(readFileSync((await store.htmlPath('w1'))!, 'utf8')).toContain('<svg')
-    expect(await store.status('w1', root)).toEqual({
+    expect(await store.status('w1', root)).toMatchObject({
       exists: true,
       updatedAt: 1000,
       behind: 2,
@@ -302,7 +310,7 @@ describe('ArchitectureStore on a chosen branch', () => {
     expect(existsSync(join(next.project, 'more.txt'))).toBe(true)
   }, 60_000)
 
-  it('says why when the branch is not there, and draws the checkout with no branch', async () => {
+  it('says why when a named branch is not there, and finds the default branch itself', async () => {
     const store = new ArchitectureStore({ root: join(root, 'data'), archify, git })
     await expect(store.prepareRun('w1', repo, 'nope')).rejects.toThrow(
       'branch "nope" was not found in this repository'
@@ -310,8 +318,52 @@ describe('ArchitectureStore on a chosen branch', () => {
     await expect(store.prepareRun('w1', repo, '--upload-pack=x')).rejects.toThrow(
       'is not a branch name'
     )
+    // No branch named: never the checkout (main here), but the repository's development branch.
+    expect((await store.defaultBranch(repo))?.name).toBe('develop')
     const prepared = await store.prepareRun('w1', repo, null)
-    expect(prepared.project).toBe(repo)
-    expect(prepared.target.branch).toBe('main')
+    expect(prepared.project).toBe(join(root, 'data', 'w1', 'source'))
+    expect(prepared.target.branch).toBe('develop')
+    expect(await store.status('w1', repo)).toMatchObject({
+      defaultBranch: 'develop',
+      currentBranch: 'main'
+    })
+    // A development branch wins over origin's own default (git flow: HEAD is the release branch),
+    // and the picked one over both.
+    await run(['update-ref', 'refs/remotes/origin/main', 'main'], repo)
+    await run(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], repo)
+    expect((await store.defaultBranch(repo))?.name).toBe('develop')
+    expect((await store.defaultBranch(repo, 'main'))?.name).toBe('main')
+  })
+
+  it('reads what the checked-out branch changed against the default branch', async () => {
+    const store = new ArchitectureStore({ root: join(root, 'data'), archify, git })
+    // On the default branch itself there is nothing to compare.
+    await run(['switch', '-q', 'develop'], repo)
+    expect(await store.branchChanges(repo)).toBeNull()
+
+    await run(['switch', '-q', '-c', 'feature/login'], repo)
+    writeFileSync(join(repo, 'dev.txt'), 'develop\nmore\nlines\n')
+    writeFileSync(join(repo, 'login.ts'), 'export const a = 1\n')
+    await run(['mv', 'a.txt', 'b.txt'], repo)
+    await run(['add', '.'], repo)
+    await run(['commit', '-q', '-m', 'login'], repo)
+    // Uncommitted and untracked work counts too.
+    writeFileSync(join(repo, 'login.ts'), 'export const a = 1\nexport const b = 2\n')
+    writeFileSync(join(repo, 'notes.md'), 'todo\n')
+
+    const changes = await store.branchChanges(repo)
+    expect(changes).toMatchObject({ branch: 'feature/login', base: 'develop', commits: 1 })
+    expect(changes?.files).toEqual([
+      { path: 'b.txt', from: 'a.txt', badge: 'Renamed', added: 0, removed: 0 },
+      { path: 'dev.txt', badge: 'Edited', added: 2, removed: 0 },
+      { path: 'login.ts', badge: 'New', added: 2, removed: 0 },
+      { path: 'notes.md', badge: 'New', added: 0, removed: 0 }
+    ])
+    expect(await store.branchFileLines(repo, 'dev.txt')).toEqual([2, 3])
+    expect(await store.branchFileLines(repo, 'login.ts')).toEqual([1, 2])
+    expect(await store.branchFileLines(repo, '--output=x')).toEqual([])
+    expect(branchChangelogKey('feature/login', changes!.head)).toBe(
+      `b-feature-login-${changes!.head.slice(0, 10)}`
+    )
   })
 })

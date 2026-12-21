@@ -110,6 +110,8 @@ async function showTab(name: string): Promise<void> {
 async function openFromFiles(path: string): Promise<void> {
   if (path.startsWith('src/') && (await row('src/a.ts').count()) === 0) await row('src').dblclick()
   await row(path).dblclick()
+  // Opened only once main read it: a Back pressed before would be undone by its showing.
+  await expect(activeTab()).toContainText(path.slice(path.lastIndexOf('/') + 1))
 }
 
 /** The computed colour of the first token span in the editor whose text is `text`. */
@@ -204,11 +206,12 @@ test('AC3: tabs and sidebar rows, a row bringing the editor back after a card, B
   await expect(editor()).toHaveCount(0)
   await expect(fileCount()).toHaveText('2')
 
-  // The view's close button closes every tab: the board, no row.
+  // The view's close button closes every tab: no row, and the terminal shown before it is back.
   await fileRows().click()
   await editor().getByTestId('file-editor-close').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expectCardOpen(page, 'Terminal 1')
   await expect(fileRows()).toHaveCount(0)
+  await backToBoard(page)
 
   // The row's ×, from the board, closes every clean tab at once.
   await openFromFiles('src/a.ts')

@@ -1,4 +1,5 @@
 import {
+  GitBranch,
   Blocks,
   ChevronDown,
   CircleHelp,
@@ -36,6 +37,7 @@ function WorkspaceToolbar({
   onAgentSetup,
   onMessageBoard,
   onArchitecture,
+  onGit,
   onEdit,
   onDelete,
   onNewShell,
@@ -48,6 +50,8 @@ function WorkspaceToolbar({
   onMessageBoard: () => void
   /** Opens the workspace's architecture diagram, or the question whether to map it. */
   onArchitecture: () => void
+  /** Opens the workspace's Git view. */
+  onGit: () => void
   onEdit: () => void
   onDelete: () => void
   /** The New shell action (#66 D1), as its shortcut runs it. */
@@ -90,6 +94,23 @@ function WorkspaceToolbar({
         onOpen={onMessageBoard}
       />
       <ArchitectureButton workspace={workspace} onOpen={onArchitecture} />
+      {workspace.host === undefined && (
+        <Tooltip
+          label="Git"
+          description="The repository’s commit graph: branches, worktrees, stashes and uncommitted work"
+        >
+          <button
+            type="button"
+            className="btn btn-small workspace-toolbar-btn"
+            data-testid="toolbar-git"
+            aria-label="Git"
+            onClick={onGit}
+          >
+            <GitBranch {...SMALL_ICON} />
+            <span className="workspace-toolbar-label">Git</span>
+          </button>
+        </Tooltip>
+      )}
       <Tooltip label="Edit workspace" description="Its name, folder, cards' agent and rules">
         <button
           type="button"

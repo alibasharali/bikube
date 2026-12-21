@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readOnlyGit, spawnRunner, type Git } from './git'
-import { CHANGES_MAX, changedFolders, parseStatus, readStatus, type FileChange } from './git-status'
+import {
+  CHANGES_MAX,
+  changedFolders,
+  hunkLines,
+  parseNumstat,
+  parseStatus,
+  readChangedLines,
+  readStatus,
+  type FileChange
+} from './git-status'
 
 // The Files tab's changes (#55 D10, D16) on real throwaway repositories: `repo` has committed
 // `README.md`, `src/a.ts`, `src/b.ts` and a `.gitignore` with `dist/`.
@@ -123,7 +132,7 @@ describe('readStatus', () => {
     await readStatus(repo, spy)
     expect(calls.length).toBeGreaterThan(0)
     for (const args of calls) {
-      expect(['status', 'rev-parse']).toContain(
+      expect(['status', 'rev-parse', 'diff']).toContain(
         args.find((a) => !a.startsWith('-') && !a.includes('='))
       )
     }
@@ -142,6 +151,59 @@ const fakeStatus =
     args.includes('rev-parse')
       ? { code: 0, stdout: '\n', stderr: '' }
       : { code: 0, stdout, stderr: '', ...(truncated ? { truncated: true } : {}) }
+
+describe('lines against HEAD', () => {
+  it('gives each changed file its lines added and removed, an untracked file all added', async () => {
+    write('src/a.ts', 'a\nb\nc\n')
+    write('src/b.ts', 'export const b = 3\n')
+    git(repo, 'add', 'src/b.ts')
+    write('src/new.ts', 'one\ntwo\n')
+    unlinkSync(join(repo, 'README.md'))
+    const counted: string[] = []
+    const status = await readStatus(repo, realGit, async (path) => {
+      counted.push(path)
+      return 2
+    })
+    if (!status.ok) throw new Error(status.reason)
+    const sizes = Object.fromEntries(
+      status.changes.map((c) => [c.path, [c.letter, c.added, c.removed]])
+    )
+    expect(sizes).toEqual({
+      'README.md': ['D', 0, 1],
+      'src/a.ts': ['M', 2, 0],
+      // Staged or not, against HEAD.
+      'src/b.ts': ['M', 1, 1],
+      'src/new.ts': ['U', 2, 0]
+    })
+    expect(counted).toEqual(['src/new.ts'])
+    // In a subfolder the sizes follow the paths; without a counter an untracked file has none.
+    const sub = await readStatus(join(repo, 'src'), realGit)
+    if (!sub.ok) throw new Error(sub.reason)
+    expect(sub.changes.map((c) => [c.path, c.added])).toEqual([
+      ['a.ts', 2],
+      ['b.ts', 1],
+      ['new.ts', undefined]
+    ])
+  })
+
+  it('reads the lines of a file that differ from HEAD', async () => {
+    write('README.md', '# repo\n\nmore\nlines\n')
+    write('src/a.ts', 'A\n')
+    expect(await readChangedLines(repo, 'README.md', realGit)).toEqual([2, 3, 4])
+    expect(await readChangedLines(repo, 'src/a.ts', realGit)).toEqual([1])
+    expect(await readChangedLines(join(repo, 'src'), 'a.ts', realGit)).toEqual([1])
+    expect(await readChangedLines(repo, 'src/b.ts', realGit)).toEqual([])
+    expect(await readChangedLines(repo, '--output=x', realGit)).toEqual([])
+    expect(hunkLines('@@ -3 +3,2 @@\n@@ -9,2 +10,0 @@\n@@ -20 +21 @@')).toEqual([3, 4, 21])
+  })
+
+  it('reads numstat records, a rename by its new path and no binary file', () => {
+    expect([...parseNumstat('3\t1\ta.ts\0-\t-\tpic.png\x002\t0\t\0old.ts\0new.ts\0')]).toEqual([
+      ['a.ts', { added: 3, removed: 1 }],
+      ['new.ts', { added: 2, removed: 0 }]
+    ])
+  })
+})
 
 describe('parseStatus', () => {
   it('drops a last record cut off before its NUL', () => {

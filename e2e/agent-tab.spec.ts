@@ -856,14 +856,14 @@ test('What changed: the totals per view and View changelog, which opens the diag
     '#1 Add the panel'
   ])
   const heading = changes().getByTestId('agent-changes-heading')
-  await expect(heading).toHaveText('2 files · +1 −0')
+  await expect(heading).toHaveText('2 files changed')
   await expect(group('What changed').getByTestId('agent-tab-group-count')).toHaveText('2')
   // The files themselves are on the diagram, not in the panel.
   await expect(changes().getByTestId('agent-change')).toHaveCount(0)
   await select.selectOption({ label: 'Whole session' })
-  await expect(heading).toHaveText('3 files · +11 −0')
+  await expect(heading).toHaveText('3 files changed')
   await select.selectOption({ label: '#1 Add the panel' })
-  await expect(heading).toHaveText('2 files · +12 −1')
+  await expect(heading).toHaveText('2 files changed')
 
   // View changelog: the architecture view on that card and view; with no diagram, its question.
   await changes().getByTestId('agent-changes-open').click()
@@ -919,7 +919,7 @@ test('#83 AC10: a file the agent made inside the folder opens in the editor, no 
     bashResult('x1', 'The file has been updated.', 102),
     ...writeFile('w1', join(repo, 'report.html'), 103)
   ])
-  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('2 files · +2 −1')
+  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('2 files changed')
 
   // A Files and artifacts row inside the folder opens in the editor, not with the default app.
   await outputRows().filter({ hasText: 'report.html' }).getByTestId('agent-output-open').click()
@@ -961,7 +961,7 @@ test('#77: Commands cut at 10 rows with Show all and Show fewer', async () => {
   }
   await claudeCard('agent', lines)
 
-  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('12 files · +12 −0')
+  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('12 files changed')
   await expect(group('What changed').getByTestId('agent-tab-group-count')).toHaveText('12')
 
   // AC2: the newest 10 commands.
@@ -1012,7 +1012,7 @@ test('#75 AC17: at 200 px the tab has no sideways scroll, and its colours are th
     ),
     bashResult('long', 'ok', 207)
   ])
-  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('3 files · +2 −1')
+  await expect(changes().getByTestId('agent-changes-heading')).toHaveText('3 files changed')
   await expect(panel()).toHaveCSS('width', '200px')
   await commandRows().nth(1).getByTestId('agent-command-toggle').click()
   await expect(commandRows().nth(1).getByTestId('agent-command-detail')).toBeVisible()

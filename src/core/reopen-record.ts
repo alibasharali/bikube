@@ -185,6 +185,7 @@ function parseView(value: unknown): ReopenView | null {
   if (value.kind === 'files') return { kind: 'files' }
   if (value.kind === 'messages') return { kind: 'messages' }
   if (value.kind === 'architecture') return { kind: 'architecture' }
+  if (value.kind === 'git') return { kind: 'git' }
   return null
 }
 

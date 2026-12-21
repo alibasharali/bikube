@@ -1,15 +1,13 @@
 import { cloneElement, useEffect, useId, useRef, useState } from 'react'
 import type { ShortcutAction } from '../../core/keymap'
 import { useKeymap } from './settings'
+import { HINT_DELAY_MS } from './hover-hints'
 import ShortcutKeys from './ShortcutKeys'
-
-/** How long the pointer rests on a button before its tooltip shows, as native tooltips wait. */
-const SHOW_DELAY_MS = 400
 
 /**
  * A button's tooltip: its name, a line saying what it does, and the shortcut that does the same,
- * read from Settings so a recorded one shows at once. Shown on hover after a short wait and on
- * keyboard focus, below the button; `align` keeps it inside the window at the bar's ends.
+ * read from Settings so a recorded one shows at once. Shown on hover after the wait every hint
+ * in Bikube has (`HINT_DELAY_MS`, `hover-hints.ts`) and on keyboard focus, below the button; `align` keeps it inside the window at the bar's ends.
  */
 function Tooltip({
   label,
@@ -36,7 +34,7 @@ function Tooltip({
   const keys = shortcut ? keymap[shortcut] : ''
   const show = (): void => {
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => setShown(true), SHOW_DELAY_MS)
+    timer.current = setTimeout(() => setShown(true), HINT_DELAY_MS)
   }
   const hide = (): void => {
     clearTimeout(timer.current)

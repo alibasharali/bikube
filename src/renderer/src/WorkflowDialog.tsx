@@ -148,6 +148,8 @@ function WorkflowDialog({
   // The architecture workflow's branch: '' for whatever is checked out.
   const [branch, setBranch] = useState(workflow?.branch ?? '')
   const [branches, setBranches] = useState<string[]>([])
+  // The branch Bikube finds as the repository's default, drawn when none is picked.
+  const [found, setFound] = useState('')
   const isSystem = workflow?.system !== undefined
   useEffect(() => {
     if (!isSystem) return
@@ -158,6 +160,12 @@ function WorkflowDialog({
       .branches(folder)
       .then((list) => {
         if (current && list) setBranches(list.local)
+      })
+      .catch(() => {})
+    void window.bikube.architecture
+      .status(workspaceId, folder)
+      .then((status) => {
+        if (current) setFound(status.defaultBranch ?? '')
       })
       .catch(() => {})
     return () => {
@@ -468,7 +476,7 @@ function WorkflowDialog({
 
         {system && (
           <div className="field">
-            <label htmlFor={`${id}-branch`}>Branch</label>
+            <label htmlFor={`${id}-branch`}>Default branch</label>
             <select
               id={`${id}-branch`}
               data-testid="workflow-branch"
@@ -476,7 +484,7 @@ function WorkflowDialog({
               aria-describedby={`${id}-branch-hint`}
               onChange={(e) => setBranch(e.target.value)}
             >
-              <option value="">Checked-out branch</option>
+              <option value="">{found ? `Automatic (${found})` : 'Automatic'}</option>
               {[...new Set([...(branch ? [branch] : []), ...branches])].map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -484,9 +492,7 @@ function WorkflowDialog({
               ))}
             </select>
             <p className="field-hint" id={`${id}-branch-hint`}>
-              {branch
-                ? `The diagram is always drawn from ${branch}, whatever you have checked out: Bikube reads it from a checkout of its own and never switches yours.`
-                : 'The diagram is drawn from whatever the workspace folder has checked out when it runs. Pick a branch (develop, main) to keep it on one.'}
+              {`The diagram is always drawn from ${branch || found || 'the repository’s default branch'}, never from whatever you have checked out: Bikube reads it from a checkout of its own and never switches yours. On another branch, the Architecture page compares that branch with this one.`}
             </p>
           </div>
         )}

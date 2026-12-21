@@ -103,20 +103,41 @@ Where the diagram stands (above) decides what you do:
    again until it passes.
 7. Finish: bikube workflow done '<one line: what the diagram shows, or what you changed in it>'
 
-## Payload "changelog <key>": explain a change on the diagram
+## Payload "changelog <key>": explain a change
 
-The payload's following lines list the files an agent changed (relative to the project folder,
-with New, Edited, Deleted or Renamed and lines added and removed) and which components Bikube
-put them on. Read those files and their diffs (\`git diff\`, \`git log -p\`), then write
-{{work}}/changelog.json:
+The payload's following lines say whose change it is (an agent's prompt or session, or a whole
+branch against the default branch) and list the files that changed (relative to the folder it
+names) with the components Bikube put them on. Read those files and their diffs (\`git diff\`,
+\`git log -p\`) until you understand what the change does, then explain it for a reader who will
+never open the code: the owner of the product, who wants to know what is different now without
+reading a diff.
+
+Write about meaning, never about text. Say what the product now does that it did not, which
+rule or decision changed and how (before and after), what a user sees that is new or
+different, which parts were added, removed or talk to each other differently, what data is
+stored or sent differently. Never name a file, a folder, a function, a variable or a count of
+lines, and never describe an edit ("adds a constant", "gains a comment"): say what it is for,
+or leave it out. When a change has no effect a user or the design would notice (comments,
+renames, tidying, tests), say so once, plainly, as one "internal" change, and do not inflate it.
+
+Write {{work}}/changelog.json:
 {"title": "<what the change does, in a few words>",
- "summary": "<one paragraph for a reader who knows the project but not this change>",
+ "summary": "<one short paragraph: what is different now and why it matters>",
+ "changes": [{"kind": "feature|behavior|interface|architecture|data|fix|removal|internal",
+   "title": "<a few words: what is different now>",
+   "what": "<1 to 3 sentences in plain words>",
+   "components": ["<ids of the components it touches>"]}],
  "components": [{"id": "<component id>", "change": "added|modified|removed",
-   "what": "<what changed in it and why it matters, 1 to 3 sentences>"}],
- "highlights": ["<notable behaviour or design changes>"],
- "risks": ["<what could break or needs a closer look>"],
+   "what": "<what is different about this part now, 1 or 2 sentences>"}],
+ "risks": ["<what could go wrong for users, or needs a decision>"],
  "followUps": ["<what is left to do>"]}
-Use the diagram's component ids. Then run: board architecture changelog <key>
+The kinds: feature (something new the product can do: a page, a command, a module),
+behavior (a rule, a decision or a flow works differently), interface (what the user sees or
+does changed), architecture (parts added, removed, moved or connected differently), data (what
+is stored, synced or sent changed), fix (something broken now works), removal (something is
+gone), internal (no effect outside the code). Put the most important change first; one item
+per thing that changed, not per file. Use the diagram's component ids.
+Then run: board architecture changelog <key>
 When the change adds, removes or rewires a part of the architecture, also update the diagram
 files as above and run board architecture publish. Finish with bikube workflow done.`
 
@@ -129,9 +150,9 @@ export const SYSTEM_WORKFLOWS: Record<SystemWorkflowKind, SystemWorkflowDef> = {
       'Bikube made this workflow when you asked for an architecture diagram. Claude Code reads ' +
       'the project (changing nothing in it) and draws its parts, how they talk and where they ' +
       'run, with Archify. It runs daily and skips the run while nothing changed since the ' +
-      'diagram, updating what changed instead of redrawing. It draws the branch you pick here ' +
-      '(or whatever is checked out), and writes the changelog when you ask for one. Turn it off to keep the ' +
-      'diagram as it is; remove it to stop updates altogether.',
+      'diagram, updating what changed instead of redrawing. It always draws the repository’s ' +
+      'default branch (pick another here), never whatever is checked out, and explains changes ' +
+      'when you ask. Turn it off to keep the diagram as it is; remove it to stop updates altogether.',
     schedule: '0 10 * * *',
     prompt: ARCHITECTURE_PROMPT
   }

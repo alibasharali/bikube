@@ -265,6 +265,16 @@ describe('changelog narrative', () => {
       {
         title: 'Adds login',
         summary: 'Users can sign in.',
+        changes: [
+          {
+            kind: 'feature',
+            title: 'Sign-in',
+            what: 'Users can sign in.',
+            components: ['auth', 7]
+          },
+          { kind: 'nonsense', title: 'Tidying', what: 'No effect.' },
+          { kind: 'fix', title: 'No words' }
+        ],
         components: [{ id: 'auth', change: 'added', what: 'New.' }, { id: 'x' }, 4],
         risks: ['Tokens', 3]
       },
@@ -275,6 +285,10 @@ describe('changelog narrative', () => {
       value: {
         title: 'Adds login',
         summary: 'Users can sign in.',
+        changes: [
+          { kind: 'feature', title: 'Sign-in', what: 'Users can sign in.', components: ['auth'] },
+          { kind: 'internal', title: 'Tidying', what: 'No effect.', components: [] }
+        ],
         components: [{ id: 'auth', what: 'New.', change: 'added' }],
         highlights: [],
         risks: ['Tokens'],

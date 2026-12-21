@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path'
 import { isBranchName } from '../core/architecture'
 import type {
   ArchitectureSnapshot,
+  BranchChanges,
   ArchitectureStatus,
   ChangelogNarrative
 } from '../core/architecture'
@@ -199,6 +200,27 @@ export function registerArchitecture(): { store: ArchitectureStore } {
       return isId(workspaceId) && typeof key === 'string'
         ? store.readChangelog(workspaceId, key)
         : null
+    }
+  )
+  // What the checked-out branch changed against the default branch: read-only git in the folder.
+  ipcMain.handle(
+    IPC.architectureBranchChanges,
+    async (event, folder: unknown, branch: unknown): Promise<BranchChanges | null> => {
+      fromMainWindow(event, IPC.architectureBranchChanges)
+      if (!(await isFolder(folder))) return null
+      return store
+        .branchChanges(folder as string, isBranchName(branch) ? branch : null)
+        .catch(() => null)
+    }
+  )
+  ipcMain.handle(
+    IPC.architectureBranchLines,
+    async (event, folder: unknown, path: unknown, branch: unknown): Promise<number[]> => {
+      fromMainWindow(event, IPC.architectureBranchLines)
+      if (!(await isFolder(folder)) || typeof path !== 'string') return []
+      return store
+        .branchFileLines(folder as string, path, isBranchName(branch) ? branch : null)
+        .catch(() => [])
     }
   )
   // Archify's own page, in the system browser: only the file main rendered itself.

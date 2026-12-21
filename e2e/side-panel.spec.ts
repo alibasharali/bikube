@@ -697,6 +697,33 @@ test('#55 AC7: changed paths read their letters, folders a dot, a deleted file s
     ])
 })
 
+test('a changed file shows its lines added and removed, and opens with its changed lines marked', async () => {
+  makeChanges()
+  writeFileSync(join(repo, 'src', 'new.ts'), 'one\ntwo\n')
+  writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 1\nexport const more = 2\nlast\n')
+  await openC1()
+  await row('src').dblclick()
+  const size = (path: string): Locator => row(path).getByTestId('files-size')
+  // Against HEAD, before git's letter: an untracked file's lines all added, a deleted one's removed.
+  await expect(size('src/a.ts')).toHaveText('+2', { timeout: 4000 })
+  await expect(size('src/new.ts')).toHaveText('+2')
+  await expect(size('README.md')).toHaveText('−1')
+  await expect(size('src/c.ts')).toHaveCount(0)
+  const box = async (locator: Locator): Promise<number> => (await locator.boundingBox())!.x
+  expect(await box(size('src/a.ts'))).toBeLessThan(await box(change('src/a.ts')))
+
+  // Opened from here, the editor marks the lines that differ from HEAD; an untracked file none.
+  await row('src/a.ts').dblclick()
+  const editor = page.getByTestId('file-editor')
+  await expect(editor.getByTestId('file-editor-path')).toHaveText('src/a.ts')
+  await expect(editor.locator('.cm-changed-line')).toHaveText(['export const more = 2', 'last'])
+  await expect(editor.getByTestId('file-editor-marks')).toContainText('2 changed lines highlighted')
+  await row('src/new.ts').dblclick()
+  await expect(editor.getByTestId('file-editor-path')).toHaveText('src/new.ts')
+  await expect(editor.locator('.cm-changed-line')).toHaveCount(0)
+  await expect(editor.getByTestId('file-editor-marks')).toHaveCount(0)
+})
+
 test('#55 AC8: Changed only lists just the changed paths and their folders; No changes without any', async () => {
   makeChanges()
   await openC1()

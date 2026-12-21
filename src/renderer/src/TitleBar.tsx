@@ -25,6 +25,7 @@ import { cardTerminals, useRunningCount } from './card-terminals'
 import { homeDir } from './home'
 import { runCardViewAction } from './card-view-actions'
 import { ICON, SMALL_ICON } from './icons'
+import AgentsButton from './AgentsButton'
 import NotificationBell from './NotificationBell'
 import { PanelTabs, PanelToggle } from './PanelTabs'
 import { usePanelWidth } from './panel-width'
@@ -99,6 +100,7 @@ function TitleBar({
     <header className="titlebar" data-testid="titlebar">
       <div className={collapsed ? 'titlebar-side titlebar-side-collapsed' : 'titlebar-side'}>
         {/* Collapsed, the rail has no room beside the window buttons: the sidebar shows it. */}
+        {!collapsed && <AgentsButton />}
         {!collapsed && <NotificationBell />}
       </div>
       <div className="titlebar-main" data-testid="titlebar-title">

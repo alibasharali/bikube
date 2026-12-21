@@ -33,6 +33,8 @@ import {
   type ArchitectureRun,
   type ArchitectureSnapshot,
   type ArchitectureStatus,
+  type BranchChanges,
+  type ChangelogFile,
   type ChangelogNarrative,
   type Diagram
 } from './architecture'
@@ -58,6 +60,7 @@ export type PublishResult = { ok: true; output: string } | { ok: false; error: s
 /** What the last prepared run draws: its target branch and commit. */
 const RUN_FILE = 'run.json'
 const HISTORY_KEPT = 5
+const MAX_BRANCH_FILES = 2000
 const MAX_SOURCE_BYTES = 512 * 1024
 const KEY = /^[A-Za-z0-9_-]{1,120}$/
 
@@ -81,6 +84,47 @@ const exists = (path: string): Promise<boolean> =>
     () => true,
     () => false
   )
+
+/** `git diff --name-status -z` and `--numstat -z` (both with `-M`) as the changelog's files. */
+export function diffFiles(nameStatus: string, numstat: string): ChangelogFile[] {
+  // numstat -z: `added\tremoved\tpath\0`, a rename `added\tremoved\t\0old\0new\0`.
+  const sizes = new Map<string, { added: number; removed: number }>()
+  const fields = numstat.split('\0')
+  for (let i = 0; i < fields.length; i++) {
+    const [added, removed, path] = fields[i].split('\t')
+    if (removed === undefined) continue
+    const size = { added: Number(added) || 0, removed: Number(removed) || 0 }
+    if (path) sizes.set(path, size)
+    else {
+      sizes.set(fields[i + 2] ?? '', size)
+      i += 2
+    }
+  }
+  const files: ChangelogFile[] = []
+  const parts = nameStatus.split('\0')
+  for (let i = 0; i + 1 < parts.length;) {
+    const code = parts[i]
+    const renamed = code.startsWith('R') || code.startsWith('C')
+    const path = parts[i + (renamed ? 2 : 1)]
+    if (!path) break
+    const size = sizes.get(path) ?? { added: 0, removed: 0 }
+    files.push({
+      path,
+      ...(code.startsWith('R') && { from: parts[i + 1] }),
+      badge:
+        code.startsWith('A') || code.startsWith('C')
+          ? 'New'
+          : code.startsWith('D')
+            ? 'Deleted'
+            : code.startsWith('R') && size.added + size.removed === 0
+              ? 'Renamed'
+              : 'Edited',
+      ...size
+    })
+    i += renamed ? 3 : 2
+  }
+  return files
+}
 
 /** The first lines of what Archify said was wrong, for the agent to act on. */
 function archifyError(output: CommandOutput): string {
@@ -175,27 +219,34 @@ export class ArchitectureStore {
       await this.options.git(folder, ['worktree', 'remove', '--force', source]).catch(() => null)
       await fs.rm(source, { recursive: true, force: true })
       await this.options.git(folder, ['worktree', 'prune']).catch(() => null)
-      if (branch !== null) {
-        if (!isBranchName(branch)) throw new Error(`"${branch}" is not a branch name`)
-        const commit = await this.resolveBranch(folder, branch)
-        if (!commit) throw new Error(`branch "${branch}" was not found in this repository`)
+      if (branch !== null && !isBranchName(branch)) {
+        throw new Error(`"${branch}" is not a branch name`)
+      }
+      // In a repository the default branch is drawn, never what happens to be checked out.
+      const drawn = await this.defaultBranch(folder, branch)
+      if (branch !== null && drawn?.name !== branch) {
+        throw new Error(`branch "${branch}" was not found in this repository`)
+      }
+      if (drawn) {
         const added = await this.options.git(folder, [
           'worktree',
           'add',
           '--detach',
           source,
-          commit
+          drawn.commit
         ])
         if (added.code !== 0) {
-          throw new Error(`couldn't check out "${branch}": ${added.stderr.trim().slice(0, 300)}`)
+          throw new Error(
+            `couldn't check out "${drawn.name}": ${added.stderr.trim().slice(0, 300)}`
+          )
         }
         project = source
-        target = { commit, branch }
+        target = { commit: drawn.commit, branch: drawn.name }
       }
       await writeJson(join(dir, RUN_FILE), target)
       const meta = readMeta(await readJson(join(this.current(workspaceId), 'meta.json')))
       const since = meta
-        ? await this.since(folder, meta.commit, target.commit, branch === null)
+        ? await this.since(folder, meta.commit, target.commit, drawn === null)
         : null
       return {
         work,
@@ -206,6 +257,110 @@ export class ArchitectureStore {
         changedFiles: since?.changedFiles ?? null
       }
     })
+  }
+
+  /**
+   * The branch the diagram is drawn from: `configured` when it is there, else the development
+   * branch (the first of `develop`, `development` and `dev` there is), else the repository's own
+   * default (`origin`'s HEAD), else `main` or `master`, else the checked-out branch. Null outside git or with no branch at all.
+   */
+  async defaultBranch(
+    folder: string,
+    configured: string | null = null
+  ): Promise<{ name: string; commit: string } | null> {
+    const at = async (name: string): Promise<{ name: string; commit: string } | null> => {
+      const commit = isBranchName(name) ? await this.resolveBranch(folder, name) : null
+      return commit ? { name, commit } : null
+    }
+    if (configured !== null) {
+      const found = await at(configured)
+      if (found) return found
+    }
+    const origin = await this.options
+      .git(folder, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
+      .catch(() => null)
+    // A development branch comes before `origin`'s HEAD: where both exist (git flow), HEAD is
+    // the release branch and the work is on the other.
+    const names = [
+      'develop',
+      'development',
+      'dev',
+      ...(origin && origin.code === 0 ? [origin.stdout.trim().replace(/^origin\//, '')] : []),
+      'main',
+      'master'
+    ]
+    for (const name of names) {
+      const found = name ? await at(name) : null
+      if (found) return found
+    }
+    const head = await this.head(folder)
+    return head.commit && head.branch ? { name: head.branch, commit: head.commit } : null
+  }
+
+  /**
+   * What the checked-out branch changed against the default branch: every file different from
+   * where the two parted, uncommitted and untracked ones included. Null outside git, on the
+   * default branch itself or on a detached HEAD.
+   */
+  async branchChanges(
+    folder: string,
+    configured: string | null = null
+  ): Promise<BranchChanges | null> {
+    const head = await this.head(folder)
+    const base = await this.defaultBranch(folder, configured)
+    if (!head.commit || !head.branch || !base || base.name === head.branch) return null
+    const git = (args: string[]): Promise<CommandOutput | null> =>
+      this.options.git(folder, args).catch(() => null)
+    const merge = await git(['merge-base', base.commit, head.commit])
+    const mergeBase = merge && merge.code === 0 ? merge.stdout.trim() : ''
+    if (!mergeBase) return null
+    const [status, sizes, untracked, count] = await Promise.all([
+      git(['diff', '--name-status', '-M', '-z', mergeBase]),
+      git(['diff', '--numstat', '-M', '-z', mergeBase]),
+      git(['ls-files', '--others', '--exclude-standard', '-z']),
+      git(['rev-list', '--count', `${mergeBase}..${head.commit}`])
+    ])
+    if (!status || status.code !== 0) return null
+    return {
+      branch: head.branch,
+      base: base.name,
+      mergeBase,
+      head: head.commit,
+      commits: count && count.code === 0 ? Number(count.stdout.trim()) || 0 : 0,
+      files: [
+        ...diffFiles(status.stdout, sizes && sizes.code === 0 ? sizes.stdout : ''),
+        ...(untracked && untracked.code === 0 ? untracked.stdout : '')
+          .split('\0')
+          .filter(Boolean)
+          .slice(0, MAX_BRANCH_FILES)
+          .map((path): ChangelogFile => ({ path, badge: 'New', added: 0, removed: 0 }))
+      ].slice(0, MAX_BRANCH_FILES)
+    }
+  }
+
+  /**
+   * The lines (1-based) of `path` as it is now that differ from where the checked-out branch
+   * parted from the default branch; empty when git can't say.
+   */
+  async branchFileLines(
+    folder: string,
+    path: string,
+    configured: string | null = null
+  ): Promise<number[]> {
+    if (typeof path !== 'string' || !path || path.startsWith('-') || path.includes('\0')) return []
+    const changes = await this.branchChanges(folder, configured)
+    if (!changes) return []
+    const diff = await this.options
+      .git(folder, ['diff', '-U0', '--no-color', changes.mergeBase, '--', path])
+      .catch(() => null)
+    if (!diff || diff.code !== 0) return []
+    const lines: number[] = []
+    for (const match of diff.stdout.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+      const start = Number(match[1])
+      const count = match[2] === undefined ? 1 : Number(match[2])
+      for (let i = 0; i < count && lines.length < 20_000; i++) lines.push(start + i)
+    }
+    return lines
   }
 
   /** The commit `branch` is at: the local branch, else `origin`'s, else any remote's. */
@@ -425,14 +580,31 @@ export class ArchitectureStore {
     folder: string,
     branch: string | null = null
   ): Promise<ArchitectureStatus> {
+    const drawn = await this.defaultBranch(
+      folder,
+      branch !== null && isBranchName(branch) ? branch : null
+    )
+    const head = await this.head(folder)
+    const branches = {
+      ...(drawn && { defaultBranch: drawn.name }),
+      ...(head.branch && { currentBranch: head.branch })
+    }
     const meta = readMeta(await readJson(join(this.current(workspaceId), 'meta.json')))
-    if (!meta) return { exists: false, updatedAt: null, behind: null, changedFiles: null }
-    const none = { exists: true, updatedAt: meta.updatedAt, behind: null, changedFiles: null }
-    const to =
-      branch !== null && isBranchName(branch)
-        ? await this.resolveBranch(folder, branch)
-        : (await this.head(folder)).commit
-    const since = await this.since(folder, meta.commit, to, branch === null)
+    if (!meta)
+      return { exists: false, updatedAt: null, behind: null, changedFiles: null, ...branches }
+    const none = {
+      exists: true,
+      updatedAt: meta.updatedAt,
+      behind: null,
+      changedFiles: null,
+      ...branches
+    }
+    const since = await this.since(
+      folder,
+      meta.commit,
+      drawn?.commit ?? head.commit,
+      drawn === null
+    )
     return since ? { ...none, ...since } : none
   }
 

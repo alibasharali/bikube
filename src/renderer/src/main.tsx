@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { followAppFont } from './app-font'
+import { installHoverHints } from './hover-hints'
 import { applyLaunchAppTheme, followAppTheme } from './app-theme'
 import { startAttention } from './attention'
 import { startAutoMoves } from './auto-move'
@@ -30,6 +31,8 @@ import { listenForSyncBoards, loadSyncStatus, receiveSyncBoards } from './sync'
 
 // The App theme before anything else, so the first paint already shows it (#64 D7).
 applyLaunchAppTheme()
+// Every `title` shows as Bikube's own hint, at once (never in smoke tests, which read them).
+if (!window.bikube.nativeTitles) installHoverHints(document)
 
 // Boards from the sync folder are received from the start, so one sent while loading isn't lost.
 receiveSyncBoards()

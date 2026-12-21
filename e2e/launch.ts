@@ -103,6 +103,9 @@ async function launchOnce(options: LaunchOptions, dataDir: string): Promise<Laun
       // Every launch starts with no workspace: the first launch's view prompt stays away unless a
       // test about it sets BIKUBE_E2E_VIEW_PROMPT=1.
       ...(base['BIKUBE_E2E_VIEW_PROMPT'] !== '1' && { BIKUBE_E2E_NO_VIEW_PROMPT: '1' }),
+      // Tests read `title` attributes of elements they point at, which the app's hover hints
+      // hold while hovered: a test about the hints sets BIKUBE_E2E_HOVER_HINTS=1.
+      ...(base['BIKUBE_E2E_HOVER_HINTS'] !== '1' && { BIKUBE_E2E_NATIVE_TITLES: '1' }),
       // Restarts with Reopen at launch off and never asked would start behind its one-time prompt
       // (#84 D8): it stays away unless a test about it sets BIKUBE_E2E_REOPEN_PROMPT=1.
       ...(base['BIKUBE_E2E_REOPEN_PROMPT'] !== '1' && { BIKUBE_E2E_NO_REOPEN_PROMPT: '1' })

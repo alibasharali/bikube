@@ -1,4 +1,5 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
@@ -87,6 +88,20 @@ const MAP = {
 const CHANGELOG = {
   title: 'Adds sign-in',
   summary: 'Users can sign in; the API checks a session on every route.',
+  changes: [
+    {
+      kind: 'feature',
+      title: 'People can sign in',
+      what: 'The shop now has accounts: a visitor signs in and stays signed in.',
+      components: ['auth', 'web']
+    },
+    {
+      kind: 'behavior',
+      title: 'Every request is checked',
+      what: 'Before, any request was served. Now one without a valid session is turned away.',
+      components: ['routes']
+    }
+  ],
   components: [{ id: 'auth', change: 'added', what: 'A new session check built on JWT.' }],
   risks: ['Tokens never expire yet.']
 }
@@ -238,9 +253,21 @@ test('Architecture asks first; yes makes the system workflow and draws the diagr
   expect(guide).toContain('board architecture publish')
   await expect.poll(() => savedWorkflows()[0]?.runs[0]?.outcome).toBe('done')
 
+  // Open, it is listed under its workspace like Agent setup, marked current; its row stays when
+  // the workspace goes back to its board and brings the diagram back.
+  const row = page.getByTestId('sidebar').getByTestId('workspace-architecture')
+  await expect(row).toHaveAttribute('aria-current', 'true')
+  await page.getByTestId('sidebar').getByTestId('workspace-item').first().click()
+  await expect(view()).toHaveCount(0)
+  await expect(row).not.toHaveAttribute('aria-current')
+  await row.click()
+  await expect(nodes()).toHaveCount(3)
+
   // What it shows: the totals, the boundary, the labels, the overview's panel.
   await expect(view().getByTestId('architecture-subtitle')).toContainText('5 components · 1 layer')
   await expect(view().getByTestId('architecture-fresh')).toHaveText('Up to date')
+  // Nothing to redraw: Update is off.
+  await expect(view().getByTestId('architecture-update')).toBeDisabled()
   await expect(view().locator('.arch-boundary-label')).toHaveText(['Fly'])
   await expect(view().locator('.arch-edge-label')).toHaveText(['HTTPS', 'SQL'])
   await expect(sidePanel().getByTestId('architecture-summary')).toHaveText(MAP.summary)
@@ -277,7 +304,9 @@ test('the system workflow shows what it is for, is switched and removed by the u
   await launch()
   await createWorkspace()
   await drawDiagram()
+  // Its close button takes it out of the sidebar too.
   await view().getByTestId('architecture-close').click()
+  await expect(page.getByTestId('workspace-architecture')).toHaveCount(0)
 
   await page.getByTestId('side-panel-tab-workflows').click()
   const row = page.locator('[data-testid=workflow][data-workflow-name="Architecture diagram"]')
@@ -514,7 +543,7 @@ test('the changelog puts what a card’s agent changed on the diagram, and a run
     .getByTestId('side-panel')
     .getByTestId('agent-tab-group')
     .filter({ hasText: 'What changed' })
-  await expect(changes.getByTestId('agent-changes-heading')).toHaveText('4 files · +40 −0')
+  await expect(changes.getByTestId('agent-changes-heading')).toHaveText('2 parts changed')
   await expect(changes.locator('.agent-changes-component-name')).toHaveText(['Auth', 'Routes'])
   await expect(changes.locator('.agent-changes-rest')).toHaveText(['1 file outside the diagram'])
 
@@ -524,7 +553,7 @@ test('the changelog puts what a card’s agent changed on the diagram, and a run
     'Shop › Architecture › Changelog'
   )
   await expect(view().getByTestId('architecture-changes-stats')).toHaveText(
-    '2 components · 4 files · +40 −0'
+    '2 parts of the project changed'
   )
   // The overview lights the API, whose layer holds both changed parts.
   await expect(node('api')).toHaveAttribute('data-change', 'modified')
@@ -532,17 +561,35 @@ test('the changelog puts what a card’s agent changed on the diagram, and a run
   const entries = sidePanel().getByTestId('architecture-entry')
   await expect(entries.locator('.arch-entry-name')).toHaveText(['Auth', 'Routes'])
   await expect(entries.locator('.arch-badge')).toHaveText(['New', 'Changed'])
-  await expect(entries.first().getByTestId('architecture-file')).toHaveText([
-    /src\/api\/auth\/jwt\.ts\+30−0/,
-    /src\/api\/session\.ts\+8−0/
-  ])
-  await expect(sidePanel()).toContainText('Outside the diagram · 1')
+  // Unexplained, it says where, offers the explanation, and keeps the files folded away.
+  await expect(sidePanel().getByTestId('architecture-unexplained')).toContainText(
+    '2 parts of the project changed'
+  )
+  const files = sidePanel().getByTestId('architecture-files')
+  await expect(files.locator('summary')).toHaveText('4 files changed')
+  await expect(files.getByTestId('architecture-file').first()).toBeHidden()
+  await expect(entries.first()).not.toContainText('jwt.ts')
 
   // An entry shows its component on the layer that holds it.
   await entries.first().locator('.arch-entry-head').click()
   await expect(nodes()).toHaveText(['Routes', /^Auth/])
   await expect(node('auth')).toHaveAttribute('data-change', 'added')
   await expect(node('auth').locator('..').getByTestId('architecture-marker')).toHaveText(/^1/)
+
+  // Like a window brought back: another view in front, then its sidebar row, and it shows what it
+  // did: the changelog, the layer, the selection and the zoom.
+  await view().getByRole('button', { name: 'Zoom in' }).click()
+  const zoom = await view().getByTestId('architecture-zoom').textContent()
+  await page.getByTestId('workspace-terminal-title').filter({ hasText: 'Sign in' }).click()
+  await expectCardOpen(page, 'Sign in')
+  await page.getByTestId('sidebar').getByTestId('workspace-architecture').click()
+  await expect(view().getByTestId('architecture-title')).toHaveText(
+    'Shop › Architecture › Changelog'
+  )
+  await expect(nodes()).toHaveText(['Routes', /^Auth/])
+  await expect(node('auth')).toHaveAttribute('aria-pressed', 'true')
+  await expect(view().getByTestId('architecture-zoom')).toHaveText(zoom!)
+  await expect(entries.locator('.arch-entry-name')).toHaveText(['Auth', 'Routes'])
 
   // Another view of the same card.
   const select = view().getByTestId('architecture-changes-view')
@@ -553,25 +600,147 @@ test('the changelog puts what a card’s agent changed on the diagram, and a run
   ])
   await select.selectOption({ label: '#1 Add the login page' })
   await expect(view().getByTestId('architecture-changes-stats')).toHaveText(
-    '1 component · 1 file · +12 −0'
+    '1 part of the project changed'
   )
   await expect(entries.locator('.arch-entry-name')).toHaveText(['Web'])
   await select.selectOption({ label: 'Last prompt' })
 
-  // Write summary: the workflow's run is handed the files, and its words show.
-  await view().getByTestId('architecture-changes-write').click()
+  // Explain: the workflow's run is handed the files, and says what is different now.
+  await sidePanel().getByTestId('architecture-explain').click()
   const narrative = sidePanel().getByTestId('architecture-narrative')
   await expect(narrative).toContainText('Adds sign-in', { timeout: 30_000 })
   await expect(narrative).toContainText(CHANGELOG.summary)
   await expect(entries.first().locator('.arch-entry-what')).toHaveText(CHANGELOG.components[0].what)
   await expect(sidePanel()).toContainText('Tokens never expire yet.')
+  const items = sidePanel().getByTestId('architecture-change')
+  await expect(items.locator('.arch-change-kind')).toHaveText(['New', 'Behaviour'])
+  await expect(items.locator('.arch-change-title')).toHaveText([
+    'People can sign in',
+    'Every request is checked'
+  ])
+  await expect(items.first().locator('.arch-chip-part')).toHaveText(['Auth', 'Web'])
+  // A part named by a change shows on the diagram that holds it.
+  await items.first().locator('.arch-chip-part', { hasText: 'Web' }).click()
+  await expect(nodes()).toHaveCount(3)
+  await expect(node('web')).toHaveAttribute('aria-pressed', 'true')
   const guide = readFileSync(join(fixture, 'guide.txt'), 'utf8')
   expect(guide).toContain(`changelog ${session}-p2`)
   expect(guide).toContain('New src/api/auth/jwt.ts +30 -0 [auth]')
   expect(guide).toContain('Edited README.md +1 -0 [no component]')
 
+  // Pointing at a changed component says what changed there, at once and in the app's look.
+  await sidePanel().getByTestId('architecture-entry').first().locator('.arch-entry-head').click()
+  await node('auth').hover()
+  const card = view().getByTestId('architecture-hover')
+  await expect(card).toContainText('Auth')
+  await expect(card).toContainText(CHANGELOG.components[0].what)
+  await expect(card).toContainText('People can sign in')
+  await expect(node('auth')).not.toHaveAttribute('title')
+  await node('routes').hover()
+  await expect(card).toContainText('Every request is checked')
+  await view().getByTestId('architecture-zoom').hover()
+  await expect(card).toHaveCount(0)
+
   // Back to the plain diagram.
   await view().getByTestId('architecture-changes-exit').click()
   await expect(view().getByTestId('architecture-title')).toHaveText('Shop › Architecture')
   await expect(view().getByTestId('architecture-changebar')).toHaveCount(0)
+
+  // A changed file opens with the lines the agent wrote marked, the first in view.
+  mkdirSync(join(repo, 'src', 'api', 'routes'), { recursive: true })
+  writeFileSync(join(repo, 'src', 'api', 'routes', 'index.ts'), 'zero\none\ntwo\nthree\n')
+  await page.getByTestId('workspace-terminal-title').filter({ hasText: 'Sign in' }).click()
+  await expectCardOpen(page, 'Sign in')
+  await page.getByTestId('side-panel').getByTestId('agent-changes-open').click()
+  await sidePanel().getByTestId('architecture-files').locator('summary').click()
+  await sidePanel()
+    .getByTestId('architecture-file')
+    .filter({ hasText: 'index.ts' })
+    .getByRole('button')
+    .click()
+  const editor = page.getByTestId('file-editor')
+  await expect(editor.getByTestId('file-editor-path')).toHaveText('src/api/routes/index.ts')
+  await expect(editor.locator('.cm-changed-line')).toHaveText(['one', 'two'])
+  await expect(editor.getByTestId('file-editor-marks')).toContainText('2 changed lines highlighted')
+  await editor.getByTestId('file-editor-marks').getByRole('button', { name: 'Clear' }).click()
+  await expect(editor.locator('.cm-changed-line')).toHaveCount(0)
+  await expect(editor.getByTestId('file-editor-marks')).toHaveCount(0)
+})
+
+test('on another branch, What changed compares it with the default branch the diagram is drawn from', async () => {
+  const git = (...args: string[]): string =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: repo, encoding: 'utf8' }
+    ).trim()
+  git('init', '-q', '-b', 'main')
+  mkdirSync(join(repo, 'src', 'api', 'auth'), { recursive: true })
+  mkdirSync(join(repo, 'src', 'web'), { recursive: true })
+  writeFileSync(join(repo, 'src', 'api', 'auth', 'jwt.ts'), 'one\ntwo\n')
+  writeFileSync(join(repo, 'src', 'web', 'app.tsx'), 'app\n')
+  git('add', '.')
+  git('commit', '-q', '-m', 'first')
+  const main = git('rev-parse', 'HEAD')
+  // The user is on a feature branch when the diagram is drawn: it is drawn from main all the same.
+  git('switch', '-q', '-c', 'feature/login')
+  writeFileSync(join(repo, 'src', 'api', 'auth', 'jwt.ts'), 'one\ntwo\nthree\n')
+  writeFileSync(join(repo, 'src', 'web', 'Login.tsx'), 'login\n')
+  git('add', '.')
+  git('commit', '-q', '-m', 'login')
+
+  await launch()
+  await createWorkspace()
+  await drawDiagram()
+  await expect(view().getByTestId('architecture-subtitle')).toContainText('drawn from main')
+  const guide = readFileSync(join(fixture, 'guide.txt'), 'utf8')
+  expect(guide).toContain(`You draw the branch "main" at commit ${main.slice(0, 10)}`)
+  expect(guide).toContain(join(dataDir, 'architecture'))
+  expect(git('symbolic-ref', '--short', 'HEAD')).toBe('feature/login')
+  // Up to date against main, though the checkout is ahead of it.
+  await expect(view().getByTestId('architecture-fresh')).toHaveText('Up to date')
+
+  // The branch's own changes, on the diagram, as a card's show.
+  await view().getByTestId('architecture-branch-changes').click()
+  await expect(view().getByTestId('architecture-title')).toHaveText(
+    'Shop › Architecture › Changelog'
+  )
+  await expect(view().locator('.arch-changebar-card')).toHaveText(
+    'feature/login compared with main'
+  )
+  await expect(view().getByTestId('architecture-changes-stats')).toHaveText(
+    '2 parts of the project changed'
+  )
+  await expect(view().getByTestId('architecture-changes-view')).toHaveCount(0)
+  const entries = sidePanel().getByTestId('architecture-entry')
+  await expect(entries.locator('.arch-entry-name')).toHaveText(['Auth', 'Web'])
+  await expect(entries.locator('.arch-badge')).toHaveText(['Changed', 'New'])
+
+  // Explained by the same run, handed the branch's range.
+  await sidePanel().getByTestId('architecture-explain').click()
+  await expect(sidePanel().getByTestId('architecture-narrative')).toContainText('Adds sign-in', {
+    timeout: 30_000
+  })
+  const asked = readFileSync(join(fixture, 'guide.txt'), 'utf8')
+  expect(asked).toContain('the branch "feature/login" compared with "main"')
+  expect(asked).toContain(`git diff ${main}`)
+  expect(asked).toContain('Edited src/api/auth/jwt.ts +1 -0 [auth]')
+
+  // A changed file opens with git's changed lines marked.
+  await sidePanel().getByTestId('architecture-files').locator('summary').click()
+  await sidePanel()
+    .getByTestId('architecture-file')
+    .filter({ hasText: 'jwt.ts' })
+    .getByRole('button')
+    .click()
+  const editor = page.getByTestId('file-editor')
+  await expect(editor.locator('.cm-changed-line')).toHaveText(['three'])
+
+  // On the default branch there is nothing to compare, so no button.
+  git('switch', '-q', 'main')
+  // The closed editor gives way to the diagram, shown before it.
+  await page.getByTestId('file-editor-close').click()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(view().getByTestId('architecture-title')).toBeVisible()
+  await expect(view().getByTestId('architecture-branch-changes')).toHaveCount(0)
 })

@@ -381,7 +381,8 @@ export function runWorkflowNow(workspaceId: string, workflowId: string, payload 
       if (!start || !current) return ended('failed', "Couldn't prepare its work folder")
       const system = {
         project: run.project,
-        state: architectureRunState({ ...run, chosenBranch: current.branch !== undefined })
+        // Its own checkout of the default branch, or (outside git) the folder as it is.
+        state: architectureRunState({ ...run, chosenBranch: run.project !== paths.folder })
       }
       if (!startRun(workspaceId, current, payload, start, system)) emit()
     })

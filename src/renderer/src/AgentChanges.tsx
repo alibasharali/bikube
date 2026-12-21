@@ -75,7 +75,9 @@ export function ChangesSummary({
         </select>
         {shown.empty === null && (
           <span className="agent-changes-heading" data-testid="agent-changes-heading">
-            {shown.heading}
+            {changelog
+              ? `${components.length} ${components.length === 1 ? 'part' : 'parts'} changed`
+              : `${shown.count} ${shown.count === 1 ? 'file' : 'files'} changed`}
           </span>
         )}
       </div>
@@ -91,9 +93,8 @@ export function ChangesSummary({
                 <li key={c.id} className="agent-changes-component" data-change={c.change}>
                   <span className="agent-changes-dot" aria-hidden="true" />
                   <span className="agent-changes-component-name">{labels.get(c.id) ?? c.id}</span>
-                  <span className="agent-changes-component-size">
-                    <span className="arch-plus">+{c.added}</span>{' '}
-                    <span className="arch-minus">−{c.removed}</span>
+                  <span className="agent-changes-component-change">
+                    {c.change === 'added' ? 'New' : c.change === 'removed' ? 'Removed' : 'Changed'}
                   </span>
                 </li>
               ))}
@@ -124,7 +125,7 @@ export function ChangesSummary({
             }
           >
             <Network {...SMALL_ICON} />
-            <span>View changelog</span>
+            <span>See what changed</span>
           </button>
         </>
       )}

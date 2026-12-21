@@ -164,17 +164,30 @@ const group = (command: string, matcher?: string): object => ({
   hooks: [{ type: 'command', command, timeout: TIMEOUT }]
 })
 
-/** The settings file's text: only hooks (D15). */
+/** The hooks every Claude Code session in a Bikube terminal gets. */
+const hooks = (): object => ({
+  SessionStart: [group(SESSION_START)],
+  UserPromptSubmit: [group(USER_PROMPT_SUBMIT)],
+  PreToolUse: [group(PRE_TOOL_USE, '*')],
+  // A permission prompt or an input request, not the idle reminder.
+  Notification: [group(activity('question'), 'permission_prompt|elicitation_dialog')],
+  Stop: [group(STOP)]
+})
+
+/** The settings file's text for an SSH card: only hooks (D15). */
 export function claudeSettings(): string {
-  const settings = {
-    hooks: {
-      SessionStart: [group(SESSION_START)],
-      UserPromptSubmit: [group(USER_PROMPT_SUBMIT)],
-      PreToolUse: [group(PRE_TOOL_USE, '*')],
-      // A permission prompt or an input request, not the idle reminder.
-      Notification: [group(activity('question'), 'permission_prompt|elicitation_dialog')],
-      Stop: [group(STOP)]
-    }
-  }
+  return `${JSON.stringify({ hooks: hooks() }, null, 2)}\n`
+}
+
+/**
+ * The status line of a local session: `board statusline` keeps the usage limits Claude Code
+ * hands a status line (the Agents panel shows them) and prints the user's own status line, so
+ * theirs shows as before. Local only: an SSH card's `board` has no such command.
+ */
+export const STATUS_LINE = '"$BIKUBE_BIN/board" statusline'
+
+/** The local settings file's text (`resources/bin/claude-settings.json`): hooks and the status line. */
+export function localClaudeSettings(): string {
+  const settings = { hooks: hooks(), statusLine: { type: 'command', command: STATUS_LINE } }
   return `${JSON.stringify(settings, null, 2)}\n`
 }

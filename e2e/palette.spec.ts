@@ -332,6 +332,7 @@ test('AC4: with an empty query, cards then shells, the active workspace first, e
     // The Message board (#85 D16).
     'Message board',
     'Architecture diagram',
+    'Git',
     'Open Settings',
     'Theme: Dark',
     'Theme: Light',

@@ -604,10 +604,40 @@ export function changelogKey(sessionId: string, scope: ChangelogScope): string {
   return `${session}-${scope.kind === 'session' ? 'all' : `p${scope.number}`}`
 }
 
+/**
+ * What kind of change one is, for a reader who never opens the code: something new, a change
+ * in how the product behaves or decides, in how it looks, in how its parts are arranged or talk,
+ * in its data, a fix, something taken away, or work with no effect a user or the design sees.
+ */
+export const CHANGE_KINDS = [
+  'feature',
+  'behavior',
+  'interface',
+  'architecture',
+  'data',
+  'fix',
+  'removal',
+  'internal'
+] as const
+export type ChangeKind = (typeof CHANGE_KINDS)[number]
+
+/** One thing that changed, in words: no file names, identifiers or line counts. */
+export interface NarrativeChange {
+  kind: ChangeKind
+  /** A few words: what is different now. */
+  title: string
+  /** What it means: 1 to 3 sentences. */
+  what: string
+  /** The components it touches, by id. */
+  components: string[]
+}
+
 /** The agent's written changelog: the words beside the marked diagram. */
 export interface ChangelogNarrative {
   title: string
   summary: string
+  /** What changed, most important first. */
+  changes: NarrativeChange[]
   components: { id: string; change?: ComponentChange; what: string }[]
   highlights: string[]
   risks: string[]
@@ -638,11 +668,32 @@ export function parseNarrative(raw: unknown, writtenAt: number): Checked<Changel
       return [{ id: c.id, what, ...(change && { change }) }]
     })
     .slice(0, MAX_COMPONENTS)
+  const changes = (Array.isArray(raw.changes) ? raw.changes : [])
+    .filter(isRecord)
+    .flatMap((c): NarrativeChange[] => {
+      const itemTitle = text(c.title, 120)
+      const what = text(c.what, 800)
+      if (!itemTitle || !what) return []
+      return [
+        {
+          kind: (CHANGE_KINDS as readonly string[]).includes(c.kind as string)
+            ? (c.kind as ChangeKind)
+            : 'internal',
+          title: itemTitle,
+          what,
+          components: (Array.isArray(c.components) ? c.components : [])
+            .filter((id): id is string => typeof id === 'string' && id.length <= 80)
+            .slice(0, 12)
+        }
+      ]
+    })
+    .slice(0, 30)
   return {
     ok: true,
     value: {
       title,
       summary,
+      changes,
       components,
       highlights: lines(raw.highlights, 12),
       risks: lines(raw.risks, 12),
@@ -663,9 +714,9 @@ export function readNarrative(raw: unknown): ChangelogNarrative | null {
 export interface ArchitectureRun {
   /** The run's work folder, holding the current diagram's sources when there is one. */
   work: string
-  /** Where the run reads the project: the workspace folder, or the chosen branch's checkout. */
+  /** Where the run reads the project: Bikube's own checkout of the default branch, or the workspace folder outside git. */
   project: string
-  /** What is drawn now: the branch asked for (null: whatever is checked out) at this commit. */
+  /** What is drawn now: the default branch (null outside git) at this commit. */
   target: { branch: string | null; commit: string | null }
   /** The diagram there is: when and from which commit it was drawn; null for none. */
   base: { updatedAt: number; commit: string | null; branch: string | null } | null
@@ -688,8 +739,34 @@ export interface ArchitectureStatus {
   updatedAt: number | null
   /** Commits on HEAD since the diagram's commit; null when unknown (no git, or none recorded). */
   behind: number | null
-  /** Files changed (committed or not) since the diagram's commit; null when unknown. */
+  /** Files changed on the default branch since the diagram's commit; null when unknown. */
   changedFiles: number | null
+  /** The branch the diagram is drawn from; absent outside git. */
+  defaultBranch?: string
+  /** The branch the workspace folder has checked out; absent outside git or detached. */
+  currentBranch?: string
+}
+
+/** What the checked-out branch changed against the default branch, as git has it. */
+export interface BranchChanges {
+  /** The checked-out branch. */
+  branch: string
+  /** The default branch it is compared with. */
+  base: string
+  /** Where the two parted. */
+  mergeBase: string
+  /** The branch's tip. */
+  head: string
+  /** Commits on the branch since they parted. */
+  commits: number
+  /** Every file different from where they parted, uncommitted and new files included. */
+  files: ChangelogFile[]
+}
+
+/** The key a branch's written changelog is saved under: the branch and its tip. */
+export function branchChangelogKey(branch: string, head: string): string {
+  const name = branch.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 80)
+  return `b-${name}-${head.slice(0, 10)}`
 }
 
 /** Whether the diagram should be brought up to date: none yet, or the code moved since. */

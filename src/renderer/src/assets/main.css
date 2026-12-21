@@ -9977,3 +9977,1603 @@ button.arch-fresh-asking:focus-visible {
 .toolbar-asking {
   color: var(--pill-question-text);
 }
+
+/* The changelog in words: one item per thing that changed, by kind. */
+.arch-explain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.arch-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arch-change {
+  --kind: var(--accent);
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.arch-change-feature {
+  --kind: var(--pill-waiting-text);
+}
+.arch-change-behavior {
+  --kind: var(--pill-question-text);
+}
+.arch-change-interface {
+  --kind: var(--accent);
+}
+.arch-change-architecture {
+  --kind: var(--kind-opencode);
+}
+.arch-change-data {
+  --kind: var(--pill-working-text);
+}
+.arch-change-fix {
+  --kind: var(--pill-waiting-text);
+}
+.arch-change-removal {
+  --kind: var(--danger);
+}
+.arch-change-internal {
+  --kind: var(--text-muted);
+}
+
+.arch-change-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--kind) 16%, transparent);
+  color: var(--kind);
+}
+
+.arch-change-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arch-change-kind {
+  color: var(--kind);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.arch-change-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.arch-change-what {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.arch-change-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+button.arch-chip-part {
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+button.arch-chip-part:hover,
+button.arch-chip-part:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* The files, for whoever wants them: folded away at the end. */
+.arch-files-fold {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+
+.arch-files-fold summary {
+  padding: 2px 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  user-select: none;
+}
+
+.arch-files-fold summary:hover {
+  color: var(--text);
+}
+
+.arch-files-fold[open] summary {
+  margin-bottom: var(--space-1);
+}
+
+.agent-changes-component-change {
+  flex: none;
+  color: var(--change);
+  font-size: 11px;
+}
+
+/* A file opened from the changelog: the agent's lines marked, and a note that says so. */
+.file-editor-code-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.file-editor-code .cm-changed-line {
+  background: color-mix(in srgb, var(--pill-waiting-text) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--pill-waiting-text);
+}
+
+.file-editor-marks {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.file-editor-marks::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pill-waiting-text);
+}
+
+.file-editor-marks-clear {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-editor-marks-clear:hover,
+.file-editor-marks-clear:focus-visible {
+  background: var(--surface-hover);
+}
+
+/* The changelog's hover card on a changed component: at once, in the app's look. */
+.arch-hover {
+  position: absolute;
+  z-index: 5;
+  width: 300px;
+  max-width: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+  cursor: default;
+  pointer-events: none;
+  animation: arch-hover-in 110ms ease-out;
+}
+
+@keyframes arch-hover-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.arch-hover-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.arch-hover-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-hover-what {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.arch-hover-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arch-hover-item {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 6px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.arch-hover-item .arch-change-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+
+.arch-hover-item strong {
+  display: block;
+  font-weight: 600;
+}
+
+.arch-hover-item span {
+  color: var(--text-muted);
+}
+
+.arch-hover-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arch-hover {
+    animation: none;
+  }
+}
+
+/* The Agents button beside the bell, and its panel: a tab per agent. */
+.titlebar-side {
+  gap: 2px;
+}
+
+.agents-button[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.agents-panel {
+  width: min(440px, calc(100vw - 16px));
+  max-height: min(720px, calc(100vh - 56px));
+}
+
+.agents-panel-header {
+  justify-content: flex-start;
+  gap: var(--space-3);
+  border-bottom: 0;
+}
+
+.agents-panel-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.agents-panel-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agents-panel-heading p {
+  margin: 1px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.agents-spin {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+[data-kind='claude'] {
+  --agent: var(--kind-claude);
+}
+[data-kind='codex'] {
+  --agent: var(--kind-codex);
+}
+[data-kind='gemini'] {
+  --agent: var(--kind-gemini);
+}
+[data-kind='opencode'] {
+  --agent: var(--kind-opencode);
+}
+[data-kind='pi'] {
+  --agent: var(--kind-pi);
+}
+
+/* The tabs: each agent's logo over its name, the selected one underlined in its colour. */
+.agents-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.agents-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-2) 2px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.agents-tab:hover {
+  color: var(--text);
+}
+
+.agents-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.agents-tab[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.agents-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--agent, var(--accent));
+}
+
+.agents-tab-missing {
+  opacity: 0.5;
+}
+
+.agents-tab-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--agent, var(--text-muted));
+}
+
+.agents-tab[aria-selected='true'] .agents-tab-logo {
+  background: color-mix(in srgb, var(--agent, var(--accent)) 18%, transparent);
+}
+
+.agents-tab-dot {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface-raised);
+  border-radius: 50%;
+  background: var(--running);
+}
+
+.agents-tab-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.agent-head-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--agent, var(--accent)) 16%, transparent);
+  color: var(--agent, var(--text));
+}
+
+.agent-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-head-text h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.agent-head-text p {
+  margin: 1px 0 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.agent-start {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.agent-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.agent-block-head h4 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.agent-block-head span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agent-none {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.agent-none code {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+/* A limit window: how much is used, its bar, when it resets. */
+.agent-limits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-limit {
+  --level: var(--agent, var(--accent));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.agent-limit[data-level='mid'] {
+  --level: var(--pill-question-text);
+}
+
+.agent-limit[data-level='high'] {
+  --level: var(--danger);
+}
+
+.agent-limit-top,
+.agent-limit-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.agent-limit-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.agent-limit-used {
+  color: var(--level);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-limit-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--chip);
+}
+
+.agent-limit-fill {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--level);
+  transition: width 200ms ease;
+}
+
+/* How far through the window the time is: the fill left of it is within the pace. */
+.agent-limit-tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+.agent-limit-reset,
+.agent-limit-pace {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Use: three numbers, then the week's days. */
+.agent-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.agent-tiles div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.agent-tiles dt,
+.agent-tiles span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agent-tiles dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  height: 78px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.agent-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-day-bar {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 26px;
+}
+
+.agent-day-bar span {
+  width: 100%;
+  border-radius: 3px 3px 1px 1px;
+  background: color-mix(in srgb, var(--agent, var(--accent)) 45%, transparent);
+}
+
+.agent-day-today .agent-day-bar span {
+  background: var(--agent, var(--accent));
+}
+
+.agent-day-name {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.agent-day-today .agent-day-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.agent-models {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-models li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 1fr 52px;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.agent-model-name {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-model-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--chip);
+}
+
+.agent-model-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--agent, var(--accent));
+}
+
+.agent-model-tokens {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Bikube's hover hint (hover-hints.ts): every `title`, at once, in the app's look. */
+.hover-hint {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: hover-hint-in 90ms ease-out;
+  -webkit-app-region: no-drag;
+}
+
+.hover-hint[hidden] {
+  display: none;
+}
+
+@keyframes hover-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-hint {
+    animation: none;
+  }
+}
+
+/* The Files tab's changed files: lines added and removed against HEAD, before git's letter. */
+.files-size {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.files-size-added {
+  color: var(--pill-waiting-text);
+}
+
+.files-size-removed {
+  color: var(--danger);
+}
+
+.files-size + .files-change {
+  margin-left: 0;
+}
+
+/* The Git view: the commit graph in lanes, lists at the side, a commit's details. */
+.gitv {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: gitv / inline-size;
+  background: var(--bg);
+}
+
+.gitv-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The lanes' colours: a branch reads as one colour down its line. */
+.git-c0 {
+  --lane: var(--accent);
+}
+.git-c1 {
+  --lane: var(--kind-opencode);
+}
+.git-c2 {
+  --lane: var(--kind-claude);
+}
+.git-c3 {
+  --lane: var(--pill-waiting-text);
+}
+.git-c4 {
+  --lane: var(--pill-question-text);
+}
+.git-c5 {
+  --lane: var(--kind-gemini);
+}
+.git-c6 {
+  --lane: var(--danger);
+}
+.git-c7 {
+  --lane: var(--kind-codex);
+}
+
+.gitv-actions {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.gitv-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 46px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gitv-action:hover:not(:disabled),
+.gitv-action:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.gitv-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.gitv-actions-rule {
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+.gitv-spin {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+.gitv-note,
+.gitv-newbranch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.gitv-note span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gitv-note-error {
+  color: var(--danger);
+}
+
+.gitv-newbranch input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.gitv-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.gitv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* The side lists. */
+.gitv-lists {
+  flex: none;
+  width: 220px;
+  overflow-y: auto;
+  padding: var(--space-2) 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gitv-list ul {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.gitv-list-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.gitv-list-head:hover {
+  color: var(--text);
+}
+
+.gitv-list-count {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.gitv-chevron {
+  transition: transform var(--transition);
+}
+
+.gitv-chevron-open {
+  transform: rotate(90deg);
+}
+
+.gitv-list-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px var(--space-3) 4px 28px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gitv-list-row-plain {
+  cursor: default;
+}
+
+button.gitv-list-row:hover,
+button.gitv-list-row:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gitv-list-row-current {
+  background: var(--accent-soft);
+}
+
+.gitv-list-row svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.gitv-list-row .gitv-list-check {
+  color: var(--running);
+}
+
+.gitv-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-list-dim {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-list-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The graph's table: branches and tags, the graph, the message, the date. */
+.gitv-table {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  container: gitv-table / inline-size;
+  --refs-w: 170px;
+  --date-w: 170px;
+}
+
+.gitv-head,
+.gitv-row {
+  display: grid;
+  grid-template-columns: var(--refs-w) var(--graph-w) minmax(180px, 1fr) var(--date-w);
+  align-items: center;
+  min-width: 620px;
+}
+
+.gitv-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gitv-head span {
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gitv-row {
+  position: relative;
+  height: 30px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  /* Tinted in its lane's colour from its node on, as the branch it belongs to. */
+  background: linear-gradient(
+    90deg,
+    transparent calc(var(--refs-w) + var(--node-x)),
+    color-mix(in srgb, var(--lane) 11%, transparent) calc(var(--refs-w) + var(--node-x))
+  );
+}
+
+.gitv-row:hover {
+  background-color: var(--surface-hover);
+}
+
+.gitv-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.gitv-row-selected,
+.gitv-row-selected:hover {
+  background-color: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.gitv-refs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+  padding-left: var(--space-2);
+}
+
+.gitv-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gitv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--lane) 26%, var(--surface));
+  color: var(--text);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.gitv-chip svg {
+  flex: none;
+  opacity: 0.85;
+}
+
+.gitv-chip-current {
+  background: color-mix(in srgb, var(--lane) 45%, var(--surface));
+  font-weight: 600;
+}
+
+.gitv-chip-tag {
+  background: var(--chip);
+}
+
+.gitv-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gitv-chip-more {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Every branch and tag of the commit, listed when its chips are pointed at. */
+.gitv-chips-all {
+  position: absolute;
+  top: 3px;
+  left: var(--space-2);
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.gitv-chips-all .gitv-chip {
+  max-width: 360px;
+}
+
+.gitv-refs:hover .gitv-chips-all {
+  display: flex;
+}
+
+.gitv-graph {
+  position: relative;
+  height: 30px;
+  overflow: hidden;
+}
+
+.gitv-graph svg {
+  display: block;
+  overflow: visible;
+}
+
+.gitv-line {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2;
+}
+
+.gitv-line-dotted {
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+.gitv-tie {
+  stroke: var(--lane);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.gitv-node {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--lane);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lane) 22%, var(--bg));
+  color: var(--text);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.gitv-node-merge {
+  width: 10px;
+  height: 10px;
+  background: var(--lane);
+}
+
+.gitv-node-wip {
+  border-style: dashed;
+  background: var(--bg);
+}
+
+.gitv-node-large {
+  position: static;
+  width: 34px;
+  height: 34px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 12px;
+  transform: none;
+}
+
+.gitv-message {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--space-3);
+  border-left: 2px solid var(--lane);
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-wip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+.gitv-wip-label {
+  font-family: var(--font-mono);
+  font-style: italic;
+}
+
+.gitv-wip-modified,
+.gitv-wip-added {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--pill-question-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.gitv-wip-added {
+  color: var(--pill-waiting-text);
+}
+
+.gitv-wip-on {
+  min-width: 0;
+  overflow: hidden;
+  font-style: italic;
+  text-overflow: ellipsis;
+}
+
+.gitv-date {
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-more {
+  display: block;
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.gitv-more:hover {
+  background: var(--surface-hover);
+}
+
+/* What is picked. */
+.gitv-detail {
+  flex: none;
+  width: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gitv-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.gitv-detail-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.gitv-detail-body {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gitv-detail-dim {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.gitv-mono {
+  font-family: var(--font-mono);
+}
+
+.gitv-author {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.gitv-author div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+
+.gitv-author span:last-child {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.gitv-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.gitv-facts div {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.gitv-facts dt {
+  color: var(--text-muted);
+}
+
+.gitv-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.gitv-parents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gitv-sha {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--chip);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gitv-sha:hover,
+.gitv-sha:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gitv-files-title {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gitv-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gitv-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+button.gitv-file {
+  cursor: pointer;
+}
+
+button.gitv-file:hover,
+button.gitv-file:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gitv-letter {
+  flex: none;
+  width: 14px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: center;
+  color: var(--pill-question-text);
+}
+
+.gitv-letter-A,
+.gitv-letter-U {
+  color: var(--pill-waiting-text);
+}
+
+.gitv-letter-D,
+.gitv-letter-C {
+  color: var(--danger);
+}
+
+.gitv-letter-R {
+  color: var(--pill-working-text);
+}
+
+.gitv-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  font-family: var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.gitv-file-dir {
+  color: var(--text-muted);
+}
+
+.gitv-file-size {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+  font-size: 11px;
+}
+
+/* Narrow: the lists give way first, then the action names. */
+@container gitv (max-width: 900px) {
+  .gitv-lists {
+    display: none;
+  }
+}
+
+@container gitv (max-width: 700px) {
+  .gitv-action span {
+    display: none;
+  }
+  .gitv-action {
+    min-width: 0;
+  }
+  .gitv-detail {
+    width: 260px;
+  }
+}
+
+/* A narrow table (the details beside it): the date goes, then the chips get less room. */
+@container gitv-table (max-width: 700px) {
+  .gitv-head,
+  .gitv-row {
+    grid-template-columns: var(--refs-w) var(--graph-w) minmax(120px, 1fr);
+    min-width: 0;
+  }
+  .gitv-date,
+  .gitv-head span:last-child {
+    display: none;
+  }
+}
+
+@container gitv-table (max-width: 460px) {
+  .gitv-head,
+  .gitv-row {
+    --refs-w: 110px;
+  }
+}

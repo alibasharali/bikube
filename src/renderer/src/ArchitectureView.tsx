@@ -4,9 +4,11 @@ import {
   ChevronRight,
   CircleHelp,
   Cloud,
+  Cog,
   Database,
   ExternalLink,
   FileText,
+  GitBranch,
   Globe,
   Layers,
   LoaderCircle,
@@ -20,7 +22,9 @@ import {
   Shield,
   Sparkles,
   SquareTerminal,
+  Trash2,
   Waypoints,
+  Wrench,
   X,
   type LucideIcon
 } from 'lucide-react'
@@ -30,12 +34,15 @@ import type { AgentSummary } from '../../core/agent-summary'
 import { agentTabSubject } from '../../core/agent-tab'
 import {
   MAIN_DIAGRAM,
+  branchChangelogKey,
   buildChangelog,
   changelogKey,
   changesOnDiagram,
   isStale,
   type ArchitectureMap,
   type ArchitectureSnapshot,
+  type BranchChanges,
+  type ChangeKind,
   type Changelog,
   type ChangelogFile,
   type ChangelogNarrative,
@@ -43,7 +50,8 @@ import {
   type ComponentChange,
   type ComponentType,
   type Diagram,
-  type DiagramComponent
+  type DiagramComponent,
+  type NarrativeChange
 } from '../../core/architecture'
 import {
   changelogPayload,
@@ -55,9 +63,11 @@ import {
   zoomAbout,
   type ViewTransform
 } from '../../core/architecture-draw'
+import { activeTab } from '../../core/editor-tabs'
 import { keymapAction } from '../../core/keymap'
 import { SYSTEM_WORKFLOWS } from '../../core/system-workflows'
 import { formatAgo } from '../../core/workflows'
+import type { ArchitectureChangesOf } from '../../core/view-memory'
 import type { Workspace } from '../../core/workspace-store'
 import { useAgentSummary } from './agent-summary-read'
 import {
@@ -67,8 +77,10 @@ import {
   useArchitectureStatus,
   useNarrative
 } from './architecture-data'
+import { architectureMemory } from './architecture-memory'
 import { useCardRunState, useCardStatus } from './card-terminals'
 import { registerCardViewActions } from './card-view-actions'
+import { setChangeMarks } from './change-marks'
 import { editorFiles } from './editor-files'
 import { ICON, SMALL_ICON } from './icons'
 import { findTerminal } from './orchestrator'
@@ -77,6 +89,7 @@ import { useShellAgent } from './shell-agents'
 import { useRedrawClock } from './status-times'
 import Tooltip from './Tooltip'
 import { dialogOpenIn, useViewWindow } from './view-window'
+import { onAnyWindowFocus } from './window-focus'
 import { stopWorkflowRun, useActiveRuns, useWorkflows } from './workflows'
 
 const TYPE_ICONS: Record<ComponentType, LucideIcon> = {
@@ -105,10 +118,7 @@ const CHANGE_LABELS: Record<ComponentChange, string> = {
   removed: 'Removed'
 }
 
-export interface ArchitectureChanges {
-  cardId: string
-  view: string
-}
+export type ArchitectureChanges = ArchitectureChangesOf
 
 /**
  * A workspace's architecture diagram in the main area (the side panel beside it): Archify's
@@ -178,10 +188,12 @@ function ArchitectureView({
       `Updated ${formatAgo(snapshot.meta.updatedAt, now)}`,
       `${components} components`,
       ...(layers > 0 ? [`${layers} ${layers === 1 ? 'layer' : 'layers'}`] : []),
-      ...(snapshot.meta.branch ? [snapshot.meta.branch] : [])
+      ...(snapshot.meta.branch ? [`drawn from ${snapshot.meta.branch}`] : [])
     ].join(' · ')
   }
   const stale = snapshot && status ? isStale(status, now) : false
+  // Nothing to redraw: the Update button is off until the code changes.
+  const upToDate = Boolean(snapshot && status) && !stale
 
   return (
     <section className="arch" data-testid="architecture" aria-label="Architecture diagram">
@@ -221,17 +233,43 @@ function ArchitectureView({
             onOpenTerminal={onOpenTerminal}
           />
         )}
+        {snapshot &&
+          local &&
+          !changes &&
+          status?.currentBranch &&
+          status.defaultBranch &&
+          status.currentBranch !== status.defaultBranch && (
+            <Tooltip
+              label={`What changed on ${status.currentBranch}`}
+              description={`Everything this branch changed against ${status.defaultBranch}, on the diagram, the way a card's changes show`}
+              align="end"
+            >
+              <button
+                type="button"
+                className="btn btn-small arch-header-btn"
+                data-testid="architecture-branch-changes"
+                onClick={() => onChanges({ branch: true })}
+              >
+                <GitBranch {...SMALL_ICON} />
+                <span>What changed on {status.currentBranch}</span>
+              </button>
+            </Tooltip>
+          )}
         {snapshot && local && (
           <Tooltip
             label="Update diagram"
-            description="Runs the Architecture diagram workflow now: Claude Code reads the project and redraws what changed"
+            description={
+              upToDate
+                ? 'Nothing changed since the diagram was drawn'
+                : 'Runs the Architecture diagram workflow now: Claude Code reads the project and redraws what changed'
+            }
             align="end"
           >
             <button
               type="button"
               className="btn btn-small arch-header-btn"
               data-testid="architecture-update"
-              disabled={run !== undefined}
+              disabled={run !== undefined || upToDate}
               onClick={() => runArchitectureWorkflow(id)}
             >
               <RefreshCw {...SMALL_ICON} />
@@ -305,6 +343,7 @@ function ArchitectureView({
           changes={changes}
           onChanges={onChanges}
           running={run !== undefined}
+          defaultBranch={workflow?.branch}
         />
       )}
     </section>
@@ -497,21 +536,66 @@ interface ChangelogData {
   options: { value: string; label: string }[]
   folder: string
   cardTitle: string
+  /** Whose transcript holds the edits: the folder (null for a shell) and the session. */
+  session: { folder: string | null; sessionId: string } | null
+  /** The checked-out branch's changes, when those are what is shown. */
+  branch?: BranchChanges
   /** Why there is nothing to show; null when there is a changelog. */
   empty: string | null
 }
 
-/** What the agent of `changes.cardId` changed, on the map; with the reason when there is none. */
+/**
+ * What the checked-out branch changed against the default branch, read when shown, on window
+ * focus and when the workspace's diagram changes; undefined until read, null when there is
+ * nothing to compare (outside git, on the default branch, a detached HEAD).
+ */
+function useBranchChanges(
+  workspace: Workspace,
+  enabled: boolean,
+  branch: string | undefined
+): BranchChanges | null | undefined {
+  const [read, setRead] = useState<{ key: string; changes: BranchChanges | null }>()
+  const key = `${workspace.id}\n${branch ?? ''}`
+  useEffect(() => {
+    if (!enabled) return
+    let current = true
+    const ask = (): void => {
+      void window.bikube.architecture
+        .branchChanges(workspace.directory, branch)
+        .catch(() => null)
+        .then((changes) => {
+          if (current) setRead({ key, changes })
+        })
+    }
+    ask()
+    const off = onAnyWindowFocus(ask)
+    return () => {
+      current = false
+      off()
+    }
+  }, [enabled, workspace.directory, branch, key])
+  return enabled && read?.key === key ? read.changes : undefined
+}
+
+/**
+ * What the changelog shows, on the map: a card's or shell's agent's changes in one view, or the
+ * checked-out branch's against the default branch; with the reason when there is nothing.
+ */
 function useChangelog(
   workspace: Workspace,
   map: ArchitectureMap,
-  changes: ArchitectureChanges | null
+  changes: ArchitectureChanges | null,
+  /** The branch the architecture workflow draws, when it names one. */
+  defaultBranch: string | undefined
 ): ChangelogData | null {
-  const card = changes ? findTerminal(workspace, changes.cardId) : undefined
+  const of = changes && 'cardId' in changes ? changes : null
+  const onBranch = changes !== null && 'branch' in changes
+  const branchChanges = useBranchChanges(workspace, onBranch, defaultBranch)
+  const card = of ? findTerminal(workspace, of.cardId) : undefined
   const cardId = card?.id ?? ''
   const shellReport = useShellAgent(card?.id)
   const running = useCardRunState(cardId).kind === 'running'
-  const subject = agentTabSubject(changes ? workspace : undefined, card, {
+  const subject = agentTabSubject(of ? workspace : undefined, card, {
     running,
     sessionId: shellReport?.sessionId
   })
@@ -528,13 +612,41 @@ function useChangelog(
       scope: '',
       options: [],
       folder: folder ?? workspace.directory,
-      cardTitle: card?.title ?? 'Card'
+      cardTitle: card?.title ?? 'Card',
+      session: sessionId ? { folder: shell ? null : folder, sessionId } : null
     }
+    if (onBranch) {
+      const title = branchChanges
+        ? `${branchChanges.branch} compared with ${branchChanges.base}`
+        : 'This branch'
+      const own = { ...base, folder: workspace.directory, cardTitle: title, session: null }
+      if (branchChanges === undefined) return { ...own, empty: 'Reading the branch…' }
+      if (branchChanges === null) {
+        return {
+          ...own,
+          empty: 'Nothing to compare: this is the default branch, or no branch is checked out.'
+        }
+      }
+      return {
+        ...own,
+        branch: branchChanges,
+        changelog: buildChangelog(map, branchChanges.files),
+        key: branchChangelogKey(branchChanges.branch, branchChanges.head),
+        scope:
+          `the branch "${branchChanges.branch}" compared with "${branchChanges.base}": ${branchChanges.commits} commits since they parted at ${branchChanges.mergeBase.slice(0, 10)}, uncommitted changes included. ` +
+          `See it with: git log --oneline ${branchChanges.mergeBase}..HEAD and git diff ${branchChanges.mergeBase}`,
+        empty:
+          branchChanges.files.length === 0
+            ? `${branchChanges.branch} has no changes against ${branchChanges.base} yet.`
+            : null
+      }
+    }
+    if (!of) return null
     if (!card) return { ...base, empty: 'This card is no longer on the board.' }
     if (subject.kind === 'message') return { ...base, empty: subject.text }
     if (read === undefined) return { ...base, empty: 'Reading the conversation…' }
     if (!summary) return { ...base, empty: 'No conversation yet.' }
-    const view = viewOfValue(changes.view)
+    const view = viewOfValue(of.view)
     const prompts = summary.prompts ?? []
     const prompt =
       view.kind === 'session'
@@ -546,7 +658,7 @@ function useChangelog(
       view.kind === 'session' || !prompt
         ? { kind: 'session' }
         : { kind: 'prompt', number: prompt.number }
-    const files = changedFiles(summary, folder ?? workspace.directory, changes.view)
+    const files = changedFiles(summary, folder ?? workspace.directory, of.view)
     const changelog = buildChangelog(map, files)
     const words =
       view.kind === 'session'
@@ -565,7 +677,21 @@ function useChangelog(
             : 'No file changes in this prompt.'
           : null
     }
-  }, [changes, card, subject, read, summary, map, folder, sessionId, workspace.directory])
+  }, [
+    changes,
+    of,
+    onBranch,
+    branchChanges,
+    card,
+    subject,
+    read,
+    summary,
+    map,
+    folder,
+    sessionId,
+    shell,
+    workspace.directory
+  ])
 }
 
 function DiagramArea({
@@ -573,25 +699,62 @@ function DiagramArea({
   snapshot,
   changes,
   onChanges,
-  running
+  running,
+  defaultBranch
 }: {
   workspace: Workspace
   snapshot: ArchitectureSnapshot
   changes: ArchitectureChanges | null
   onChanges: (changes: ArchitectureChanges | null) => void
   running: boolean
+  /** The branch the workflow names as the default; undefined for the repository's own. */
+  defaultBranch: string | undefined
 }): React.JSX.Element {
   const { diagrams, map } = snapshot
-  const [diagramId, setDiagramId] = useState(MAIN_DIAGRAM)
+  // The layer and the selection as they were left when another view came in front.
+  const kept = architectureMemory(workspace.id)
+  const [diagramId, setDiagramId] = useState(() => kept.diagramId ?? MAIN_DIAGRAM)
   const diagram = diagrams.find((d) => d.id === diagramId) ?? diagrams[0]
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(() => kept.selectedId ?? null)
+  useEffect(() => {
+    const own = architectureMemory(workspace.id)
+    own.diagramId = diagramId
+    own.selectedId = selectedId
+  }, [workspace.id, diagramId, selectedId])
   const selected = diagram.components.find((c) => c.id === selectedId) ?? null
-  const data = useChangelog(workspace, map, changes)
+  const data = useChangelog(workspace, map, changes, defaultBranch)
   const narrative = useNarrative(workspace.id, data?.key ?? null)
   const marked = useMemo(
     () => (data ? changesOnDiagram(diagram, diagrams, data.changelog) : null),
     [data, diagram, diagrams]
   )
+  // What the hover card says of each changed component here: its own words, and the changes
+  // that touch it or a part of its layers.
+  const notes = useMemo(() => {
+    const of = new Map<string, HoverNote>()
+    if (!marked) return of
+    const inside = (component: DiagramComponent, seen: Set<string>): string[] => [
+      component.id,
+      ...component.drilldowns.flatMap((id) => {
+        if (seen.has(id)) return []
+        seen.add(id)
+        return (diagrams.find((d) => d.id === id)?.components ?? []).flatMap((c) => inside(c, seen))
+      })
+    ]
+    for (const component of diagram.components) {
+      const change = marked.get(component.id)
+      if (!change) continue
+      const ids = new Set(inside(component, new Set([diagram.id])))
+      of.set(component.id, {
+        label: component.label,
+        change,
+        what: narrative?.components.find((c) => c.id === component.id)?.what,
+        items: (narrative?.changes ?? []).filter((c) => c.components.some((id) => ids.has(id))),
+        explained: narrative != null
+      })
+    }
+    return of
+  }, [marked, diagram, diagrams, narrative])
   // Each changed component's number, in the changelog's order, wherever it shows.
   const numbers = useMemo(() => {
     const of = new Map<string, number>()
@@ -618,6 +781,48 @@ function DiagramArea({
     },
     [workspace.id, workspace.directory]
   )
+  // A changed file: opened in the editor with the lines the agent wrote marked.
+  const openChanged = useCallback(
+    (path: string) => {
+      if (!data) return
+      const { folder, session } = data
+      const show = async (texts: string[], lines?: number[]): Promise<void> => {
+        setChangeMarks(workspace.id, path, texts, lines)
+        const opened = await editorFiles.open(workspace.id, { kind: 'folder', folder, path })
+        // A Markdown file opens as a preview, which shows no lines: its text, then.
+        const tab = activeTab(editorFiles.get(), workspace.id)
+        if (opened === 'opened' && (texts.length > 0 || lines?.length) && tab) {
+          editorFiles.setMode(workspace.id, tab.id, 'edit')
+        }
+      }
+      // A branch's changed lines are git's; an agent's are found by what it wrote.
+      if (data.branch) {
+        void window.bikube.architecture
+          .branchLines(folder, path, defaultBranch)
+          .catch(() => [] as number[])
+          .then((lines) => show([], lines))
+        return
+      }
+      const texts = session
+        ? window.bikube.agentTab
+            .fileEdits(session.folder, session.sessionId, `${folder}/${path}`)
+            .catch(() => [] as string[])
+        : Promise.resolve([] as string[])
+      void texts.then((found) => show(found))
+    },
+    [data, workspace.id, defaultBranch]
+  )
+  // Explain: the workflow's run is handed the changed files and writes what they mean.
+  const explain = useMemo(() => {
+    const key = data?.key
+    if (!data || data.empty || !key) return null
+    return (): void => {
+      runArchitectureWorkflow(
+        workspace.id,
+        changelogPayload(key, data.scope, data.folder, data.changelog)
+      )
+    }
+  }, [data, workspace.id])
   // A changed component picked in the list shows on the diagram that holds it.
   const reveal = useCallback(
     (componentId: string) => {
@@ -632,11 +837,11 @@ function DiagramArea({
     <>
       {changes && data && (
         <ChangelogBar
-          workspace={workspace}
           changes={changes}
           data={data}
           narrative={narrative}
           running={running}
+          onExplain={explain}
           onChanges={onChanges}
         />
       )}
@@ -664,12 +869,14 @@ function DiagramArea({
           )}
           <Canvas
             key={diagram.id}
+            workspaceId={workspace.id}
             diagram={diagram}
             selectedId={selected?.id ?? null}
             onSelect={setSelectedId}
             onDrill={openDiagram}
             marked={marked}
             numbers={numbers}
+            notes={notes}
           />
         </div>
         <aside className="arch-panel" data-testid="architecture-panel">
@@ -679,8 +886,10 @@ function DiagramArea({
               narrative={narrative ?? null}
               diagrams={diagrams}
               selectedId={selectedId}
+              running={running}
+              onExplain={explain}
               onReveal={reveal}
-              onOpenFile={(path) => openFile(path, data.folder)}
+              onOpenFile={openChanged}
             />
           ) : selected ? (
             <ComponentPanel
@@ -704,25 +913,22 @@ function DiagramArea({
 
 /** The changelog's strip: whose changes, which scope, the totals and the written summary. */
 function ChangelogBar({
-  workspace,
   changes,
   data,
   narrative,
   running,
+  onExplain,
   onChanges
 }: {
-  workspace: Workspace
   changes: ArchitectureChanges
   data: ChangelogData
   narrative: ChangelogNarrative | null | undefined
   running: boolean
+  /** Has the workflow explain these changes; null when there is nothing to explain. */
+  onExplain: (() => void) | null
   onChanges: (changes: ArchitectureChanges | null) => void
 }): React.JSX.Element {
-  const { changelog, key } = data
-  const write = (): void => {
-    if (!key) return
-    runArchitectureWorkflow(workspace.id, changelogPayload(key, data.scope, data.folder, changelog))
-  }
+  const { changelog } = data
   return (
     <div className="arch-changebar" data-testid="architecture-changebar">
       <button
@@ -737,7 +943,7 @@ function ChangelogBar({
       <span className="arch-changebar-card" title={data.cardTitle}>
         {data.cardTitle}
       </span>
-      {data.options.length > 0 && (
+      {'cardId' in changes && data.options.length > 0 && (
         <select
           className="arch-changebar-select"
           data-testid="architecture-changes-view"
@@ -754,18 +960,15 @@ function ChangelogBar({
       )}
       {!data.empty && (
         <span className="arch-changebar-stats" data-testid="architecture-changes-stats">
-          {changelog.components.length}{' '}
-          {changelog.components.length === 1 ? 'component' : 'components'} · {changelog.files}{' '}
-          {changelog.files === 1 ? 'file' : 'files'} ·{' '}
-          <span className="arch-plus">+{changelog.added}</span>{' '}
-          <span className="arch-minus">−{changelog.removed}</span>
+          {changelog.components.length} {changelog.components.length === 1 ? 'part' : 'parts'} of
+          the project changed
         </span>
       )}
       <span className="arch-changebar-gap" />
-      {!data.empty && key && (
+      {onExplain && (
         <Tooltip
-          label={narrative ? 'Rewrite the summary' : 'Write a summary'}
-          description="Runs the Architecture diagram workflow: Claude Code reads these changes and explains each one"
+          label={narrative ? 'Explain again' : 'Explain these changes'}
+          description="Runs the Architecture diagram workflow: Claude Code reads the changes and says what is different now, in plain words"
           align="end"
         >
           <button
@@ -773,14 +976,14 @@ function ChangelogBar({
             className="btn btn-small btn-primary"
             data-testid="architecture-changes-write"
             disabled={running}
-            onClick={write}
+            onClick={onExplain}
           >
             {running ? (
               <LoaderCircle {...SMALL_ICON} className="spin" />
             ) : (
               <Sparkles {...SMALL_ICON} />
             )}
-            <span>{running ? 'Working…' : narrative ? 'Rewrite summary' : 'Write summary'}</span>
+            <span>{running ? 'Working…' : narrative ? 'Explain again' : 'Explain changes'}</span>
           </button>
         </Tooltip>
       )}
@@ -790,13 +993,16 @@ function ChangelogBar({
 
 /** The diagram drawn: pan by dragging or scrolling, zoom with the pinch, Mod+scroll or buttons. */
 function Canvas({
+  workspaceId,
   diagram,
   selectedId,
   onSelect,
   onDrill,
   marked,
-  numbers
+  numbers,
+  notes
 }: {
+  workspaceId: string
   diagram: Diagram
   selectedId: string | null
   onSelect: (id: string | null) => void
@@ -804,10 +1010,45 @@ function Canvas({
   /** Changelog mode: the components that changed here and how; null for the plain diagram. */
   marked: Map<string, ComponentChange> | null
   numbers: Map<string, number>
+  /** What each changed component's hover card says. */
+  notes: Map<string, HoverNote>
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
-  const [transform, setTransform] = useState<ViewTransform | null>(null)
-  const fitted = useRef(true)
+  // The changed component under the pointer (or focused), and where its card goes in the box.
+  const [hover, setHover] = useState<{
+    id: string
+    left: number
+    top: number
+    above: boolean
+  } | null>(null)
+  const showHover = (id: string, element: HTMLElement): void => {
+    const el = box.current
+    if (!el || !notes.has(id)) return
+    const area = el.getBoundingClientRect()
+    const node = element.getBoundingClientRect()
+    const CARD = 300
+    const left = Math.max(
+      12,
+      Math.min(area.width - CARD - 12, node.left - area.left + node.width / 2 - CARD / 2)
+    )
+    // Below the component, or above it when it sits in the lower half.
+    const above = node.top - area.top + node.height / 2 > area.height / 2
+    setHover({
+      id,
+      left,
+      top: above ? area.bottom - node.top + 8 : node.bottom - area.top + 8,
+      above
+    })
+  }
+  // Where the user left this layer (its pan and zoom), or fitted when they never moved it.
+  const [left] = useState(() => architectureMemory(workspaceId).transforms[diagram.id] ?? null)
+  const [transform, setTransform] = useState<ViewTransform | null>(left)
+  const fitted = useRef(left === null)
+  useEffect(() => {
+    const transforms = architectureMemory(workspaceId).transforms
+    if (fitted.current || !transform) delete transforms[diagram.id]
+    else transforms[diagram.id] = transform
+  }, [workspaceId, diagram.id, transform])
   const content = useMemo(
     () =>
       contentBox([...diagram.components, ...diagram.boundaries], {
@@ -825,7 +1066,7 @@ function Canvas({
     setTransform(fitTransform(content, el.clientWidth, el.clientHeight))
   }, [content])
   useLayoutEffect(() => {
-    fit()
+    if (fitted.current) fit()
     const el = box.current
     if (!el) return
     // Stays fitted through resizes until the user moves it.
@@ -908,6 +1149,8 @@ function Canvas({
       ref={box}
       className={dragging ? 'arch-canvas arch-canvas-dragging' : 'arch-canvas'}
       data-testid="architecture-canvas"
+      // The diagram answers the pointer at once: its hints never wait.
+      data-hint-now=""
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -992,9 +1235,24 @@ function Canvas({
               number={marked?.has(component.id) ? numbers.get(component.id) : undefined}
               onSelect={() => onSelect(component.id)}
               onDrill={onDrill}
+              onHover={
+                notes.has(component.id)
+                  ? (element) => (element ? showHover(component.id, element) : setHover(null))
+                  : undefined
+              }
             />
           ))}
         </div>
+      )}
+      {hover && notes.has(hover.id) && !dragging && (
+        <HoverCard
+          note={notes.get(hover.id) as HoverNote}
+          style={
+            hover.above
+              ? { left: hover.left, bottom: hover.top }
+              : { left: hover.left, top: hover.top }
+          }
+        />
       )}
       <div className="arch-zoom" role="group" aria-label="Zoom">
         <button
@@ -1026,7 +1284,8 @@ function Node({
   change,
   number,
   onSelect,
-  onDrill
+  onDrill,
+  onHover
 }: {
   component: DiagramComponent
   selected: boolean
@@ -1035,6 +1294,8 @@ function Node({
   number: number | undefined
   onSelect: () => void
   onDrill: (diagramId: string) => void
+  /** Changelog mode: its hover card shows (its element) or hides (null). */
+  onHover?: (element: HTMLElement | null) => void
 }): React.JSX.Element {
   const Icon = TYPE_ICONS[component.type]
   const inside = component.drilldowns[0]
@@ -1064,7 +1325,18 @@ function Node({
         data-component={component.id}
         data-change={change}
         aria-pressed={selected}
-        title={component.sublabel ? `${component.label} · ${component.sublabel}` : component.label}
+        // The hover card says more than a title would, and at once.
+        title={
+          onHover
+            ? undefined
+            : component.sublabel
+              ? `${component.label} · ${component.sublabel}`
+              : component.label
+        }
+        onPointerEnter={onHover && ((event) => onHover(event.currentTarget))}
+        onPointerLeave={onHover && (() => onHover(null))}
+        onFocus={onHover && ((event) => onHover(event.currentTarget))}
+        onBlur={onHover && (() => onHover(null))}
         onClick={onSelect}
         onDoubleClick={() => inside && onDrill(inside)}
       >
@@ -1093,6 +1365,67 @@ function Node({
           {number ?? '•'}
           <span className="visually-hidden"> {CHANGE_LABELS[change]}</span>
         </span>
+      )}
+    </div>
+  )
+}
+
+/** What a changed component's hover card says. */
+interface HoverNote {
+  label: string
+  change: ComponentChange
+  /** What is different about this part, in the workflow's words. */
+  what?: string
+  /** The changes that touch it or a part inside it. */
+  items: NarrativeChange[]
+  /** Whether the changes were explained at all. */
+  explained: boolean
+}
+
+/** The changelog's card on a changed component: what changed there, as soon as it is pointed at. */
+function HoverCard({
+  note,
+  style
+}: {
+  note: HoverNote
+  style: React.CSSProperties
+}): React.JSX.Element {
+  return (
+    <div
+      className={`arch-hover arch-entry-${note.change}`}
+      style={style}
+      role="tooltip"
+      data-testid="architecture-hover"
+    >
+      <div className="arch-hover-head">
+        <span className="arch-hover-name">{note.label}</span>
+        <span className={`arch-badge arch-badge-${note.change}`}>{CHANGE_LABELS[note.change]}</span>
+      </div>
+      {note.what && <p className="arch-hover-what">{note.what}</p>}
+      {note.items.length > 0 && (
+        <ul className="arch-hover-items">
+          {note.items.slice(0, 4).map((item, index) => {
+            const Icon = KIND_ICONS[item.kind]
+            return (
+              <li key={index} className={`arch-hover-item arch-change-${item.kind}`}>
+                <span className="arch-change-icon" aria-hidden="true">
+                  <Icon size={12} />
+                </span>
+                <div>
+                  <strong>{item.title}</strong>
+                  {!note.what && <span>{item.what}</span>}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {!note.what && note.items.length === 0 && (
+        <p className="arch-hover-hint">
+          {note.explained
+            ? 'Files in this part changed; the explanation names nothing specific for it.'
+            : 'Files in this part changed. Explain the changes to see what is different here.'}
+        </p>
       )}
     </div>
   )
@@ -1322,12 +1655,40 @@ function ComponentPanel({
   )
 }
 
-/** The changelog beside the diagram: the summary, then each changed component with its files. */
+const KIND_LABELS: Record<ChangeKind, string> = {
+  feature: 'New',
+  behavior: 'Behaviour',
+  interface: 'Interface',
+  architecture: 'Architecture',
+  data: 'Data',
+  fix: 'Fix',
+  removal: 'Removed',
+  internal: 'Under the hood'
+}
+
+const KIND_ICONS: Record<ChangeKind, LucideIcon> = {
+  feature: Sparkles,
+  behavior: GitBranch,
+  interface: Monitor,
+  architecture: Network,
+  data: Database,
+  fix: Wrench,
+  removal: Trash2,
+  internal: Cog
+}
+
+/**
+ * The changelog beside the diagram, for a reader who never opens the code: what changed and what
+ * it means, in the workflow's words, then each changed part of the architecture. The files are
+ * there for whoever wants them, folded away at the end.
+ */
 function ChangelogPanel({
   data,
   narrative,
   diagrams,
   selectedId,
+  running,
+  onExplain,
   onReveal,
   onOpenFile
 }: {
@@ -1335,6 +1696,10 @@ function ChangelogPanel({
   narrative: ChangelogNarrative | null
   diagrams: readonly Diagram[]
   selectedId: string | null
+  /** A run of the workflow is going (it may be writing this). */
+  running: boolean
+  /** Has the workflow explain these changes; null when it can't. */
+  onExplain: (() => void) | null
   onReveal: (componentId: string) => void
   onOpenFile: (path: string) => void
 }): React.JSX.Element {
@@ -1363,71 +1728,120 @@ function ChangelogPanel({
       </div>
     )
   }
+  const files = [...changelog.components.flatMap((c) => c.files), ...changelog.unmapped]
   return (
     <div className="arch-panel-scroll" ref={list} data-testid="architecture-changelog">
       {narrative ? (
         <div className="arch-narrative" data-testid="architecture-narrative">
           <h3 className="arch-panel-title">{narrative.title}</h3>
           <p className="arch-summary">{narrative.summary}</p>
-          <p className="arch-narrative-meta">
-            Written {formatAgo(narrative.writtenAt, now)} by the Architecture diagram workflow
-          </p>
         </div>
       ) : (
-        <div className="arch-narrative arch-narrative-none">
-          <h3 className="arch-panel-title">What changed</h3>
+        <div className="arch-narrative arch-narrative-none" data-testid="architecture-unexplained">
+          <h3 className="arch-panel-title">
+            {changelog.components.length === 0
+              ? 'Nothing on the diagram changed'
+              : `${changelog.components.length} ${changelog.components.length === 1 ? 'part' : 'parts'} of the project changed`}
+          </h3>
           <p className="arch-panel-sub">
-            The files this agent changed, on the parts of the architecture they belong to. Write a
-            summary to have each change explained.
+            The diagram shows where. Have the changes explained to see what is different now: new
+            features, changed behaviour, changes to the architecture.
           </p>
+          {onExplain && (
+            <button
+              type="button"
+              className="btn btn-small btn-primary arch-explain"
+              data-testid="architecture-explain"
+              disabled={running}
+              onClick={onExplain}
+            >
+              {running ? (
+                <LoaderCircle {...SMALL_ICON} className="spin" />
+              ) : (
+                <Sparkles {...SMALL_ICON} />
+              )}
+              <span>{running ? 'Reading the changes…' : 'Explain these changes'}</span>
+            </button>
+          )}
         </div>
       )}
-      <ol className="arch-entries">
-        {changelog.components.map((entry, index) => {
-          const component = components.get(entry.id)
-          const Icon = component ? TYPE_ICONS[component.type] : Server
-          return (
-            <li
-              key={entry.id}
-              data-entry={entry.id}
-              data-testid="architecture-entry"
-              className={`arch-entry arch-entry-${entry.change}${selectedId === entry.id ? ' arch-entry-selected' : ''}`}
-            >
-              <button type="button" className="arch-entry-head" onClick={() => onReveal(entry.id)}>
-                <span className="arch-entry-number">{index + 1}</span>
-                <span
-                  className={`arch-node-icon arch-type-${component?.type ?? 'backend'}`}
-                  aria-hidden="true"
+      {narrative && narrative.changes.length > 0 && (
+        <PanelSection title="What changed">
+          <ol className="arch-changes" data-testid="architecture-changes">
+            {narrative.changes.map((change, index) => {
+              const Icon = KIND_ICONS[change.kind]
+              const touched = change.components.filter((id) => components.has(id))
+              return (
+                <li
+                  key={index}
+                  className={`arch-change arch-change-${change.kind}`}
+                  data-testid="architecture-change"
+                  data-kind={change.kind}
                 >
-                  <Icon size={13} />
-                </span>
-                <span className="arch-entry-name">{component?.label ?? entry.id}</span>
-                <span className={`arch-badge arch-badge-${entry.change}`}>
-                  {CHANGE_LABELS[entry.change]}
-                </span>
-                <span className="arch-entry-size">
-                  <span className="arch-plus">+{entry.added}</span>{' '}
-                  <span className="arch-minus">−{entry.removed}</span>
-                </span>
-              </button>
-              {words.get(entry.id) && <p className="arch-entry-what">{words.get(entry.id)}</p>}
-              <FileList files={entry.files} onOpenFile={onOpenFile} />
-            </li>
-          )
-        })}
-      </ol>
-      {changelog.unmapped.length > 0 && (
-        <PanelSection title={`Outside the diagram · ${changelog.unmapped.length}`}>
-          <FileList files={changelog.unmapped} onOpenFile={onOpenFile} />
+                  <span className="arch-change-icon" aria-hidden="true">
+                    <Icon size={14} />
+                  </span>
+                  <div className="arch-change-body">
+                    <span className="arch-change-kind">{KIND_LABELS[change.kind]}</span>
+                    <h4 className="arch-change-title">{change.title}</h4>
+                    <p className="arch-change-what">{change.what}</p>
+                    {touched.length > 0 && (
+                      <div className="arch-change-parts">
+                        {touched.map((id) => (
+                          <button
+                            key={id}
+                            type="button"
+                            className="arch-chip arch-chip-part"
+                            onClick={() => onReveal(id)}
+                          >
+                            {components.get(id)?.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
         </PanelSection>
       )}
-      {narrative && narrative.highlights.length > 0 && (
-        <PanelSection title="Highlights">
-          <ul className="arch-notes">
-            {narrative.highlights.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+      {changelog.components.length > 0 && (
+        <PanelSection title="On the diagram">
+          <ol className="arch-entries">
+            {changelog.components.map((entry, index) => {
+              const component = components.get(entry.id)
+              const Icon = component ? TYPE_ICONS[component.type] : Server
+              const what = words.get(entry.id)
+              return (
+                <li
+                  key={entry.id}
+                  data-entry={entry.id}
+                  data-testid="architecture-entry"
+                  className={`arch-entry arch-entry-${entry.change}${selectedId === entry.id ? ' arch-entry-selected' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="arch-entry-head"
+                    onClick={() => onReveal(entry.id)}
+                  >
+                    <span className="arch-entry-number">{index + 1}</span>
+                    <span
+                      className={`arch-node-icon arch-type-${component?.type ?? 'backend'}`}
+                      aria-hidden="true"
+                    >
+                      <Icon size={13} />
+                    </span>
+                    <span className="arch-entry-name">{component?.label ?? entry.id}</span>
+                    <span className={`arch-badge arch-badge-${entry.change}`}>
+                      {CHANGE_LABELS[entry.change]}
+                    </span>
+                  </button>
+                  {what && <p className="arch-entry-what">{what}</p>}
+                </li>
+              )
+            })}
+          </ol>
         </PanelSection>
       )}
       {narrative && narrative.risks.length > 0 && (
@@ -1448,6 +1862,26 @@ function ChangelogPanel({
           </ul>
         </PanelSection>
       )}
+      {narrative && narrative.highlights.length > 0 && narrative.changes.length === 0 && (
+        <PanelSection title="Highlights">
+          <ul className="arch-notes">
+            {narrative.highlights.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </PanelSection>
+      )}
+      {narrative && (
+        <p className="arch-narrative-meta">
+          Explained {formatAgo(narrative.writtenAt, now)} by the Architecture diagram workflow
+        </p>
+      )}
+      <details className="arch-files-fold" data-testid="architecture-files">
+        <summary>
+          {files.length} {files.length === 1 ? 'file' : 'files'} changed
+        </summary>
+        <FileList files={files} onOpenFile={onOpenFile} />
+      </details>
     </div>
   )
 }

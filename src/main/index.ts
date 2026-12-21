@@ -5,7 +5,7 @@ import { appThemeArg } from '../core/app-themes'
 import { boundedWait } from '../core/bounded-wait'
 import { killAtQuit, quitHold } from '../core/quit-hold'
 import { longCommandMsArg } from '../core/long-commands'
-import { NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
+import { NATIVE_TITLES_ARG, NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
 import { NO_REOPEN_PROMPT_ARG } from '../core/reopen-prompt'
 import { hostNameArg } from '../core/shell-marks'
 import { KILL_GRACE_MS } from '../core/session-manager'
@@ -75,6 +75,8 @@ const longCommandMs = app.isPackaged ? undefined : process.env['BIKUBE_LONG_COMM
  * `e2e/launch.ts` sets `BIKUBE_E2E_NO_VIEW_PROMPT=1` unless a test asks for it. Development build only.
  */
 const noViewPrompt = !app.isPackaged && process.env['BIKUBE_E2E_NO_VIEW_PROMPT'] === '1'
+/** Smoke tests read `title` attributes: no hover hints take them over. Development build only. */
+const nativeTitles = !app.isPackaged && process.env['BIKUBE_E2E_NATIVE_TITLES'] === '1'
 
 /**
  * Smoke tests restart with Reopen at launch off and never asked, so its one-time prompt (#84 D8)
@@ -120,6 +122,7 @@ function createWindow(settings: MainSettings): void {
         appThemeArg(settings.appTheme()),
         ...(longCommandMs ? [longCommandMsArg(longCommandMs)] : []),
         ...(noViewPrompt ? [NO_VIEW_PROMPT_ARG] : []),
+        ...(nativeTitles ? [NATIVE_TITLES_ARG] : []),
         ...(noReopenPrompt ? [NO_REOPEN_PROMPT_ARG] : [])
       ]
     }

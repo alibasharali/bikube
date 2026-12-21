@@ -19,6 +19,13 @@ export interface FileChange {
   letter: ChangeLetter
   /** A rename's old path, relative to the repository as git reports it. */
   from?: string
+  /**
+   * Lines added and removed against HEAD, staged and unstaged together; an untracked file's
+   * lines all added. Absent when git gives none (a binary file, a deleted one's are `removed`
+   * only, no commit yet).
+   */
+  added?: number
+  removed?: number
 }
 
 export type FolderStatus =
@@ -102,7 +109,12 @@ const NOT_REPOSITORY = /not a git repository|must be run in a work tree/i
  * `not-repository` outside a work tree; `failed` when git fails otherwise (a timeout, output past
  * the runner's limit), so a refresh can keep what it had.
  */
-export async function readStatus(folder: string, git: Git): Promise<FolderStatus> {
+export async function readStatus(
+  folder: string,
+  git: Git,
+  /** Counts the lines of an untracked file, by its path relative to `folder`; null when it can't. */
+  countLines?: (path: string) => Promise<number | null>
+): Promise<FolderStatus> {
   const prefix = await git(folder, ['rev-parse', '--show-prefix'])
   if (prefix.timedOut) return { ok: false, reason: 'failed' }
   if (prefix.code !== 0) {
@@ -126,14 +138,77 @@ export async function readStatus(folder: string, git: Git): Promise<FolderStatus
     }
   }
   const base = prefix.stdout.replace(/\n$/, '')
+  // Each path's lines against HEAD; none in a repository with no commit yet, which is fine.
+  const numstat = await git(folder, [
+    '-c',
+    'core.quotePath=false',
+    'diff',
+    '--numstat',
+    '-z',
+    '--find-renames',
+    'HEAD'
+  ])
+  const sizes = numstat.code === 0 && !numstat.truncated ? parseNumstat(numstat.stdout) : new Map()
   const changes: FileChange[] = []
+  let counted = 0
   for (const change of parseStatus(status.stdout)) {
     if (!change.path.startsWith(base)) continue
     const path = change.path.slice(base.length)
-    if (path) changes.push({ ...change, path })
+    if (!path) continue
+    let size: { added: number; removed: number } | undefined = sizes.get(change.path)
+    // An untracked file is all new: its lines, for the first few such files.
+    if (!size && change.letter === 'U' && countLines && counted < UNTRACKED_COUNTED) {
+      counted++
+      const lines = await countLines(path).catch(() => null)
+      if (lines !== null) size = { added: lines, removed: 0 }
+    }
+    changes.push({ ...change, path, ...size })
     if (changes.length === CHANGES_MAX) break
   }
   return { ok: true, changes }
+}
+
+/** How many untracked files have their lines counted per read. */
+const UNTRACKED_COUNTED = 100
+
+/**
+ * `git diff --numstat -z` by path (a rename's by its new path): `added\tremoved\tpath\0`, a
+ * rename `added\tremoved\t\0old\0new\0`; a binary file (`-\t-`) is left out.
+ */
+export function parseNumstat(stdout: string): Map<string, { added: number; removed: number }> {
+  const sizes = new Map<string, { added: number; removed: number }>()
+  const fields = stdout.split('\0')
+  for (let i = 0; i < fields.length; i++) {
+    const [added, removed, path] = fields[i]!.split('\t')
+    if (removed === undefined) continue
+    const renamed = !path
+    const name = renamed ? (fields[i + 2] ?? '') : path
+    if (renamed) i += 2
+    if (!name || added === '-' || removed === '-') continue
+    sizes.set(name, { added: Number(added) || 0, removed: Number(removed) || 0 })
+  }
+  return sizes
+}
+
+/** The new-side lines (1-based) of the hunks in a `git diff -U0`. */
+export function hunkLines(diff: string): number[] {
+  const lines: number[] = []
+  for (const match of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(match[1])
+    const count = match[2] === undefined ? 1 : Number(match[2])
+    for (let i = 0; i < count && lines.length < 20_000; i++) lines.push(start + i)
+  }
+  return lines
+}
+
+/**
+ * The lines of `path` (relative to `folder`) that differ from HEAD, staged or not, for the
+ * editor's marks; empty for an unchanged, untracked or unreadable file.
+ */
+export async function readChangedLines(folder: string, path: string, git: Git): Promise<number[]> {
+  if (!path || path.startsWith('-') || path.includes('\0')) return []
+  const diff = await git(folder, ['diff', '-U0', '--no-color', 'HEAD', '--', path])
+  return diff.code === 0 && !diff.truncated ? hunkLines(diff.stdout) : []
 }
 
 /** Every folder leading to a changed path (D10's dots), `''` (the shown folder) included. */

@@ -15,7 +15,15 @@ export type WorkspaceViewEntry =
    * The architecture diagram; with `changes`, its changelog of what the agent of card or shell
    * `cardId` changed in `view` (`last`, `session` or a prompt's number, as the Agent tab's select).
    */
-  | { kind: 'architecture'; changes?: { cardId: string; view: string } }
+  | { kind: 'architecture'; changes?: ArchitectureChangesOf }
+  /** The Git view: the repository's commit graph. */
+  | { kind: 'git' }
+
+/**
+ * Whose changes the architecture view's changelog shows: a card's or shell's agent (`view` as the
+ * Agent tab's select), or the checked-out branch against the default branch.
+ */
+export type ArchitectureChangesOf = { cardId: string; view: string } | { branch: true }
 
 export type ViewMemory = Readonly<Record<string, WorkspaceViewEntry>>
 
@@ -44,6 +52,16 @@ export function showsMessages(views: ViewMemory, workspaceId: string): boolean {
   return Object.hasOwn(views, workspaceId) && views[workspaceId].kind === 'messages'
 }
 
+/** Whether `workspaceId`'s view is its Git view. */
+export function showsGit(views: ViewMemory, workspaceId: string): boolean {
+  return Object.hasOwn(views, workspaceId) && views[workspaceId].kind === 'git'
+}
+
+/** Opening the Git view replaces the workspace's view, as Agent setup does. */
+export function rememberGit(views: ViewMemory, workspaceId: string): ViewMemory {
+  return { ...views, [workspaceId]: { kind: 'git' } }
+}
+
 /** Whether `workspaceId`'s view is its architecture diagram. */
 export function showsArchitecture(views: ViewMemory, workspaceId: string): boolean {
   return Object.hasOwn(views, workspaceId) && views[workspaceId].kind === 'architecture'
@@ -53,7 +71,7 @@ export function showsArchitecture(views: ViewMemory, workspaceId: string): boole
 export function architectureChanges(
   views: ViewMemory,
   workspaceId: string
-): { cardId: string; view: string } | null {
+): ArchitectureChangesOf | null {
   if (!Object.hasOwn(views, workspaceId)) return null
   const view = views[workspaceId]
   return view.kind === 'architecture' ? (view.changes ?? null) : null
@@ -63,7 +81,7 @@ export function architectureChanges(
 export function rememberArchitecture(
   views: ViewMemory,
   workspaceId: string,
-  changes?: { cardId: string; view: string }
+  changes?: ArchitectureChangesOf
 ): ViewMemory {
   return { ...views, [workspaceId]: { kind: 'architecture', ...(changes && { changes }) } }
 }
@@ -135,7 +153,13 @@ export function enterWorkspace(
 ): ViewMemory {
   if (!Object.hasOwn(views, workspaceId)) return views
   const kind = views[workspaceId].kind
-  if (kind === 'agentSetup' || kind === 'files' || kind === 'messages' || kind === 'architecture') {
+  if (
+    kind === 'agentSetup' ||
+    kind === 'files' ||
+    kind === 'messages' ||
+    kind === 'architecture' ||
+    kind === 'git'
+  ) {
     return cardIds === null ? forgetView(views, workspaceId) : views
   }
   const cardId = openedCard(views, workspaceId)

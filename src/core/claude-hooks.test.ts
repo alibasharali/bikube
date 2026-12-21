@@ -10,7 +10,8 @@ import {
   SSH_CLAUDE_INSTRUCTION,
   CLAUDE_INSTRUCTION_FILE,
   CLAUDE_SETTINGS_FILE,
-  claudeSettings
+  claudeSettings,
+  localClaudeSettings
 } from './claude-hooks'
 
 interface Hook {
@@ -60,7 +61,7 @@ describe('the Claude settings file (#31 D15)', () => {
 
   it('ships in the bin directory beside board, with the instruction (D14, D16)', () => {
     const bin = join(__dirname, '..', '..', 'resources', 'bin')
-    expect(readFileSync(join(bin, CLAUDE_SETTINGS_FILE), 'utf8')).toBe(claudeSettings())
+    expect(readFileSync(join(bin, CLAUDE_SETTINGS_FILE), 'utf8')).toBe(localClaudeSettings())
     expect(readFileSync(join(bin, CLAUDE_INSTRUCTION_FILE), 'utf8')).toBe(
       `${LOCAL_CLAUDE_INSTRUCTION}\n`
     )

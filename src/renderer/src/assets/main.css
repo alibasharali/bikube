@@ -9996,7 +9996,7 @@ button.arch-fresh-asking:focus-visible {
 }
 
 .arch-change {
-  --kind: var(--accent);
+  --change: var(--accent);
   display: grid;
   grid-template-columns: 26px 1fr;
   gap: var(--space-2);
@@ -10007,28 +10007,28 @@ button.arch-fresh-asking:focus-visible {
 }
 
 .arch-change-feature {
-  --kind: var(--pill-waiting-text);
+  --change: var(--pill-waiting-text);
 }
 .arch-change-behavior {
-  --kind: var(--pill-question-text);
+  --change: var(--pill-question-text);
 }
 .arch-change-interface {
-  --kind: var(--accent);
+  --change: var(--accent);
 }
 .arch-change-architecture {
-  --kind: var(--kind-opencode);
+  --change: var(--kind-opencode);
 }
 .arch-change-data {
-  --kind: var(--pill-working-text);
+  --change: var(--pill-working-text);
 }
 .arch-change-fix {
-  --kind: var(--pill-waiting-text);
+  --change: var(--pill-waiting-text);
 }
 .arch-change-removal {
-  --kind: var(--danger);
+  --change: var(--danger);
 }
 .arch-change-internal {
-  --kind: var(--text-muted);
+  --change: var(--text-muted);
 }
 
 .arch-change-icon {
@@ -10037,8 +10037,8 @@ button.arch-fresh-asking:focus-visible {
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--kind) 16%, transparent);
-  color: var(--kind);
+  background: color-mix(in srgb, var(--change) 16%, transparent);
+  color: var(--change);
 }
 
 .arch-change-body {
@@ -10049,7 +10049,7 @@ button.arch-fresh-asking:focus-visible {
 }
 
 .arch-change-kind {
-  color: var(--kind);
+  color: var(--change);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;

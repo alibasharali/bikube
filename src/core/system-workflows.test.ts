@@ -60,7 +60,12 @@ describe('system workflows', () => {
     }
     expect(permissions.defaultMode).toBe('auto')
     // Edits are accepted unasked, so never in the project itself.
-    expect(permissions.deny).toEqual(['Edit(//Users/me/shop/**)'])
+    const always = [
+      'Bash(git log*--output*)',
+      'Bash(git diff*--output*)',
+      'Bash(git show*--output*)'
+    ]
+    expect(permissions.deny).toEqual([...always, 'Edit(//Users/me/shop/**)'])
     // A chosen branch's checkout is readable, and closed to edits like the workspace folder.
     const onBranch = systemClaudeSettings(
       'architecture',
@@ -68,7 +73,11 @@ describe('system workflows', () => {
       { ...paths, folder: '/data/arch/w1/source' },
       '/Users/me/shop'
     ).permissions as { deny: string[]; additionalDirectories: string[] }
-    expect(onBranch.deny).toEqual(['Edit(//Users/me/shop/**)', 'Edit(//data/arch/w1/source/**)'])
+    expect(onBranch.deny).toEqual([
+      ...always,
+      'Edit(//Users/me/shop/**)',
+      'Edit(//data/arch/w1/source/**)'
+    ])
     expect(onBranch.additionalDirectories).toContain('/data/arch/w1/source')
     expect(
       (
@@ -76,11 +85,15 @@ describe('system workflows', () => {
           deny?: string[]
         }
       ).deny
-    ).toBeUndefined()
+    ).toEqual(always)
     expect(permissions.additionalDirectories).toEqual([paths.work, paths.archify])
     expect(permissions.allow).toContain('Bash(board architecture:*)')
     expect(permissions.allow).toContain('Bash(archify:*)')
     expect(permissions.allow.every((rule) => /^Bash\([a-z -]+:\*\)$/.test(rule))).toBe(true)
+    // Nothing allowed that can run a program or write a file by a flag.
+    for (const command of ['rg', 'tree', 'mkdir']) {
+      expect(permissions.allow).not.toContain(`Bash(${command}:*)`)
+    }
     expect(systemClaudeSettings('architecture', null, paths).hooks).toBeUndefined()
   })
 

@@ -255,10 +255,19 @@ const ARCHITECTURE_ALLOWED = [
   'Bash(head:*)',
   'Bash(tail:*)',
   'Bash(wc:*)',
-  'Bash(grep:*)',
-  'Bash(rg:*)',
-  'Bash(tree:*)',
-  'Bash(mkdir:*)'
+  'Bash(grep:*)'
+]
+
+/**
+ * Never run unasked, whatever is allowed: the flags that make an allowed reading command write a
+ * file. A run reads a repository whose text could carry instructions, and nobody watches. No
+ * `rg` (`--pre` runs a program), `tree` (`-o` writes) or `mkdir` among the allowed either: the
+ * agent has Read, Grep and Glob, and Write makes folders.
+ */
+const ARCHITECTURE_DENIED = [
+  'Bash(git log*--output*)',
+  'Bash(git diff*--output*)',
+  'Bash(git show*--output*)'
 ]
 
 /**
@@ -282,9 +291,12 @@ export function systemClaudeSettings(
       allow: ARCHITECTURE_ALLOWED,
       // Nobody answers a prompt, so the project itself is closed to edits (`//` is absolute),
       // unless the work folder is inside it (a workspace on the home folder).
-      ...(!paths.work.startsWith(`${workspaceFolder.replace(/\/+$/, '')}/`) && {
-        deny: [...new Set([workspaceFolder, paths.folder])].map((dir) => `Edit(/${dir}/**)`)
-      }),
+      deny: [
+        ...ARCHITECTURE_DENIED,
+        ...(paths.work.startsWith(`${workspaceFolder.replace(/\/+$/, '')}/`)
+          ? []
+          : [...new Set([workspaceFolder, paths.folder])].map((dir) => `Edit(/${dir}/**)`))
+      ],
       // Auto mode: Claude Code decides the prompts nobody is there to answer.
       defaultMode: 'auto',
       additionalDirectories: [

@@ -13,6 +13,7 @@ import {
   listBranches,
   pull,
   push,
+  readOnlyGit,
   spawnRunner,
   switchBranch,
   trackBranch,
@@ -53,6 +54,9 @@ const NO_REPOSITORY: { ok: false; reason: string } = { ok: false, reason: 'not a
  */
 export function registerGit(shellSetting: () => string): void {
   const git = gitIn(spawnRunner(spawn, process.platform), process.env)
+  // The Git view's reads poll in the background: never git's optional locks (index.lock), so a
+  // `git commit` landing at the same moment never fails (#55 D16's read-only git).
+  const readGit = readOnlyGit(spawnRunner(spawn, process.platform), process.env)
   /**
    * The last menu request queued for each folder (D13): each one starts once the one before it
    * in that folder has ended, so two never run in one repository at once (index and ref locks),
@@ -143,7 +147,9 @@ export function registerGit(shellSetting: () => string): void {
       guard(event, IPC.gitGraph)
       const at = await repository(dir)
       if (!at) return null
-      return readGitGraph(at, git, typeof limit === 'number' ? limit : undefined).catch(() => null)
+      return readGitGraph(at, readGit, typeof limit === 'number' ? limit : undefined).catch(
+        () => null
+      )
     }
   )
   ipcMain.handle(
@@ -151,7 +157,7 @@ export function registerGit(shellSetting: () => string): void {
     async (event, dir: unknown, sha: unknown): Promise<CommitDetail | null> => {
       guard(event, IPC.gitCommit)
       const at = await repository(dir)
-      return at ? readCommit(at, sha, git).catch(() => null) : null
+      return at ? readCommit(at, sha, readGit).catch(() => null) : null
     }
   )
   /**

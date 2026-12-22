@@ -64,6 +64,9 @@ export async function readGitGraph(
       '--date-order',
       `-n${count + 1}`,
       `--format=${LOG_FORMAT}`,
+      // An unborn HEAD (`checkout --orphan`, a fetch before the first checkout) is left out,
+      // not a failure that empties the graph.
+      '--ignore-missing',
       '--branches',
       '--remotes',
       '--tags',

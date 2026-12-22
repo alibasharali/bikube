@@ -118,6 +118,12 @@ describe('readGitGraph', () => {
     expect(graph.more).toBe(true)
     expect(await readGitGraph(dir, realGit)).toBeNull()
   })
+
+  it('still reads the other branches while HEAD has no commit yet', async () => {
+    git(repo, 'checkout', '-q', '--orphan', 'fresh')
+    const graph = (await readGitGraph(repo, realGit))!
+    expect(graph.commits.map((c) => c.subject)).toContain('first')
+  })
 })
 
 describe('readCommit', () => {

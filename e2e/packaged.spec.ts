@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { LOCAL_CLAUDE_INSTRUCTION, claudeSettings } from '../src/core/claude-hooks'
+import { LOCAL_CLAUDE_INSTRUCTION, localClaudeSettings } from '../src/core/claude-hooks'
 import { ORCHESTRATOR_GUIDE } from '../src/core/orchestrator-guide'
 import { backToBoard, expectCardOpen } from './card-view'
 import { launchApp, removeDataDirs } from './launch'
@@ -60,7 +60,8 @@ test('AC4: the unpacked app has an executable board wrapper and the unpacked CLI
 
 test('#31 AC12: the Claude settings file and its instruction ship beside board, outside the asar', () => {
   const settings = readFileSync(join(resources, 'bin', 'claude-settings.json'), 'utf8')
-  expect(settings).toBe(claudeSettings())
+  // The local file: the hooks and the status line that reads the usage limits.
+  expect(settings).toBe(localClaudeSettings())
   expect(readFileSync(join(resources, 'bin', 'claude-instruction.txt'), 'utf8')).toBe(
     `${LOCAL_CLAUDE_INSTRUCTION}\n`
   )

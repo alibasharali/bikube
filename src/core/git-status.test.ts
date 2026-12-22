@@ -194,6 +194,9 @@ describe('lines against HEAD', () => {
     expect(await readChangedLines(join(repo, 'src'), 'a.ts', realGit)).toEqual([1])
     expect(await readChangedLines(repo, 'src/b.ts', realGit)).toEqual([])
     expect(await readChangedLines(repo, '--output=x', realGit)).toEqual([])
+    // A path is that file only, never a glob or pathspec magic matching others.
+    expect(await readChangedLines(repo, 'src/*.ts', realGit)).toEqual([])
+    expect(await readChangedLines(repo, ':(glob)**/a.ts', realGit)).toEqual([])
     expect(hunkLines('@@ -3 +3,2 @@\n@@ -9,2 +10,0 @@\n@@ -20 +21 @@')).toEqual([3, 4, 21])
   })
 

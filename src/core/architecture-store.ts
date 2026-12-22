@@ -352,7 +352,7 @@ export class ArchitectureStore {
     // Only a file the branch changed: never a path of the asker's own making (pathspec magic).
     if (!changes || !changes.files.some((f) => f.path === path)) return []
     const diff = await this.options
-      .git(folder, ['diff', '-U0', '--no-color', changes.mergeBase, '--', path])
+      .git(folder, ['diff', '-U0', '--no-color', changes.mergeBase, '--', `:(literal)${path}`])
       .catch(() => null)
     if (!diff || diff.code !== 0) return []
     const lines: number[] = []

@@ -207,7 +207,8 @@ export function hunkLines(diff: string): number[] {
  */
 export async function readChangedLines(folder: string, path: string, git: Git): Promise<number[]> {
   if (!path || path.startsWith('-') || path.includes('\0')) return []
-  const diff = await git(folder, ['diff', '-U0', '--no-color', 'HEAD', '--', path])
+  // `:(literal)`: a file really named `*.ts` or `:(top)x` is that file, never a pathspec.
+  const diff = await git(folder, ['diff', '-U0', '--no-color', 'HEAD', '--', `:(literal)${path}`])
   return diff.code === 0 && !diff.truncated ? hunkLines(diff.stdout) : []
 }
 

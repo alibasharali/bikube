@@ -239,11 +239,15 @@ export function quotePath(path: string): string | null {
 
 /** What a run's agent may run without asking, since nobody watches: the job's commands only. */
 const ARCHITECTURE_ALLOWED = [
-  'Bash(archify:*)',
+  // Archify only checks: its other commands write files anywhere or open programs.
+  'Bash(archify validate:*)',
   'Bash(board architecture:*)',
   'Bash(board guide:*)',
-  'Bash(bikube workflow:*)',
-  'Bash(board workflow:*)',
+  // A run only reports its own end: never another workflow started, made or removed.
+  'Bash(bikube workflow done:*)',
+  'Bash(bikube workflow failed:*)',
+  'Bash(board workflow done:*)',
+  'Bash(board workflow failed:*)',
   'Bash(git log:*)',
   'Bash(git diff:*)',
   'Bash(git show:*)',
@@ -259,12 +263,16 @@ const ARCHITECTURE_ALLOWED = [
 ]
 
 /**
- * Never run unasked, whatever is allowed: the flags that make an allowed reading command write a
- * file. A run reads a repository whose text could carry instructions, and nobody watches. No
+ * Never run unasked, whatever is allowed: Archify's commands that write files or open programs,
+ * and the flags that make an allowed reading command write a file. A run reads a repository whose text could carry instructions, and nobody watches. No
  * `rg` (`--pre` runs a program), `tree` (`-o` writes) or `mkdir` among the allowed either: the
  * agent has Read, Grep and Glob, and Write makes folders.
  */
 const ARCHITECTURE_DENIED = [
+  ...['export-svg', 'deliver', 'patch', 'finalize', 'pr', 'preview', 'demo', 'start'].map(
+    (command) => `Bash(archify ${command}:*)`
+  ),
+  'Bash(archify validate*--output*)',
   'Bash(git log*--output*)',
   'Bash(git diff*--output*)',
   'Bash(git show*--output*)'

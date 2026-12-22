@@ -61,6 +61,10 @@ describe('system workflows', () => {
     expect(permissions.defaultMode).toBe('auto')
     // Edits are accepted unasked, so never in the project itself.
     const always = [
+      ...['export-svg', 'deliver', 'patch', 'finalize', 'pr', 'preview', 'demo', 'start'].map(
+        (command) => `Bash(archify ${command}:*)`
+      ),
+      'Bash(archify validate*--output*)',
       'Bash(git log*--output*)',
       'Bash(git diff*--output*)',
       'Bash(git show*--output*)'
@@ -88,7 +92,15 @@ describe('system workflows', () => {
     ).toEqual(always)
     expect(permissions.additionalDirectories).toEqual([paths.work, paths.archify])
     expect(permissions.allow).toContain('Bash(board architecture:*)')
-    expect(permissions.allow).toContain('Bash(archify:*)')
+    // Of Archify only its check, of the workflow command only the run's own end.
+    expect(permissions.allow).toContain('Bash(archify validate:*)')
+    expect(permissions.allow.filter((rule) => /archify|workflow/.test(rule))).toEqual([
+      'Bash(archify validate:*)',
+      'Bash(bikube workflow done:*)',
+      'Bash(bikube workflow failed:*)',
+      'Bash(board workflow done:*)',
+      'Bash(board workflow failed:*)'
+    ])
     expect(permissions.allow.every((rule) => /^Bash\([a-z -]+:\*\)$/.test(rule))).toBe(true)
     // Nothing allowed that can run a program or write a file by a flag.
     for (const command of ['rg', 'tree', 'mkdir']) {

@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDirectory } from '../core/directories'
 import { editorShell, openFile, type OpenResult } from '../core/editor'
-import { listFolder, type FolderListing } from '../core/file-tree'
+import { insideFolder, listFolder, type FolderListing } from '../core/file-tree'
 import { readOnlyGit, spawnRunner } from '../core/git'
 import { readChangedLines, readStatus, type FolderStatus } from '../core/git-status'
 import type { Settings } from '../core/settings'
@@ -66,6 +66,8 @@ export function registerFiles(
       }
       if (typeof folder !== 'string' || typeof path !== 'string') return []
       if (!(await isDirectory(folder))) return []
+      // Only a file inside the shown folder: no path above it, no pathspec magic.
+      if (!(await insideFolder(folder, path))) return []
       return readChangedLines(folder, path, git).catch(() => [])
     }
   )

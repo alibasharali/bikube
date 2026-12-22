@@ -349,7 +349,8 @@ export class ArchitectureStore {
   ): Promise<number[]> {
     if (typeof path !== 'string' || !path || path.startsWith('-') || path.includes('\0')) return []
     const changes = await this.branchChanges(folder, configured)
-    if (!changes) return []
+    // Only a file the branch changed: never a path of the asker's own making (pathspec magic).
+    if (!changes || !changes.files.some((f) => f.path === path)) return []
     const diff = await this.options
       .git(folder, ['diff', '-U0', '--no-color', changes.mergeBase, '--', path])
       .catch(() => null)

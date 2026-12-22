@@ -88,6 +88,7 @@ export const NOT_A_WORKFLOW_RUN = 'board: this terminal is not a workflow run'
 export const WORKFLOWS_NOT_AVAILABLE = 'board: workflows are not available'
 export const SYSTEM_WORKFLOW_IS_THE_USERS =
   'board: a system workflow is turned on, off or removed only by the user, in the Workflows tab'
+export const SYSTEM_RUN_NO_WORKFLOWS = "board: a system workflow's run only reports done or failed"
 export const SSH_NO_WORKFLOWS = 'board: an SSH workspace has no workflows'
 
 /** The workflow `ref` names: its id, else its name in any case. */
@@ -134,6 +135,11 @@ export function answerWorkflows(
     return finished ? { ok: true } : { ok: false, error: NOT_A_WORKFLOW_RUN }
   }
   if (workspace.host !== undefined) return { ok: false, error: SSH_NO_WORKFLOWS }
+  // A system run reads text that may carry instructions, unattended: it only reports its end,
+  // and never lists, starts, makes or changes a workflow.
+  if (answers.systemRun?.(workspace.id, callingCardId)) {
+    return { ok: false, error: SYSTEM_RUN_NO_WORKFLOWS }
+  }
   const workflows = answers.workflows(workspace.id)
   const running = answers.running ?? (() => false)
   const now = (answers.now ?? Date.now)()

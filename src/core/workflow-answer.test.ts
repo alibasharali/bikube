@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { answerWorkflows, ARCHITECTURE_RUN_ONLY } from './workflow-answer'
+import { answerWorkflows, ARCHITECTURE_RUN_ONLY, SYSTEM_RUN_NO_WORKFLOWS } from './workflow-answer'
 import { answerBoardCommand, answerBoardRequest } from './board-answer'
 import { parseBoardArgs } from './board-args'
 import { boardShellEnv } from './board-env'
@@ -687,5 +687,41 @@ describe('board architecture', () => {
       output: ''
     })
     expect(published).toEqual(['workflow:run'])
+  })
+
+  it('lets a system run report its end and nothing else of workflows', async () => {
+    const finished: string[] = []
+    const started: string[] = []
+    const answers = {
+      systemRun: () => 'architecture' as const,
+      workflows: () => [],
+      finish: (terminalId: string, outcome: string) => {
+        finished.push(`${terminalId} ${outcome}`)
+        return true
+      },
+      run: (_workspaceId: string, id: string) => {
+        started.push(id)
+        return true
+      }
+    }
+    for (const command of [
+      { command: 'workflow', action: 'list', json: false },
+      { command: 'workflow', action: 'run', workflow: 'nightly', text: 'x' },
+      { command: 'workflow', action: 'delete', workflow: 'nightly' }
+    ] as const) {
+      expect(
+        await answerWorkflows(workspace, 'workflow:run', command as never, answers as never)
+      ).toEqual({ ok: false, error: SYSTEM_RUN_NO_WORKFLOWS })
+    }
+    expect(started).toEqual([])
+    expect(
+      await answerWorkflows(
+        workspace,
+        'workflow:run',
+        { command: 'workflow', action: 'done', text: '' } as never,
+        answers as never
+      )
+    ).toEqual({ ok: true })
+    expect(finished).toEqual(['workflow:run done'])
   })
 })

@@ -84,22 +84,3 @@ export function stepPick(at: number, step: number, count: number): number {
   if (count === 0) return 0
   return (((at + step) % count) + count) % count
 }
-
-/**
- * The terminal to show once `closedId` closed in its workspace, as a closed browser tab gives way
- * to the one shown before it: the most recently shown other one of that workspace still open
- * (`open`), else null for its board.
- */
-export function previousInWorkspace(
-  recent: readonly string[],
-  closedId: string,
-  open: readonly OpenTerminal[],
-  workspaceId: string
-): string | null {
-  for (const id of recent) {
-    if (id === closedId) continue
-    const row = open.find((r) => r.cardId === id)
-    if (row && row.workspaceId === workspaceId) return id
-  }
-  return null
-}

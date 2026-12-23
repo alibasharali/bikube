@@ -280,8 +280,8 @@ async function expectToolbarFits(width: number): Promise<void> {
         .map((b) => b.name)
     })
     .toEqual([])
-  // The Message board's button too (#85 D16).
-  expect((await toolbarBoxes()).buttons).toHaveLength(7)
+  // The Message board's button too (#85 D16), the Architecture diagram's and the Git view's.
+  expect((await toolbarBoxes()).buttons).toHaveLength(9)
   await expect(page.getByTestId('toolbar-orchestrator')).toHaveAccessibleName('Orchestrator')
   await expect(page.getByTestId('toolbar-agent-setup')).toHaveAccessibleName('Agent setup')
   // The chevron's menu opens inside the window, its label whole.
@@ -328,7 +328,8 @@ test('UX: at the default 1100 px layout the toolbar shows every label on one row
   await expect(page.getByTestId('titlebar-panel').first()).toHaveAttribute('aria-pressed', 'true')
   const toolbar = page.getByTestId('workspace-toolbar')
   const labels = toolbar.locator('.workspace-toolbar-label')
-  await expect(labels).toHaveText(['Orchestrator', 'Agent setup', 'Edit', 'Delete'])
+  // Edit, Delete, Architecture and Git keep their icons alone until the toolbar is 720 px wide.
+  await expect(labels).toHaveText(['Orchestrator', 'Agent setup'])
   await expect
     .poll(() =>
       labels.evaluateAll((els) =>
@@ -338,7 +339,7 @@ test('UX: at the default 1100 px layout the toolbar shows every label on one row
         })
       )
     )
-    .toEqual([true, true, true, true])
+    .toEqual([true, true])
   // One row: every button's box overlaps every other's vertically.
   const rows = await toolbar.getByRole('button').evaluateAll((els) => {
     const boxes = els.map((el) => el.getBoundingClientRect())

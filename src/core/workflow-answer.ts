@@ -16,12 +16,18 @@ import {
   type WorkflowCheck,
   type WorkflowInput
 } from './workflows'
+import { isReservedWorkflowName, type SystemWorkflowKind } from './system-workflows'
 import type { Workspace } from './workspace-store'
 
-export type WorkflowCommand = Extract<BoardCommand, { command: 'notify' | 'workflow' }>
+export type WorkflowCommand = Extract<
+  BoardCommand,
+  { command: 'notify' | 'workflow' | 'architecture' }
+>
 
 export const isWorkflowCommand = (command: BoardCommand): command is WorkflowCommand =>
-  command.command === 'notify' || command.command === 'workflow'
+  command.command === 'notify' ||
+  command.command === 'workflow' ||
+  command.command === 'architecture'
 
 /** A notification as an agent posts it, checked. */
 export interface PostedNotification {
@@ -56,13 +62,33 @@ export interface WorkflowAnswers {
     input: WorkflowInput
   ) => { ok: true; id: string } | Extract<WorkflowCheck, { ok: false }>
   setEnabled?: (workspaceId: string, workflowId: string, enabled: boolean) => void
+  /**
+   * `board architecture publish|changelog` from the architecture diagram's run: answered once
+   * main has checked the run's work folder.
+   */
+  architecture?: (
+    workspace: Workspace,
+    terminalId: string,
+    command: Extract<BoardCommand, { command: 'architecture' }>
+  ) => Promise<BoardReply>
+  /**
+   * The system workflow whose run `terminalId` is in workspace `workspaceId`; undefined for any
+   * other terminal.
+   */
+  systemRun?: (workspaceId: string, terminalId: string) => SystemWorkflowKind | undefined
   /** Removes the workflow, stopping its run. */
   remove?: (workspaceId: string, workflowId: string) => void
   now?: () => number
 }
 
+export const ARCHITECTURE_RUN_ONLY =
+  "board: only the architecture diagram's own run publishes the diagram or a changelog"
+
 export const NOT_A_WORKFLOW_RUN = 'board: this terminal is not a workflow run'
 export const WORKFLOWS_NOT_AVAILABLE = 'board: workflows are not available'
+export const SYSTEM_WORKFLOW_IS_THE_USERS =
+  'board: a system workflow is turned on, off or removed only by the user, in the Workflows tab'
+export const SYSTEM_RUN_NO_WORKFLOWS = "board: a system workflow's run only reports done or failed"
 export const SSH_NO_WORKFLOWS = 'board: an SSH workspace has no workflows'
 
 /** The workflow `ref` names: its id, else its name in any case. */
@@ -78,7 +104,18 @@ export function answerWorkflows(
   callingCardId: string,
   command: WorkflowCommand,
   answers: WorkflowAnswers
-): BoardReply {
+): BoardReply | Promise<BoardReply> {
+  if (command.command === 'architecture') {
+    if (workspace.host !== undefined) return { ok: false, error: SSH_NO_WORKFLOWS }
+    if (!answers.architecture) {
+      return { ok: false, error: 'board: the architecture diagram is not available' }
+    }
+    // Only the diagram's own run: any other terminal's agent could replace what the user sees.
+    if (answers.systemRun?.(workspace.id, callingCardId) !== 'architecture') {
+      return { ok: false, error: ARCHITECTURE_RUN_ONLY }
+    }
+    return answers.architecture(workspace, callingCardId, command)
+  }
   if (command.command === 'notify') {
     const checked = checkNotification(command)
     if (!checked.ok) return checked
@@ -98,6 +135,11 @@ export function answerWorkflows(
     return finished ? { ok: true } : { ok: false, error: NOT_A_WORKFLOW_RUN }
   }
   if (workspace.host !== undefined) return { ok: false, error: SSH_NO_WORKFLOWS }
+  // A system run reads text that may carry instructions, unattended: it only reports its end,
+  // and never lists, starts, makes or changes a workflow.
+  if (answers.systemRun?.(workspace.id, callingCardId)) {
+    return { ok: false, error: SYSTEM_RUN_NO_WORKFLOWS }
+  }
   const workflows = answers.workflows(workspace.id)
   const running = answers.running ?? (() => false)
   const now = (answers.now ?? Date.now)()
@@ -105,6 +147,9 @@ export function answerWorkflows(
     return { ok: true, output: formatWorkflowsListing(workflows, running, now, command.format) }
   }
   if (command.action === 'create') {
+    if (isReservedWorkflowName(command.name)) {
+      return { ok: false, error: `board: "${command.name.trim()}" is a system workflow's name` }
+    }
     const created = answers.create?.(workspace.id, {
       name: command.name,
       prompt: command.prompt,
@@ -144,9 +189,11 @@ export function answerWorkflows(
     }
     case 'enable':
     case 'disable':
+      if (workflow.system) return { ok: false, error: SYSTEM_WORKFLOW_IS_THE_USERS }
       answers.setEnabled?.(workspace.id, workflow.id, named.action === 'enable')
       return { ok: true }
     case 'delete':
+      if (workflow.system) return { ok: false, error: SYSTEM_WORKFLOW_IS_THE_USERS }
       answers.remove?.(workspace.id, workflow.id)
       return { ok: true }
   }

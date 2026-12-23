@@ -1,3 +1,4 @@
+import AgentsButton from './AgentsButton'
 import NotificationBell from './NotificationBell'
 import { GitBranch, PanelLeftClose, PanelLeftOpen, Plus, Server, Settings } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -59,6 +60,10 @@ interface SidebarProps {
    * marked current, and what shows one from its row.
    */
   messageBoards?: { ids: readonly string[]; shown: string | null; onOpen: (id: string) => void }
+  /** The workspaces whose architecture diagram is open, the one in front, and what shows one. */
+  architectures?: { ids: readonly string[]; shown: string | null; onOpen: (id: string) => void }
+  /** The workspaces whose Git view is open, the one in front, and what shows one. */
+  gits?: { ids: readonly string[]; shown: string | null; onOpen: (id: string) => void }
   /** The numbers a held modifier would pick with a digit, shown on the rows. */
   heldNumbers: HeldNumbers
   /** Every workspace's open files (#83 D3), each a row under its workspace (D4). */
@@ -96,6 +101,8 @@ function Sidebar({
   agentSetupShown,
   onOpenAgentSetup,
   messageBoards,
+  architectures,
+  gits,
   editorTabs,
   filesShown,
   onOpenFiles,
@@ -256,6 +263,7 @@ function Sidebar({
         </button>
         {!collapsed && <span className="sidebar-title">Workspaces</span>}
         {/* Expanded, the bell is in the title bar above, beside the window buttons. */}
+        {collapsed && <AgentsButton />}
         {collapsed && <NotificationBell />}
         <button
           type="button"
@@ -353,6 +361,19 @@ function Sidebar({
                           current: messageBoards.shown === w.id,
                           onOpen: () => messageBoards.onOpen(w.id)
                         }
+                      : null
+                  }
+                  architecture={
+                    architectures?.ids.includes(w.id)
+                      ? {
+                          current: architectures.shown === w.id,
+                          onOpen: () => architectures.onOpen(w.id)
+                        }
+                      : null
+                  }
+                  git={
+                    gits?.ids.includes(w.id)
+                      ? { current: gits.shown === w.id, onOpen: () => gits.onOpen(w.id) }
                       : null
                   }
                   numbers={numbers}

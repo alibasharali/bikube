@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { cardWindowName } from '../../core/card-window-name'
 import { findTerminal } from './orchestrator'
 import { fontDocument } from './app-font'
+import { installHoverHints } from './hover-hints'
 import { APP_THEME_ATTR, themeDocument } from './app-theme'
 import { markCardOpened, startCard } from './card-actions'
 import CardWindow from './CardWindow'
@@ -122,9 +123,12 @@ export function openCardWindow(workspaceId: string, cardId: string): void {
   // The App theme before its stylesheets, so it never shows another (#64 D7); the App font too.
   const unthemeApp = themeDocument(view.document)
   const unfont = fontDocument(view.document)
+  // Its titles show as Bikube's hints too, as the main window's do.
+  const unhint = window.bikube.nativeTitles ? (): void => {} : installHoverHints(view.document)
   const unthemed = (): void => {
     unthemeApp()
     unfont()
+    unhint()
   }
   const open: OpenWindow = { workspaceId, view, root: null, unthemed }
   windows.set(cardId, open)

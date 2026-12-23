@@ -24,6 +24,10 @@ export interface ChangedFile {
   sized: boolean
   /** Its path relative to the card's folder for `files:open`; null when deleted or outside it. */
   open: string | null
+  /** Its path relative to the card's folder, or absolute outside it; a rename's new path. */
+  path: string
+  /** A renamed file's path before, as `path`. */
+  from?: string
 }
 
 export interface ChangeGroup {
@@ -176,7 +180,9 @@ export function changesView(summary: AgentSummary, folder: string, view: ChangeV
       added: file.added,
       removed: file.removed,
       sized,
-      open: rel !== null && file.badge !== 'Deleted' ? rel : null
+      open: rel !== null && file.badge !== 'Deleted' ? rel : null,
+      path: rel ?? file.path,
+      ...(file.from !== null && { from: relative(file.from) ?? file.from })
     })
     groups.set(folderName, group)
   }

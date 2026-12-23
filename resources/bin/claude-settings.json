@@ -57,5 +57,9 @@
         ]
       }
     ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "\"$BIKUBE_BIN/board\" statusline"
   }
 }

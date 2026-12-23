@@ -661,11 +661,13 @@ test('AC9: the badge counts agents’ posts; the view groups them; its sidebar r
   await expect(view()).toBeVisible()
   await expect(sidebarRow()).toHaveAttribute('aria-current', 'true')
 
-  // Its close button: the board, and no row.
+  // Its close button: no row, and the card shown before it is back.
   await view().getByTestId('message-board-close').click()
   await expect(view()).toHaveCount(0)
-  await expect(page.getByTestId('board')).toBeVisible()
   await expect(sidebarRow()).toHaveCount(0)
+  await expect(page.getByTestId('card-view')).toBeVisible()
+  await back()
+  await expect(page.getByTestId('board')).toBeVisible()
 
   // A post while the board shows counts again; the user's own comment never does.
   await openCard('A')

@@ -13,6 +13,7 @@ import {
   listBranches,
   pull,
   push,
+  readOnlyGit,
   spawnRunner,
   switchBranch,
   trackBranch,
@@ -25,6 +26,8 @@ import {
 import { mergeCardBranch } from '../core/merges'
 import { readPullRequest, type PullRequestRead } from '../core/pr-status'
 import { OPENED_NOTE, pushForPullRequest } from '../core/pull-requests'
+import type { CommitDetail, GitGraph } from '../core/git-graph'
+import { readCommit, readGitGraph, stash, stashPop } from '../core/git-graph-read'
 import { IPC } from '../shared/api'
 
 /** `value` when it is an absolute path to an existing folder, else null. */
@@ -51,6 +54,9 @@ const NO_REPOSITORY: { ok: false; reason: string } = { ok: false, reason: 'not a
  */
 export function registerGit(shellSetting: () => string): void {
   const git = gitIn(spawnRunner(spawn, process.platform), process.env)
+  // The Git view's reads poll in the background: never git's optional locks (index.lock), so a
+  // `git commit` landing at the same moment never fails (#55 D16's read-only git).
+  const readGit = readOnlyGit(spawnRunner(spawn, process.platform), process.env)
   /**
    * The last menu request queued for each folder (D13): each one starts once the one before it
    * in that folder has ended, so two never run in one repository at once (index and ref locks),
@@ -131,6 +137,29 @@ export function registerGit(shellSetting: () => string): void {
   sync(IPC.gitFetch, fetchAll)
   sync(IPC.gitPull, pull)
   sync(IPC.gitPush, push)
+  // The Git view: its stash and pop, queued with the folder's other commands.
+  sync(IPC.gitStash, stash)
+  sync(IPC.gitStashPop, stashPop)
+  // Its graph and a commit's details: reads only, in any existing folder of a repository.
+  ipcMain.handle(
+    IPC.gitGraph,
+    async (event, dir: unknown, limit: unknown): Promise<GitGraph | null> => {
+      guard(event, IPC.gitGraph)
+      const at = await repository(dir)
+      if (!at) return null
+      return readGitGraph(at, readGit, typeof limit === 'number' ? limit : undefined).catch(
+        () => null
+      )
+    }
+  )
+  ipcMain.handle(
+    IPC.gitCommit,
+    async (event, dir: unknown, sha: unknown): Promise<CommitDetail | null> => {
+      guard(event, IPC.gitCommit)
+      const at = await repository(dir)
+      return at ? readCommit(at, sha, readGit).catch(() => null) : null
+    }
+  )
   /**
    * The open pull request main's own last `gh` read found for each worktree folder, by branch
    * (#38 D9): Open pull request opens its page, so the renderer never hands main a URL to open.

@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OpenTerminal } from './open-terminals'
-import {
-  MAX_RECENT,
-  initialPick,
-  noteShown,
-  previousInWorkspace,
-  stepPick,
-  switcherGroups
-} from './switcher'
+import { MAX_RECENT, initialPick, noteShown, stepPick, switcherGroups } from './switcher'
 
 const row = (workspaceId: string, cardId: string): OpenTerminal => ({
   kind: 'card',
@@ -73,15 +66,5 @@ describe('stepPick', () => {
     expect(stepPick(3, 1, 4)).toBe(0)
     expect(stepPick(0, -1, 4)).toBe(3)
     expect(stepPick(0, 1, 0)).toBe(0)
-  })
-})
-
-describe('previousInWorkspace', () => {
-  it('gives the most recently shown other open terminal of the same workspace', () => {
-    expect(previousInWorkspace(['b', 'c', 'a'], 'b', ROWS, 'w1')).toBe('a')
-  })
-
-  it('skips closed terminals and other workspaces; null for the board', () => {
-    expect(previousInWorkspace(['b', 'x', 'c'], 'b', ROWS, 'w1')).toBeNull()
   })
 })

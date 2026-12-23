@@ -1,4 +1,5 @@
 import {
+  GitBranch,
   ChevronDown,
   ChevronRight,
   CornerDownRight,
@@ -140,6 +141,16 @@ function Row({
         </span>
       )}
       {row.dot && !row.change && <span className="files-dot" aria-label="Has changes" />}
+      {row.added !== undefined && row.removed !== undefined && row.added + row.removed > 0 && (
+        <span
+          className="files-size"
+          data-testid="files-size"
+          title={`${row.added} ${row.added === 1 ? 'line' : 'lines'} added, ${row.removed} removed`}
+        >
+          {row.added > 0 && <span className="files-size-added">+{row.added}</span>}
+          {row.removed > 0 && <span className="files-size-removed">−{row.removed}</span>}
+        </span>
+      )}
       {row.change && (
         <span
           className="files-change"
@@ -201,12 +212,15 @@ function FilesTab({
   folder,
   ssh,
   onOpenFile = async () => ({ ok: true }),
-  onOpenExternal = (path) => window.bikube.files.open(folder, path)
+  onOpenExternal = (path) => window.bikube.files.open(folder, path),
+  onGit
 }: {
   folder: string
   ssh: boolean
   onOpenFile?: (path: string) => Promise<OpenResult>
   onOpenExternal?: (path: string) => Promise<OpenResult>
+  /** Opens the workspace's Git view; no button without it (a card window). */
+  onGit?: () => void
 }): React.JSX.Element {
   if (ssh) {
     return (
@@ -221,6 +235,7 @@ function FilesTab({
       folder={folder}
       onOpenFile={onOpenFile}
       onOpenExternal={onOpenExternal}
+      onGit={onGit}
     />
   )
 }
@@ -228,11 +243,13 @@ function FilesTab({
 function LocalFiles({
   folder,
   onOpenFile,
-  onOpenExternal
+  onOpenExternal,
+  onGit
 }: {
   folder: string
   onOpenFile: (path: string) => Promise<OpenResult>
   onOpenExternal: (path: string) => Promise<OpenResult>
+  onGit?: () => void
 }): React.JSX.Element {
   useRefresh(folder)
   const { expanded, listings, status, changedOnly } = useFolderTree(folder)
@@ -282,6 +299,19 @@ function LocalFiles({
   return (
     <div className="files-tab" data-testid="files-tab" data-folder={folder}>
       <div className="files-header">
+        {onGit && (
+          <button
+            type="button"
+            className="icon-btn files-git"
+            data-testid="files-git"
+            aria-label="Git"
+            title={repository ? 'Git: the commit graph' : 'Not a git repository'}
+            disabled={!repository}
+            onClick={onGit}
+          >
+            <GitBranch {...SMALL_ICON} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn files-changed-only"

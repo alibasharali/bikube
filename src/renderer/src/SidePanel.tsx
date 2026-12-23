@@ -1,3 +1,7 @@
+import { showGitView } from './git-view'
+import { activeTab } from '../../core/editor-tabs'
+import type { OpenResult } from '../../core/open-result'
+import { setChangeMarks } from './change-marks'
 import { useRef } from 'react'
 import { MIN_SIDE_PANEL_WIDTH } from '../../core/settings'
 import {
@@ -26,6 +30,25 @@ import { useViewWindow } from './view-window'
  * none, shows them in the panel's own header (`header`). Its width is the saved one kept between
  * 200 px and half the window; a drag shows each move, in the title bar too, and saves when it ends.
  */
+/**
+ * Opens a file from the Files tab in the editor with the lines that differ from HEAD marked (and
+ * no marks left from an earlier open when it has none): a Markdown file with marks shows its text,
+ * since a preview has no lines.
+ */
+async function openWithChanges(
+  workspaceId: string,
+  folder: string,
+  path: string
+): Promise<OpenResult> {
+  const lines = await window.bikube.files.changedLines(folder, path).catch(() => [] as number[])
+  setChangeMarks(workspaceId, path, [], lines)
+  const opened = await editorFiles.open(workspaceId, { kind: 'folder', folder, path })
+  if (opened !== 'opened') return { ok: false, reason: 'refused' }
+  const tab = activeTab(editorFiles.get(), workspaceId)
+  if (lines.length > 0 && tab) editorFiles.setMode(workspaceId, tab.id, 'edit')
+  return { ok: true }
+}
+
 function SidePanel({
   folder,
   ssh,
@@ -146,14 +169,10 @@ function SidePanel({
               // The main window opens a file in its editor (#83 D5); a card window, which has
               // none, in the external editor.
               view === window
-                ? (path) =>
-                    editorFiles
-                      .open(workspaceId, { kind: 'folder', folder, path })
-                      .then((opened) =>
-                        opened === 'opened' ? { ok: true } : { ok: false, reason: 'refused' }
-                      )
+                ? (path) => openWithChanges(workspaceId, folder, path)
                 : (path) => window.bikube.files.open(folder, path)
             }
+            onGit={view === window ? () => showGitView(workspaceId) : undefined}
           />
         )}
         {tab === 'shells' && workspace && (

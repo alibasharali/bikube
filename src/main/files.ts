@@ -1,13 +1,29 @@
 import { ipcMain, shell } from 'electron'
 import { spawn } from 'node:child_process'
+import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { isDirectory } from '../core/directories'
 import { editorShell, openFile, type OpenResult } from '../core/editor'
-import { listFolder, type FolderListing } from '../core/file-tree'
+import { insideFolder, listFolder, type FolderListing } from '../core/file-tree'
 import { readOnlyGit, spawnRunner } from '../core/git'
-import { readStatus, type FolderStatus } from '../core/git-status'
+import { readChangedLines, readStatus, type FolderStatus } from '../core/git-status'
 import type { Settings } from '../core/settings'
 import { IPC } from '../shared/api'
 import { editorLocation } from './editors'
+
+/** An untracked file's lines; null for one over 1 MB, binary or unreadable. */
+async function countFileLines(file: string): Promise<number | null> {
+  try {
+    const info = await stat(file)
+    if (!info.isFile() || info.size > 1024 * 1024) return null
+    const text = await readFile(file, 'utf8')
+    if (text.includes('\0')) return null
+    if (text === '') return 0
+    return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
+  } catch {
+    return null
+  }
+}
 
 /**
  * The side panel's Files tab (#55 D7, D8, D10, D16): lists one folder inside the shown folder, its
@@ -39,8 +55,22 @@ export function registerFiles(
     if (typeof folder !== 'string' || !(await isDirectory(folder))) {
       return { ok: false, reason: 'failed' }
     }
-    return readStatus(folder, git)
+    return readStatus(folder, git, (path) => countFileLines(join(folder, path)))
   })
+  // The lines of a file that differ from HEAD, for the editor's marks when it opens from here.
+  ipcMain.handle(
+    IPC.filesChangedLines,
+    async (event, folder: unknown, path: unknown): Promise<number[]> => {
+      if (event.senderFrame === null || event.senderFrame !== event.sender.mainFrame) {
+        throw new Error(`${IPC.filesChangedLines} rejected: untrusted sender`)
+      }
+      if (typeof folder !== 'string' || typeof path !== 'string') return []
+      if (!(await isDirectory(folder))) return []
+      // Only a file inside the shown folder: no path above it, no pathspec magic.
+      if (!(await insideFolder(folder, path))) return []
+      return readChangedLines(folder, path, git).catch(() => [])
+    }
+  )
   ipcMain.handle(
     IPC.filesOpen,
     async (event, folder: unknown, path: unknown): Promise<OpenResult> => {

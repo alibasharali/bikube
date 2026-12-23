@@ -1,3 +1,4 @@
+import { isMenuCommand } from '../core/app-menu'
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   APP_THEME_ATTR,
@@ -8,7 +9,7 @@ import {
 } from '../core/app-themes'
 import type { BoardCommand } from '../core/board-args'
 import { LONG_COMMAND_MS, parseLongCommandMs } from '../core/long-commands'
-import { NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
+import { NATIVE_TITLES_ARG, NO_VIEW_PROMPT_ARG } from '../core/view-prompt'
 import { NO_REOPEN_PROMPT_ARG } from '../core/reopen-prompt'
 import { parseHostName } from '../core/shell-marks'
 import { NO_ANSWER, type BoardReply } from '../core/board-protocol'
@@ -55,6 +56,7 @@ const api: BikubeApi = {
   longCommandMs: parseLongCommandMs(process.argv) ?? LONG_COMMAND_MS,
   // Main passes it only in the development build, for the smoke tests.
   noViewPrompt: process.argv.includes(NO_VIEW_PROMPT_ARG),
+  nativeTitles: process.argv.includes(NATIVE_TITLES_ARG),
   noReopenPrompt: process.argv.includes(NO_REOPEN_PROMPT_ARG),
   hostName: parseHostName(process.argv),
   appTheme: launchAppTheme,
@@ -128,6 +130,10 @@ const api: BikubeApi = {
     fetch: (dir) => ipcRenderer.invoke(IPC.gitFetch, dir),
     pull: (dir) => ipcRenderer.invoke(IPC.gitPull, dir),
     push: (dir) => ipcRenderer.invoke(IPC.gitPush, dir),
+    graph: (dir, limit) => ipcRenderer.invoke(IPC.gitGraph, dir, limit),
+    commit: (dir, sha) => ipcRenderer.invoke(IPC.gitCommit, dir, sha),
+    stash: (dir) => ipcRenderer.invoke(IPC.gitStash, dir),
+    stashPop: (dir) => ipcRenderer.invoke(IPC.gitStashPop, dir),
     openPullRequest: (dir) => ipcRenderer.invoke(IPC.gitOpenPullRequest, dir),
     pullRequest: (dir) => ipcRenderer.invoke(IPC.gitPullRequest, dir),
     merge: (dir, repo, cardBranch, branch) =>
@@ -136,10 +142,12 @@ const api: BikubeApi = {
   files: {
     list: (folder, path) => ipcRenderer.invoke(IPC.filesList, folder, path),
     status: (folder) => ipcRenderer.invoke(IPC.filesStatus, folder),
+    changedLines: (folder, path) => ipcRenderer.invoke(IPC.filesChangedLines, folder, path),
     open: (folder, path) => ipcRenderer.invoke(IPC.filesOpen, folder, path)
   },
   agents: {
-    installed: () => ipcRenderer.invoke(IPC.agentsInstalled)
+    installed: () => ipcRenderer.invoke(IPC.agentsInstalled),
+    overview: (fresh) => ipcRenderer.invoke(IPC.agentsOverview, fresh === true)
   },
   editors: {
     installed: () => ipcRenderer.invoke(IPC.editorsInstalled)
@@ -202,6 +210,31 @@ const api: BikubeApi = {
       return () => ipcRenderer.removeListener(IPC.workflowsTick, handler)
     }
   },
+  architecture: {
+    info: () => ipcRenderer.invoke(IPC.architectureInfo),
+    read: (workspaceId) => ipcRenderer.invoke(IPC.architectureRead, workspaceId),
+    status: (workspaceId, folder, branch) =>
+      ipcRenderer.invoke(IPC.architectureStatus, workspaceId, folder, branch),
+    prepare: (workspaceId, folder, branch) =>
+      ipcRenderer.invoke(IPC.architecturePrepare, workspaceId, folder, branch),
+    publish: (workspaceId, folder) =>
+      ipcRenderer.invoke(IPC.architecturePublish, workspaceId, folder),
+    saveChangelog: (workspaceId, key) =>
+      ipcRenderer.invoke(IPC.architectureSaveChangelog, workspaceId, key),
+    readChangelog: (workspaceId, key) =>
+      ipcRenderer.invoke(IPC.architectureReadChangelog, workspaceId, key),
+    branchChanges: (folder, branch) =>
+      ipcRenderer.invoke(IPC.architectureBranchChanges, folder, branch),
+    branchLines: (folder, path, branch) =>
+      ipcRenderer.invoke(IPC.architectureBranchLines, folder, path, branch),
+    openHtml: (workspaceId) => ipcRenderer.invoke(IPC.architectureOpenHtml, workspaceId),
+    remove: (workspaceId) => ipcRenderer.send(IPC.architectureRemove, workspaceId),
+    onChanged: (listener) => {
+      const handler = (_event: unknown, workspaceId: string): void => listener(workspaceId)
+      ipcRenderer.on(IPC.architectureChanged, handler)
+      return () => ipcRenderer.removeListener(IPC.architectureChanged, handler)
+    }
+  },
   notifications: {
     read: () => ipcRenderer.invoke(IPC.notificationsRead),
     save: (value) => ipcRenderer.send(IPC.notificationsSave, value)
@@ -221,7 +254,9 @@ const api: BikubeApi = {
     reply: (folder, sessionId) => ipcRenderer.invoke(IPC.agentTabReply, folder, sessionId),
     turnEnded: (sessionId) => ipcRenderer.invoke(IPC.agentTabTurnEnded, sessionId),
     sessionReply: (sessionId) => ipcRenderer.invoke(IPC.agentTabSessionReply, sessionId),
-    turns: (sessionId, last) => ipcRenderer.invoke(IPC.agentTabTurns, sessionId, last)
+    turns: (sessionId, last) => ipcRenderer.invoke(IPC.agentTabTurns, sessionId, last),
+    fileEdits: (folder, sessionId, path) =>
+      ipcRenderer.invoke(IPC.agentTabFileEdits, folder, sessionId, path)
   },
   update: {
     state: () => ipcRenderer.invoke(IPC.updateState),
@@ -256,6 +291,13 @@ const api: BikubeApi = {
       const handler = (): void => listener()
       ipcRenderer.on(IPC.appGlobalShow, handler)
       return () => ipcRenderer.removeListener(IPC.appGlobalShow, handler)
+    },
+    onMenu: (listener) => {
+      const handler = (_event: unknown, command: unknown): void => {
+        if (isMenuCommand(command)) listener(command)
+      }
+      ipcRenderer.on(IPC.appMenu, handler)
+      return () => ipcRenderer.removeListener(IPC.appMenu, handler)
     }
   },
   cardWindow: {

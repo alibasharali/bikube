@@ -141,6 +141,10 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
                one-line result, and ends the run
 `
 
+/** A changelog's key: letters, digits, `-` and `_`, at most 120. */
+export const isChangelogKey = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value)
+
 /** What `board create --agent` takes (#69 D8): Claude Code or a preset, never a plain shell. */
 export const BOARD_AGENTS = ['claude', 'codex', 'gemini', 'opencode', 'pi'] as const
 export type BoardAgent = (typeof BOARD_AGENTS)[number]
@@ -248,6 +252,12 @@ export type BoardCommand =
     }
   /** Turns a workflow's schedule on or off, or removes it. */
   | { command: 'workflow'; action: 'enable' | 'disable' | 'delete'; workflow: string }
+  /**
+   * The architecture diagram's run (not in `board help`): `publish` checks the run's work folder's
+   * diagram and makes it the workspace's; `changelog` saves its changelog file under `key`.
+   */
+  | { command: 'architecture'; action: 'publish' }
+  | { command: 'architecture'; action: 'changelog'; key: string }
   /** Prints the calling terminal's workspace's message board (#85 D7, D8). */
   | {
       command: 'messages'
@@ -565,6 +575,18 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
     }
   }
   if (name === 'workflow') return parseWorkflowArgs(operands, options, format)
+  if (name === 'architecture') {
+    if (operands.length === 1 && operands[0] === 'publish') {
+      return { kind: 'command', command: { command: 'architecture', action: 'publish' } }
+    }
+    if (operands.length === 2 && operands[0] === 'changelog' && isChangelogKey(operands[1])) {
+      return {
+        kind: 'command',
+        command: { command: 'architecture', action: 'changelog', key: operands[1] }
+      }
+    }
+    return USAGE
+  }
   if (name === 'description' && operands.length === 1) {
     return { kind: 'command', command: { command: 'description', card: operands[0], ...where } }
   }

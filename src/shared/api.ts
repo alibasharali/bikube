@@ -40,7 +40,17 @@ import type { PullRequestRead } from '../core/pr-status'
 import type { AheadBehind, BranchList, GitResult, NewBranchResult, SyncResult } from '../core/git'
 import type { CreateResult } from '../core/worktrees'
 import type { ReopenRecord } from '../core/reopen-record'
+import type { AgentsOverview } from '../core/agents-overview-types'
+import type { MenuCommand } from '../core/app-menu'
+import type { CommitDetail, GitGraph } from '../core/git-graph'
 import type { WorkflowsFile } from '../core/workflows'
+import type {
+  ArchitectureRun,
+  BranchChanges,
+  ArchitectureSnapshot,
+  ArchitectureStatus,
+  ChangelogNarrative
+} from '../core/architecture'
 import type { NotificationsFile } from '../core/notifications'
 import type { Settings } from '../core/settings'
 import type { SyncStatus } from '../core/sync-status'
@@ -89,6 +99,7 @@ export const IPC = {
   appReveal: 'app:reveal',
   appQuitting: 'app:quitting',
   appGlobalShow: 'app:globalShow',
+  appMenu: 'app:menu',
   cardWindowFocus: 'cardWindow:focus',
   globalShortcutState: 'globalShortcut:state',
   globalShortcutSuspend: 'globalShortcut:suspend',
@@ -104,13 +115,19 @@ export const IPC = {
   gitFetch: 'git:fetch',
   gitPull: 'git:pull',
   gitPush: 'git:push',
+  gitGraph: 'git:graph',
+  gitCommit: 'git:commit',
+  gitStash: 'git:stash',
+  gitStashPop: 'git:stashPop',
   gitOpenPullRequest: 'git:openPullRequest',
   gitPullRequest: 'git:pullRequest',
   gitMerge: 'git:merge',
   filesList: 'files:list',
   filesStatus: 'files:status',
+  filesChangedLines: 'files:changedLines',
   filesOpen: 'files:open',
   agentsInstalled: 'agents:installed',
+  agentsOverview: 'agents:overview',
   editorsInstalled: 'editors:installed',
   agentSetupRead: 'agentSetup:read',
   agentSetupClaudeVersion: 'agentSetup:claudeVersion',
@@ -141,6 +158,18 @@ export const IPC = {
   reopenRead: 'reopen:read',
   reopenSave: 'reopen:save',
   reopenDelete: 'reopen:delete',
+  architectureInfo: 'architecture:info',
+  architectureRead: 'architecture:read',
+  architectureStatus: 'architecture:status',
+  architecturePrepare: 'architecture:prepare',
+  architecturePublish: 'architecture:publish',
+  architectureSaveChangelog: 'architecture:saveChangelog',
+  architectureReadChangelog: 'architecture:readChangelog',
+  architectureOpenHtml: 'architecture:openHtml',
+  architectureRemove: 'architecture:remove',
+  architectureBranchChanges: 'architecture:branchChanges',
+  architectureBranchLines: 'architecture:branchLines',
+  architectureChanged: 'architecture:changed',
   workflowsRead: 'workflows:read',
   workflowsSave: 'workflows:save',
   workflowsTick: 'workflows:tick',
@@ -154,6 +183,7 @@ export const IPC = {
   agentTabTurnEnded: 'agentTab:turnEnded',
   agentTabSessionReply: 'agentTab:sessionReply',
   agentTabTurns: 'agentTab:turns',
+  agentTabFileEdits: 'agentTab:fileEdits',
   claudeRetentionRead: 'claudeRetention:read',
   claudeRetentionSet: 'claudeRetention:set',
   transcriptsBackup: 'transcripts:backup',
@@ -423,6 +453,18 @@ export interface GitApi {
   /** Pushes the current branch, to `origin` as its upstream when it has none: `Pushed` (D9). */
   push(dir: string): Promise<SyncResult>
   /**
+   * The Git view's graph of the repository `dir` is in: its newest `limit` commits over every
+   * branch, remote branch and tag, the refs, the worktrees with their uncommitted work and the
+   * stashes; null outside a repository.
+   */
+  graph(dir: string, limit?: number): Promise<GitGraph | null>
+  /** One commit's message and changed files; null when `sha` is no commit there. */
+  commit(dir: string, sha: string): Promise<CommitDetail | null>
+  /** Stashes `dir`'s uncommitted work, untracked files included: `Stashed`, else git's reason. */
+  stash(dir: string): Promise<SyncResult>
+  /** Applies and drops the newest stash: `Popped`, else why not. */
+  stashPop(dir: string): Promise<SyncResult>
+  /**
    * Open pull request from a worktree card (#38 D3, D4): pushes the branch checked out in its
    * worktree `dir` like `push`, then main opens GitHub's page for a new pull request on it in the
    * browser: `Pushed · opened in the browser`, else git's message or `Not a GitHub remote: …`.
@@ -479,6 +521,12 @@ export interface AgentTabApi {
   sessionReply(sessionId: string): Promise<ReplyRead>
   /** `board turns`: the session's last `last` turns (1 to 20), formatted. */
   turns(sessionId: string, last: number): Promise<TurnsRead>
+  /**
+   * The texts the session's agents wrote into the file `path` (absolute), read from its
+   * transcript (found by `folder`, or by the session alone for a shell's, `folder` null); empty
+   * when refused or unreadable.
+   */
+  fileEdits(folder: string | null, sessionId: string, path: string): Promise<string[]>
 }
 
 /** Claude Code's conversation retention in the user's `~/.claude/settings.json` (#80 D2–D5). */
@@ -597,6 +645,59 @@ export interface LocalFileApi<T> {
   save(value: T): void
 }
 
+/** Where the architecture diagrams and the bundled Archify are, for a run's start line. */
+export interface ArchitectureInfo {
+  /** `<userData>/architecture`; a workspace's folder in it is `folderKey(id)`. */
+  root: string
+  /** The bundled Archify plugin folder. */
+  archify: string
+}
+
+/**
+ * A workspace's architecture diagram: main window's main frame only. Main alone reads and writes
+ * the files and runs Archify; a workspace's folder must be an absolute existing directory.
+ */
+export interface ArchitectureApi {
+  info(): Promise<ArchitectureInfo>
+  /** The diagram as shown; null for none. */
+  read(workspaceId: string): Promise<ArchitectureSnapshot | null>
+  /** How far the code moved since the diagram, against `branch` or what is checked out. */
+  status(workspaceId: string, folder: string, branch?: string): Promise<ArchitectureStatus>
+  /**
+   * Before a run: empties its work folder, seeds it with the current sources, checks `branch`
+   * out for it (none: the workspace folder as it is) and writes the run's Claude Code settings.
+   */
+  prepare(workspaceId: string, folder: string, branch?: string): Promise<ArchitecturePrepared>
+  /** `board architecture publish`: checks the work folder's diagram and makes it the workspace's. */
+  publish(
+    workspaceId: string,
+    folder: string
+  ): Promise<{ ok: true; output: string } | { ok: false; error: string }>
+  /** `board architecture changelog <key>`: saves the work folder's changelog. */
+  saveChangelog(
+    workspaceId: string,
+    key: string
+  ): Promise<{ ok: true; output: string } | { ok: false; error: string }>
+  readChangelog(workspaceId: string, key: string): Promise<ChangelogNarrative | null>
+  /**
+   * What the branch checked out in `folder` changed against the default branch (`branch` when
+   * the workflow names one); null outside git, on the default branch or a detached HEAD.
+   */
+  branchChanges(folder: string, branch?: string): Promise<BranchChanges | null>
+  /** The lines of `path` (relative to `folder`) that differ from where the branch parted. */
+  branchLines(folder: string, path: string, branch?: string): Promise<number[]>
+  /** Opens Archify's own page of the diagram in the browser; false when there is none. */
+  openHtml(workspaceId: string): Promise<boolean>
+  /** Removes everything kept for the workspace. */
+  remove(workspaceId: string): void
+  /** Called with a workspace id whenever its diagram or a changelog changed. */
+  onChanged(listener: (workspaceId: string) => void): () => void
+}
+
+/** What `architecture.prepare` answers: the run and its settings file, or why it can't start. */
+export type ArchitecturePrepared =
+  { ok: true; run: ArchitectureRun; settings: string } | { ok: false; error: string }
+
 export interface AgentSetupApi {
   /**
    * Everything the Agent setup page shows for the workspace folder `folder` (#68 D8, D28): read by
@@ -651,6 +752,11 @@ export interface AgentsApi {
    * so the startup selects can show the others disabled; null when the check failed.
    */
   installed(): Promise<AgentChoice[] | null>
+  /**
+   * The Agents panel's read of each agent's account, plan, limits and use on this machine (no
+   * credential is read); `fresh` reads again instead of answering from the last half minute's.
+   */
+  overview(fresh?: boolean): Promise<AgentsOverview>
 }
 
 export interface EditorsApi {
@@ -677,6 +783,8 @@ export interface FilesApi {
    * renames with their old path; `not-repository` outside a work tree.
    */
   status(folder: string): Promise<FolderStatus>
+  /** The lines (1-based) of `path` (relative to `folder`) that differ from HEAD; empty for none. */
+  changedLines(folder: string, path: string): Promise<number[]>
   /**
    * Opens the file `path` (relative to `folder`) with the editor setting (D13, D14): `refused`
    * when it isn't a file inside `folder`, `no-command` for an empty custom command, `failed` with
@@ -708,6 +816,8 @@ export interface AppApi {
    * waiting card is on (#51 D4). Returns an unsubscribe function.
    */
   onGlobalShow(listener: () => void): () => void
+  /** `listener` is called with the command of an application menu item (macOS) that was picked. */
+  onMenu(listener: (command: MenuCommand) => void): () => void
 }
 
 /** The card windows the page opens itself (#53 D2), as main keeps them by card id (D3). */
@@ -761,6 +871,8 @@ export interface BikubeApi {
   longCommandMs: number
   /** The first launch's view prompt never shows: the smoke tests' development build only. */
   noViewPrompt: boolean
+  /** Smoke tests only: every `title` stays a native tooltip, with no hover hints. */
+  nativeTitles: boolean
   /** Reopen at launch's one-time prompt (#84 D8) never shows: the smoke tests' development build only. */
   noReopenPrompt: boolean
   /** This machine's host name (`os.hostname()`), for OSC 7's host (#45 D8); empty if unknown. */
@@ -803,6 +915,7 @@ export interface BikubeApi {
     onTick(listener: () => void): () => void
   }
   notifications: LocalFileApi<NotificationsFile>
+  architecture: ArchitectureApi
   agentTab: AgentTabApi
   claudeRetention: ClaudeRetentionApi
   update: UpdateApi

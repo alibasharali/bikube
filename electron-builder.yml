@@ -18,6 +18,10 @@ extraResources:
   # The zsh, bash and fish shell integration scripts every local shell starts with (#45 D3).
   - from: resources/shell-integration
     to: shell-integration
+  # Archify (Apache-2.0), the diagram skill the architecture diagram's run uses, as a Claude Code
+  # plugin folder.
+  - from: resources/archify
+    to: archify
   # Licences of the bundled themes and symbols font.
   - from: THIRD_PARTY_NOTICES
     to: THIRD_PARTY_NOTICES

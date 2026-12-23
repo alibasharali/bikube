@@ -3191,128 +3191,6 @@ button.dev-server-chip:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.agent-changes-folder {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.agent-changes-folder-name {
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.agent-changes-files {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-width: 0;
-}
-
-.agent-change {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  min-width: 0;
-  padding: 2px var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.agent-change-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.agent-change-open {
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.agent-change-open:hover {
-  text-decoration: underline;
-}
-
-.agent-change-open:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.agent-change[data-badge='Deleted'] .agent-change-name {
-  color: var(--text-muted);
-  text-decoration: line-through;
-}
-
-.agent-change-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1) var(--space-2);
-  margin-left: auto;
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.agent-change-badge {
-  font-weight: 600;
-}
-
-.agent-change-badge[data-badge='New'],
-.agent-change-added {
-  color: var(--pill-waiting-text);
-}
-
-.agent-change-badge[data-badge='Edited'] {
-  color: var(--pill-question-text);
-}
-
-.agent-change-badge[data-badge='Renamed'] {
-  color: var(--pill-working-text);
-}
-
-.agent-change-badge[data-badge='Deleted'],
-.agent-change-removed {
-  color: var(--danger);
-}
-
-/* The size bar: the file's lines against the largest in the view */
-.agent-change-bar {
-  display: flex;
-  width: 40px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--border);
-}
-
-.agent-change-bar-added {
-  background: var(--pill-waiting-text);
-}
-
-.agent-change-bar-removed {
-  background: var(--danger);
-}
-
 /* Files and artifacts (#79 D11): one button per row, a file's Reveal beside it */
 .agent-outputs {
   display: flex;
@@ -7482,6 +7360,7 @@ button.dev-server-chip:focus-visible {
 }
 
 @container workspace-toolbar (max-width: 719.98px) {
+  .workspace-toolbar-btn .workspace-toolbar-wide-label,
   .workspace-toolbar-messages .workspace-toolbar-messages-label {
     position: absolute;
     width: 1px;
@@ -7492,6 +7371,7 @@ button.dev-server-chip:focus-visible {
     white-space: nowrap;
   }
 
+  .workspace-toolbar .workspace-toolbar-btn:has(.workspace-toolbar-wide-label),
   .workspace-toolbar .workspace-toolbar-messages {
     padding-inline: var(--space-2);
   }
@@ -8773,4 +8653,2929 @@ button.workflow-result:hover .workflow-summary {
 
 .workflow-option .field-hint {
   margin: 0;
+}
+
+/* The architecture diagram: Archify's layout drawn on the app's own tokens. */
+.arch {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: arch / inline-size;
+  background: var(--bg);
+}
+
+.arch-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-header-btn,
+.arch-changebar .btn,
+.arch-empty-actions .btn,
+.arch-drills .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.arch .spin {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+.arch-fresh {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--pill-waiting-bg);
+  color: var(--pill-waiting-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.arch-fresh-stale {
+  background: var(--pill-question-bg);
+  color: var(--pill-question-text);
+}
+
+.arch-fresh-running {
+  background: var(--pill-working-bg);
+  color: var(--pill-working-text);
+}
+
+/* Nothing to draw yet: the question, the run going, or why not. */
+.arch-empty {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: var(--space-6);
+}
+
+.arch-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(460px, 100%);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.arch-empty-art {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.arch-empty-art-running {
+  background: var(--pill-working-bg);
+  color: var(--pill-working-text);
+}
+
+.arch-empty-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.arch-empty-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.arch-empty-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  text-align: left;
+}
+
+.arch-empty-points li {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: var(--space-2);
+}
+
+.arch-empty-points svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.arch-empty-error {
+  margin: 0;
+  color: var(--pill-question-text);
+  font-size: var(--text-sm);
+}
+
+.arch-empty-elapsed {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.arch-empty-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The changelog's strip under the header. */
+.arch-changebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.arch-changebar-card {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-changebar-select {
+  min-width: 0;
+  max-width: 260px;
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.arch-changebar-stats {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.arch-changebar-gap {
+  flex: 1;
+}
+
+.arch-plus {
+  color: var(--pill-waiting-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.arch-minus {
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.arch-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.arch-stage-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+/* The canvas: a quiet dot grid, the stage moved and scaled inside it. */
+.arch-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--border-strong) 55%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.arch-canvas-dragging {
+  cursor: grabbing;
+}
+
+.arch-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.arch-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.arch-edge {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    opacity var(--transition),
+    stroke var(--transition);
+}
+
+.arch-edge-emphasis {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.arch-edge-security {
+  stroke: color-mix(in srgb, var(--danger) 75%, var(--border-strong));
+}
+
+.arch-edge-dashed {
+  stroke-dasharray: 5 5;
+}
+
+.arch-edge-on {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  animation: arch-flow 0.9s linear infinite;
+}
+
+.arch-edge-dim {
+  opacity: 0.25;
+}
+
+@keyframes arch-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+.arch-arrow path {
+  fill: var(--border-strong);
+}
+
+.arch-arrow-emphasis path,
+.arch-arrow-on path {
+  fill: var(--accent);
+}
+
+.arch-arrow-security path {
+  fill: color-mix(in srgb, var(--danger) 75%, var(--border-strong));
+}
+
+.arch-edge-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity var(--transition);
+}
+
+.arch-edge-label-on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.arch-edge-label-dim {
+  opacity: 0.3;
+}
+
+.arch-boundary {
+  position: absolute;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  pointer-events: none;
+}
+
+.arch-boundary-security-group {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong));
+  background: color-mix(in srgb, var(--danger) 4%, transparent);
+}
+
+.arch-boundary-label {
+  position: absolute;
+  left: 12px;
+  top: 0;
+  max-width: calc(100% - 24px);
+  transform: translateY(-50%);
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Each component type's colour, for its icon, its node's edge and the legend. */
+.arch-type-frontend {
+  --tone: var(--accent);
+}
+.arch-type-backend {
+  --tone: var(--kind-opencode);
+}
+.arch-type-database {
+  --tone: var(--pill-waiting-text);
+}
+.arch-type-cloud {
+  --tone: var(--pill-working-text);
+}
+.arch-type-security {
+  --tone: var(--danger);
+}
+.arch-type-messagebus {
+  --tone: var(--pill-question-text);
+}
+.arch-type-external {
+  --tone: var(--text-muted);
+}
+
+.arch-node {
+  position: absolute;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  transition:
+    opacity var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition),
+    transform var(--transition);
+}
+
+.arch-node::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tone);
+}
+
+.arch-node:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+
+.arch-node-selected,
+.arch-node-selected:hover {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    var(--shadow-card-hover);
+}
+
+.arch-node-dim {
+  opacity: 0.38;
+}
+
+.arch-type-external.arch-node {
+  border-style: dashed;
+  background: var(--surface);
+}
+
+.arch-node-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.arch-node-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.arch-node-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+}
+
+.arch-node-icon-large {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.arch-node-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.arch-node-label {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-node-sub {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-node-drill {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.arch-node-drill:hover,
+.arch-node-drill:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Changelog mode: how each component changed, and its number in the list. */
+.arch-node-added {
+  --change: var(--pill-waiting-text);
+}
+.arch-node-modified {
+  --change: var(--pill-question-text);
+}
+.arch-node-removed {
+  --change: var(--danger);
+}
+
+.arch-node-added,
+.arch-node-modified,
+.arch-node-removed {
+  border-color: var(--change);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--change) 22%, transparent),
+    var(--shadow-card);
+}
+
+.arch-node-removed .arch-node-label {
+  text-decoration: line-through;
+}
+
+.arch-node-marker {
+  position: absolute;
+  right: -8px;
+  top: -8px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--bg);
+  border-radius: 999px;
+  background: var(--change);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.arch-trail {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-3);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-xs);
+}
+
+.arch-trail-item {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.arch-trail-link {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.arch-trail-link:hover {
+  text-decoration: underline;
+}
+
+.arch-trail-current {
+  overflow: hidden;
+  padding: 0 2px;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-zoom {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-card);
+  cursor: default;
+}
+
+.arch-zoom-value {
+  min-width: 40px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The panel beside the canvas. */
+.arch-panel {
+  flex: none;
+  width: 320px;
+  min-height: 0;
+  display: flex;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.arch-panel-scroll {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.arch-panel-head-component {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.arch-panel-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.arch-panel-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.arch-panel-sub {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.arch-panel-empty {
+  margin: var(--space-6) 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.arch-summary {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.arch-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.arch-section-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.arch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arch-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.arch-chip-tag {
+  align-self: flex-start;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.arch-fact {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.arch-drills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.arch-list,
+.arch-notes,
+.arch-legend,
+.arch-files,
+.arch-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.arch-row:hover,
+.arch-row:focus-visible {
+  background: var(--surface-hover);
+}
+
+.arch-row svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.arch-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-row-meta {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-mono,
+.arch-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.arch-path {
+  padding: 4px 6px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.arch-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.arch-notes li {
+  position: relative;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+
+.arch-notes li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.6em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.arch-notes-risk li::before {
+  background: var(--pill-question-text);
+}
+
+.arch-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+
+.arch-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.arch-legend .arch-node-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.arch-hint {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+/* The changelog's list. */
+.arch-narrative {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.arch-narrative-none {
+  border-color: var(--border);
+  background: var(--surface-raised);
+}
+
+.arch-narrative-meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.arch-entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.arch-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  transition: border-color var(--transition);
+}
+
+.arch-entry-added {
+  --change: var(--pill-waiting-text);
+}
+.arch-entry-modified {
+  --change: var(--pill-question-text);
+}
+.arch-entry-removed {
+  --change: var(--danger);
+}
+
+.arch-entry-selected {
+  border-color: var(--change);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--change) 20%, transparent);
+}
+
+.arch-entry-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.arch-entry-head:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.arch-entry-head .arch-node-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.arch-entry-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--change);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.arch-entry-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--change) 18%, transparent);
+  color: var(--change);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.arch-entry-size {
+  flex: none;
+  font-size: 11px;
+}
+
+.arch-entry-what {
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.arch-files {
+  display: flex;
+  flex-direction: column;
+}
+
+.arch-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+button.arch-file {
+  cursor: pointer;
+}
+
+button.arch-file:hover,
+button.arch-file:focus-visible {
+  background: var(--surface-hover);
+}
+
+.arch-file-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.arch-file-new {
+  background: var(--pill-waiting-bg);
+  color: var(--pill-waiting-text);
+}
+
+.arch-file-edited {
+  background: var(--pill-question-bg);
+  color: var(--pill-question-text);
+}
+
+.arch-file-renamed {
+  background: var(--pill-working-bg);
+  color: var(--pill-working-text);
+}
+
+.arch-file-deleted {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: var(--danger);
+}
+
+.arch-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  font-family: var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.arch-file-dir {
+  color: var(--text-muted);
+}
+
+.arch-file-size {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.arch-file-bar {
+  display: inline-block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--danger);
+}
+
+.arch-file-bar span {
+  display: block;
+  height: 100%;
+  background: var(--pill-waiting-text);
+}
+
+.arch-more {
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.arch-more:hover {
+  text-decoration: underline;
+}
+
+/* Narrow: the panel under the canvas, the header's words give way. */
+@container arch (max-width: 720px) {
+  .arch-body {
+    flex-direction: column;
+  }
+  .arch-panel {
+    width: auto;
+    max-height: 45%;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .arch-header-btn span,
+  .arch-changebar-back span,
+  .arch-changebar-card {
+    display: none;
+  }
+  .arch-fresh {
+    display: none;
+  }
+  .arch-changebar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arch-edge-on {
+    animation: none;
+  }
+  .arch-node:hover {
+    transform: none;
+  }
+}
+
+/* The toolbar's Architecture button: a run going, or a diagram the code moved on from. */
+.toolbar-spin {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+.toolbar-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pill-question-text);
+}
+
+/* The Agent tab's What changed: the changed components, then View changelog. */
+.agent-changes-components {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-changes-component {
+  --change: var(--pill-question-text);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px 0;
+  font-size: var(--text-xs);
+}
+
+.agent-changes-component[data-change='added'] {
+  --change: var(--pill-waiting-text);
+}
+
+.agent-changes-component[data-change='removed'] {
+  --change: var(--danger);
+}
+
+.agent-changes-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--change);
+}
+
+.agent-changes-component-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-changes-component-size {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-changes-rest,
+.agent-changes-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.btn.agent-changes-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: stretch;
+}
+
+/* A system workflow: its badge, what it is for, and the note in its dialog. */
+.workflow-system-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.workflow-purpose {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.workflow-system-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.workflow-system-note p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* Zoomed far out: drawn for distance, with larger labels on two lines and no second line. */
+.arch-stage-far .arch-node-sub {
+  display: none;
+}
+
+.arch-stage-far .arch-node-main {
+  gap: 6px;
+  padding: 0 6px 0 10px;
+}
+
+.arch-stage-far .arch-node-label {
+  display: -webkit-box;
+  font-size: 16px;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.arch-stage-far .arch-edge-label {
+  font-size: 13px;
+}
+
+.arch-stage-far .arch-boundary-label {
+  font-size: 14px;
+}
+
+.arch-stage-far .arch-edge {
+  stroke-width: 2.25;
+}
+
+.arch-stage-far .arch-node-marker {
+  min-width: 26px;
+  height: 26px;
+  right: -12px;
+  top: -12px;
+  font-size: 15px;
+}
+
+/* A trust zone's label sits at its right, clear of the region's label it is nested in. */
+.arch-boundary-security-group .arch-boundary-label {
+  left: auto;
+  right: 12px;
+}
+
+/* A run stopped on a question: amber, and its terminal one click away. */
+.arch-empty-card-asking {
+  border-color: color-mix(in srgb, var(--pill-question-text) 55%, var(--border));
+}
+
+.arch-empty-art-asking {
+  background: var(--pill-question-bg);
+  color: var(--pill-question-text);
+}
+
+button.arch-fresh-asking {
+  border: 0;
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.arch-fresh-asking:hover,
+button.arch-fresh-asking:focus-visible {
+  outline: 2px solid var(--pill-question-text);
+  outline-offset: 1px;
+}
+
+.toolbar-asking {
+  color: var(--pill-question-text);
+}
+
+/* The changelog in words: one item per thing that changed, by kind. */
+.arch-explain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.arch-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arch-change {
+  --change: var(--accent);
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.arch-change-feature {
+  --change: var(--pill-waiting-text);
+}
+.arch-change-behavior {
+  --change: var(--pill-question-text);
+}
+.arch-change-interface {
+  --change: var(--accent);
+}
+.arch-change-architecture {
+  --change: var(--kind-opencode);
+}
+.arch-change-data {
+  --change: var(--pill-working-text);
+}
+.arch-change-fix {
+  --change: var(--pill-waiting-text);
+}
+.arch-change-removal {
+  --change: var(--danger);
+}
+.arch-change-internal {
+  --change: var(--text-muted);
+}
+
+.arch-change-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--change) 16%, transparent);
+  color: var(--change);
+}
+
+.arch-change-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arch-change-kind {
+  color: var(--change);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.arch-change-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.arch-change-what {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.arch-change-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+button.arch-chip-part {
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+button.arch-chip-part:hover,
+button.arch-chip-part:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* The files, for whoever wants them: folded away at the end. */
+.arch-files-fold {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+
+.arch-files-fold summary {
+  padding: 2px 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  user-select: none;
+}
+
+.arch-files-fold summary:hover {
+  color: var(--text);
+}
+
+.arch-files-fold[open] summary {
+  margin-bottom: var(--space-1);
+}
+
+.agent-changes-component-change {
+  flex: none;
+  color: var(--change);
+  font-size: 11px;
+}
+
+/* A file opened from the changelog: the agent's lines marked, and a note that says so. */
+.file-editor-code-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.file-editor-code .cm-changed-line {
+  background: color-mix(in srgb, var(--pill-waiting-text) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--pill-waiting-text);
+}
+
+.file-editor-marks {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.file-editor-marks::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pill-waiting-text);
+}
+
+.file-editor-marks-clear {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-editor-marks-clear:hover,
+.file-editor-marks-clear:focus-visible {
+  background: var(--surface-hover);
+}
+
+/* The changelog's hover card on a changed component: at once, in the app's look. */
+.arch-hover {
+  position: absolute;
+  z-index: 5;
+  width: 300px;
+  max-width: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+  cursor: default;
+  pointer-events: none;
+  animation: arch-hover-in 110ms ease-out;
+}
+
+@keyframes arch-hover-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.arch-hover-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.arch-hover-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arch-hover-what {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.arch-hover-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arch-hover-item {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 6px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.arch-hover-item .arch-change-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+
+.arch-hover-item strong {
+  display: block;
+  font-weight: 600;
+}
+
+.arch-hover-item span {
+  color: var(--text-muted);
+}
+
+.arch-hover-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arch-hover {
+    animation: none;
+  }
+}
+
+/* The Agents button beside the bell, and its panel: a tab per agent. */
+.titlebar-side {
+  gap: 2px;
+}
+
+.agents-button[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.agents-panel {
+  width: min(440px, calc(100vw - 16px));
+  max-height: min(720px, calc(100vh - 56px));
+}
+
+.agents-panel-header {
+  justify-content: flex-start;
+  gap: var(--space-3);
+  border-bottom: 0;
+}
+
+.agents-panel-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.agents-panel-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.agents-panel-heading p {
+  margin: 1px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.agents-spin {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+[data-kind='claude'] {
+  --agent: var(--kind-claude);
+}
+[data-kind='codex'] {
+  --agent: var(--kind-codex);
+}
+[data-kind='gemini'] {
+  --agent: var(--kind-gemini);
+}
+[data-kind='opencode'] {
+  --agent: var(--kind-opencode);
+}
+[data-kind='pi'] {
+  --agent: var(--kind-pi);
+}
+
+/* The tabs: each agent's logo over its name, the selected one underlined in its colour. */
+.agents-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.agents-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-2) 2px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.agents-tab:hover {
+  color: var(--text);
+}
+
+.agents-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.agents-tab[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.agents-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--agent, var(--accent));
+}
+
+.agents-tab-missing {
+  opacity: 0.5;
+}
+
+.agents-tab-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--agent, var(--text-muted));
+}
+
+.agents-tab[aria-selected='true'] .agents-tab-logo {
+  background: color-mix(in srgb, var(--agent, var(--accent)) 18%, transparent);
+}
+
+.agents-tab-dot {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface-raised);
+  border-radius: 50%;
+  background: var(--running);
+}
+
+.agents-tab-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.agent-head-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--agent, var(--accent)) 16%, transparent);
+  color: var(--agent, var(--text));
+}
+
+.agent-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-head-text h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.agent-head-text p {
+  margin: 1px 0 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn.agent-start {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.agent-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.agent-block-head h4 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.agent-block-head span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agent-none {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.agent-none code {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+/* A limit window: how much is used, its bar, when it resets. */
+.agent-limits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-limit {
+  --level: var(--agent, var(--accent));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.agent-limit[data-level='mid'] {
+  --level: var(--pill-question-text);
+}
+
+.agent-limit[data-level='high'] {
+  --level: var(--danger);
+}
+
+.agent-limit-top,
+.agent-limit-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.agent-limit-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.agent-limit-used {
+  color: var(--level);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-limit-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--chip);
+}
+
+.agent-limit-fill {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--level);
+  transition: width 200ms ease;
+}
+
+/* How far through the window the time is: the fill left of it is within the pace. */
+.agent-limit-tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+
+.agent-limit-reset,
+.agent-limit-pace {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Use: three numbers, then the week's days. */
+.agent-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.agent-tiles div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.agent-tiles dt,
+.agent-tiles span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agent-tiles dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  height: 78px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.agent-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-day-bar {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 26px;
+}
+
+.agent-day-bar span {
+  width: 100%;
+  border-radius: 3px 3px 1px 1px;
+  background: color-mix(in srgb, var(--agent, var(--accent)) 45%, transparent);
+}
+
+.agent-day-today .agent-day-bar span {
+  background: var(--agent, var(--accent));
+}
+
+.agent-day-name {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.agent-day-today .agent-day-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.agent-models {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-models li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 1fr 52px;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.agent-model-name {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-model-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--chip);
+}
+
+.agent-model-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--agent, var(--accent));
+}
+
+.agent-model-tokens {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Bikube's hover hint (hover-hints.ts): every `title`, at once, in the app's look. */
+.hover-hint {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: hover-hint-in 90ms ease-out;
+  -webkit-app-region: no-drag;
+}
+
+.hover-hint[hidden] {
+  display: none;
+}
+
+@keyframes hover-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-hint {
+    animation: none;
+  }
+}
+
+/* The Files tab's changed files: lines added and removed against HEAD, before git's letter. */
+.files-size {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.files-size-added {
+  color: var(--pill-waiting-text);
+}
+
+.files-size-removed {
+  color: var(--danger);
+}
+
+.files-size + .files-change {
+  margin-left: 0;
+}
+
+/* The Git view: the commit graph in lanes, lists at the side, a commit's details. */
+.gitv {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: gitv / inline-size;
+  background: var(--bg);
+}
+
+.gitv-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The lanes' colours: a branch reads as one colour down its line. */
+.git-c0 {
+  --lane: var(--accent);
+}
+.git-c1 {
+  --lane: var(--kind-opencode);
+}
+.git-c2 {
+  --lane: var(--kind-claude);
+}
+.git-c3 {
+  --lane: var(--pill-waiting-text);
+}
+.git-c4 {
+  --lane: var(--pill-question-text);
+}
+.git-c5 {
+  --lane: var(--kind-gemini);
+}
+.git-c6 {
+  --lane: var(--danger);
+}
+.git-c7 {
+  --lane: var(--kind-codex);
+}
+
+.gitv-actions {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.gitv-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 46px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gitv-action:hover:not(:disabled),
+.gitv-action:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.gitv-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.gitv-actions-rule {
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+.gitv-spin {
+  animation: status-icon-spin 1s linear infinite;
+}
+
+.gitv-note,
+.gitv-newbranch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.gitv-note span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gitv-note-error {
+  color: var(--danger);
+}
+
+.gitv-newbranch input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.gitv-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.gitv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* The side lists. */
+.gitv-lists {
+  flex: none;
+  width: 220px;
+  overflow-y: auto;
+  padding: var(--space-2) 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gitv-list ul {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.gitv-list-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.gitv-list-head:hover {
+  color: var(--text);
+}
+
+.gitv-list-count {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.gitv-chevron {
+  transition: transform var(--transition);
+}
+
+.gitv-chevron-open {
+  transform: rotate(90deg);
+}
+
+.gitv-list-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px var(--space-3) 4px 28px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gitv-list-row-plain {
+  cursor: default;
+}
+
+button.gitv-list-row:hover,
+button.gitv-list-row:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gitv-list-row-current {
+  background: var(--accent-soft);
+}
+
+.gitv-list-row svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.gitv-list-row .gitv-list-check {
+  color: var(--running);
+}
+
+.gitv-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-list-dim {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-list-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The graph's table: branches and tags, the graph, the message, the date. */
+.gitv-table {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  container: gitv-table / inline-size;
+  --refs-w: 170px;
+  --date-w: 170px;
+}
+
+.gitv-head,
+.gitv-row {
+  display: grid;
+  grid-template-columns: var(--refs-w) var(--graph-w) minmax(180px, 1fr) var(--date-w);
+  align-items: center;
+  min-width: 620px;
+}
+
+.gitv-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gitv-head span {
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gitv-row {
+  position: relative;
+  height: 30px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  /* Tinted in its lane's colour from its node on, as the branch it belongs to. */
+  background: linear-gradient(
+    90deg,
+    transparent calc(var(--refs-w) + var(--node-x)),
+    color-mix(in srgb, var(--lane) 11%, transparent) calc(var(--refs-w) + var(--node-x))
+  );
+}
+
+.gitv-row:hover {
+  background-color: var(--surface-hover);
+}
+
+.gitv-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.gitv-row-selected,
+.gitv-row-selected:hover {
+  background-color: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.gitv-refs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+  padding-left: var(--space-2);
+}
+
+.gitv-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gitv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--lane) 26%, var(--surface));
+  color: var(--text);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.gitv-chip svg {
+  flex: none;
+  opacity: 0.85;
+}
+
+.gitv-chip-current {
+  background: color-mix(in srgb, var(--lane) 45%, var(--surface));
+  font-weight: 600;
+}
+
+.gitv-chip-tag {
+  background: var(--chip);
+}
+
+.gitv-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gitv-chip-more {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Every branch and tag of the commit, listed when its chips are pointed at. */
+.gitv-chips-all {
+  position: absolute;
+  top: 3px;
+  left: var(--space-2);
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.gitv-chips-all .gitv-chip {
+  max-width: 360px;
+}
+
+.gitv-refs:hover .gitv-chips-all {
+  display: flex;
+}
+
+.gitv-graph {
+  position: relative;
+  height: 30px;
+  overflow: hidden;
+}
+
+.gitv-graph svg {
+  display: block;
+  overflow: visible;
+}
+
+.gitv-line {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2;
+}
+
+.gitv-line-dotted {
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+.gitv-tie {
+  stroke: var(--lane);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.gitv-node {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--lane);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lane) 22%, var(--bg));
+  color: var(--text);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.gitv-node-merge {
+  width: 10px;
+  height: 10px;
+  background: var(--lane);
+}
+
+.gitv-node-wip {
+  border-style: dashed;
+  background: var(--bg);
+}
+
+.gitv-node-large {
+  position: static;
+  width: 34px;
+  height: 34px;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 12px;
+  transform: none;
+}
+
+.gitv-message {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--space-3);
+  border-left: 2px solid var(--lane);
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-wip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+.gitv-wip-label {
+  font-family: var(--font-mono);
+  font-style: italic;
+}
+
+.gitv-wip-modified,
+.gitv-wip-added {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--pill-question-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.gitv-wip-added {
+  color: var(--pill-waiting-text);
+}
+
+.gitv-wip-on {
+  min-width: 0;
+  overflow: hidden;
+  font-style: italic;
+  text-overflow: ellipsis;
+}
+
+.gitv-date {
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitv-more {
+  display: block;
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.gitv-more:hover {
+  background: var(--surface-hover);
+}
+
+/* What is picked. */
+.gitv-detail {
+  flex: none;
+  width: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gitv-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.gitv-detail-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.gitv-detail-body {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gitv-detail-dim {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.gitv-mono {
+  font-family: var(--font-mono);
+}
+
+.gitv-author {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.gitv-author div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+
+.gitv-author span:last-child {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.gitv-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.gitv-facts div {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.gitv-facts dt {
+  color: var(--text-muted);
+}
+
+.gitv-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.gitv-parents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gitv-sha {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--chip);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gitv-sha:hover,
+.gitv-sha:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gitv-files-title {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gitv-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gitv-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+button.gitv-file {
+  cursor: pointer;
+}
+
+button.gitv-file:hover,
+button.gitv-file:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gitv-letter {
+  flex: none;
+  width: 14px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: center;
+  color: var(--pill-question-text);
+}
+
+.gitv-letter-A,
+.gitv-letter-U {
+  color: var(--pill-waiting-text);
+}
+
+.gitv-letter-D,
+.gitv-letter-C {
+  color: var(--danger);
+}
+
+.gitv-letter-R {
+  color: var(--pill-working-text);
+}
+
+.gitv-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  font-family: var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.gitv-file-dir {
+  color: var(--text-muted);
+}
+
+.gitv-file-size {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+  font-size: 11px;
+}
+
+/* Narrow: the lists give way first, then the action names. */
+@container gitv (max-width: 900px) {
+  .gitv-lists {
+    display: none;
+  }
+}
+
+@container gitv (max-width: 700px) {
+  .gitv-action span {
+    display: none;
+  }
+  .gitv-action {
+    min-width: 0;
+  }
+  .gitv-detail {
+    width: 260px;
+  }
+}
+
+/* A narrow table (the details beside it): the date goes, then the chips get less room. */
+@container gitv-table (max-width: 700px) {
+  .gitv-head,
+  .gitv-row {
+    grid-template-columns: var(--refs-w) var(--graph-w) minmax(120px, 1fr);
+    min-width: 0;
+  }
+  .gitv-date,
+  .gitv-head span:last-child {
+    display: none;
+  }
+}
+
+@container gitv-table (max-width: 460px) {
+  .gitv-head,
+  .gitv-row {
+    --refs-w: 110px;
+  }
 }

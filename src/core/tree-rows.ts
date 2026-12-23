@@ -38,6 +38,9 @@ export interface TreeRow {
   change?: ChangeLetter
   /** A rename's old path, relative to the repository (D10's tooltip). */
   from?: string
+  /** A changed file's lines added and removed against HEAD, when git gives them. */
+  added?: number
+  removed?: number
   /** A folder (or the root) with a changed path inside (D10). */
   dot?: true
 }
@@ -71,11 +74,13 @@ function marks(
   folder: boolean,
   byPath: ReadonlyMap<string, FileChange>,
   dotted: ReadonlySet<string>
-): Pick<TreeRow, 'change' | 'from' | 'dot'> {
+): Pick<TreeRow, 'change' | 'from' | 'dot' | 'added' | 'removed'> {
   const change = byPath.get(path)
   return {
     ...(change && { change: change.letter }),
     ...(change?.from !== undefined && { from: change.from }),
+    ...(change?.added !== undefined && { added: change.added }),
+    ...(change?.removed !== undefined && { removed: change.removed }),
     ...(folder && dotted.has(path) && { dot: true as const })
   }
 }

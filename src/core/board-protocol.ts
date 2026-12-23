@@ -6,6 +6,7 @@
 import { isActivityValue } from './activity'
 import {
   isBoardAgent,
+  isChangelogKey,
   isListFormat,
   isSessionId,
   isSetupResult,
@@ -58,6 +59,9 @@ export const START_WAIT_MS = 60_000
  */
 export const CLOSE_WAIT_MS = 15_000
 
+/** The longest `board architecture` waits for main to check and render the diagram. */
+export const ARCHITECTURE_WAIT_MS = 120_000
+
 /**
  * How long `board` waits for main's reply to `command`: #9's 5 s, a `wait`'s timeout plus 5 s
  * (#81 D20, never over 3600 s however the value came), and 65 s for a start (D17).
@@ -73,6 +77,7 @@ export function answerTimeoutMs(command: BoardCommand): number {
     return START_WAIT_MS + ANSWER_TIMEOUT_MS
   }
   if (command.command === 'close') return CLOSE_WAIT_MS + ANSWER_TIMEOUT_MS
+  if (command.command === 'architecture') return ARCHITECTURE_WAIT_MS + ANSWER_TIMEOUT_MS
   return ANSWER_TIMEOUT_MS
 }
 
@@ -141,7 +146,8 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   messages: ['format'],
   files: ['card'],
   notify: ['title'],
-  workflow: ['action']
+  workflow: ['action'],
+  architecture: ['action']
 }
 
 /** The commands that take a `workspace` (#69 D6). */
@@ -168,6 +174,7 @@ function optionalFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'palette') return ['label']
   if (command === 'post') return ['kind']
   if (command === 'notify') return ['body', 'tone']
+  if (command === 'architecture') return ['key']
   if (command === 'workflow') {
     return ['format', 'workflow', 'payload', 'text', 'name', 'prompt', 'schedule', 'agent']
   }
@@ -430,6 +437,13 @@ function asRequest(
     }
     case 'workflow':
       return asWorkflowRequest(cardId, value)
+    case 'architecture':
+      if (value.action === 'publish' && value.key === undefined) {
+        return { v: 1, cardId, command, action: 'publish' }
+      }
+      return value.action === 'changelog' && isChangelogKey(value.key)
+        ? { v: 1, cardId, command, action: 'changelog', key: value.key }
+        : null
     case 'messages': {
       if (!isListFormat(value.format)) return null
       const flags = ['all', 'allTime', 'new', 'guide'] as const

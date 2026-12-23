@@ -1,3 +1,5 @@
+import type { SidebarLayout, Theme } from '../../core/settings'
+import type { WorkspaceView } from '../../core/workspace-store'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { workspaceDeleteMessage } from '../../core/card-deletes'
 import { unsavedFilesLine } from '../../core/editor-sync'
@@ -14,11 +16,18 @@ import {
   rememberCard,
   rememberFiles,
   rememberMessages,
+  rememberArchitecture,
+  rememberGit,
+  showsGit,
+  architectureChanges,
+  showsArchitecture,
   selectWorkspace,
   showsAgentSetup,
   showsFiles,
   showsMessages,
-  type ViewMemory
+  type ViewMemory,
+  type WorkspaceViewEntry,
+  type ArchitectureChangesOf
 } from '../../core/view-memory'
 import { activeTab, workspaceTabs } from '../../core/editor-tabs'
 import { nextWaitingCard } from '../../core/waiting'
@@ -64,6 +73,11 @@ import { runOpenInEditor } from './editor-view-actions'
 import { startEditorChecks } from './editor-checks'
 import FileEditorView from './FileEditorView'
 import MessageBoardView from './MessageBoardView'
+import ArchitectureView from './ArchitectureView'
+import { architectureMemory, forgetArchitecture } from './architecture-memory'
+import { onShowArchitecture } from './architecture-view'
+import GitView from './GitView'
+import { forgetGitView, onShowGitView } from './git-view'
 import CardView from './CardView'
 import CommandPalette from './CommandPalette'
 import ConfirmDialog from './ConfirmDialog'
@@ -75,9 +89,9 @@ import SettingsDialog from './SettingsDialog'
 import { useHeldNumbers } from './held-numbers'
 import { requestNewCard } from './new-card-request'
 import { useOpenTerminals } from './open-terminals'
-import { noteTerminalShown, recentTerminals } from './recent-terminals'
+import { noteTerminalShown } from './recent-terminals'
 import { useSessionSwitcher } from './session-switcher'
-import { previousInWorkspace } from '../../core/switcher'
+import { closeView, noteViews, type ViewHistory } from '../../core/view-history'
 import { currentKeymap, settingsStore, useSettings } from './settings'
 import Sidebar from './Sidebar'
 import TitleBar from './TitleBar'
@@ -117,10 +131,41 @@ function App(): React.JSX.Element {
   // One card open at full size at a time, always one of the active workspace's (#4 D7). Each
   // workspace remembers its view for this run (#31 D19): the card open in it, or its board.
   const [views, setViews] = useState<ViewMemory>(NO_VIEWS)
+  // The views each workspace showed, most recent first: a closed one gives way to the one shown
+  // before it, as a closed tab does (`view-history.ts`); Back still shows the board.
+  const viewHistory = useRef<ViewHistory>({})
+  useEffect(() => {
+    viewHistory.current = noteViews(viewHistory.current, views)
+  }, [views])
+  /** What is open now, for `closeTo`; set once everything it names is declared (below). */
+  const closeEnv = useRef<{
+    isOpen: (workspaceId: string, entry: WorkspaceViewEntry) => boolean
+    openTerminal: (workspaceId: string, cardId: string) => void
+  }>({ isOpen: () => false, openTerminal: () => {} })
+  const closeTo = useCallback((workspaceId: string, closed: string) => {
+    const env = closeEnv.current
+    const { history, previous } = closeView(viewHistory.current, workspaceId, closed, (entry) =>
+      env.isOpen(workspaceId, entry)
+    )
+    viewHistory.current = history
+    setViews((v) =>
+      previous === null || previous.kind === 'card'
+        ? forgetView(v, workspaceId)
+        : previous.kind === 'architecture'
+          ? rememberArchitecture(v, workspaceId, architectureMemory(workspaceId).changes)
+          : { ...v, [workspaceId]: previous }
+    )
+    // A terminal opens as from its sidebar row.
+    if (previous?.kind === 'card') env.openTerminal(workspaceId, previous.cardId)
+  }, [])
   // However the active workspace changed (sidebar, Mod+digit, a workspace created or deleted),
   // it comes back to its card only while that card exists and runs (D19), or is reopened at
   // launch and not started yet, which its view then starts (#84 D3).
   const [entered, setEntered] = useState(activeId)
+  const viewsNow = useRef(views)
+  useEffect(() => {
+    viewsNow.current = views
+  })
   if (entered !== activeId) {
     setEntered(activeId)
     if (activeId) {
@@ -172,8 +217,8 @@ function App(): React.JSX.Element {
   const closeAgentSetup = useCallback(() => {
     if (!activeId) return
     setOpenSetups((open) => open.filter((id) => id !== activeId))
-    setViews((v) => forgetView(v, activeId))
-  }, [activeId, setViews])
+    closeTo(activeId, 'agentSetup')
+  }, [activeId, closeTo])
   // The Message board (#85 D17): a workspace's view as Agent setup's, beside the side panel, its
   // sidebar row kept through Back and other views until its close button closes it.
   const messagesShown = activeId !== null && showsMessages(views, activeId)
@@ -192,8 +237,76 @@ function App(): React.JSX.Element {
   const closeMessageBoard = useCallback(() => {
     if (!activeId) return
     setOpenBoards((open) => open.filter((id) => id !== activeId))
-    setViews((v) => forgetView(v, activeId))
-  }, [activeId, setViews])
+    closeTo(activeId, 'messages')
+  }, [activeId, closeTo])
+  // The architecture diagram: a workspace's view beside the side panel, with a card's changelog on
+  // it when the Agent tab asked for one. Runtime only: after a restart the board shows.
+  const architectureShown = activeId !== null && showsArchitecture(views, activeId)
+  const shownChanges = activeId !== null ? architectureChanges(views, activeId) : null
+  // Workspaces whose diagram is open: listed in the sidebar tree, as Agent setup is, through Back,
+  // opened cards and workspace switches, until its close button closes it. Runtime only.
+  const [openDiagrams, setOpenDiagrams] = useState<readonly string[]>([])
+  const diagramIds = openDiagrams.filter((id) => workspaces.some((w) => w.id === id))
+  const showDiagram = useCallback(
+    (workspaceId: string, changes?: ArchitectureChangesOf) => {
+      setOpenDiagrams((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+      // Kept apart from the view, which an opened card replaces: its row brings this back.
+      architectureMemory(workspaceId).changes = changes
+      setViews((v) => rememberArchitecture(v, workspaceId, changes))
+    },
+    [setViews]
+  )
+  // The toolbar's button and the palette: the diagram as it was left, a changelog on it included.
+  const openArchitecture = useCallback(() => {
+    if (activeId) showDiagram(activeId, architectureMemory(activeId).changes)
+  }, [activeId, showDiagram])
+  const closeArchitecture = useCallback(() => {
+    if (!activeId) return
+    setOpenDiagrams((open) => open.filter((id) => id !== activeId))
+    forgetArchitecture(activeId)
+    closeTo(activeId, 'architecture')
+  }, [activeId, closeTo])
+  useEffect(
+    () =>
+      onShowArchitecture(({ workspaceId, changes }) => {
+        showDiagram(workspaceId, changes)
+        if (workspaceId !== workspaceStore.getState().activeId) {
+          workspaceStore.selectWorkspace(workspaceId)
+        }
+      }),
+    [showDiagram]
+  )
+  // The Git view: a workspace's view beside the side panel, its sidebar row kept like the
+  // diagram's until its close button. Runtime only.
+  const gitShown = activeId !== null && showsGit(views, activeId)
+  const [openGits, setOpenGits] = useState<readonly string[]>([])
+  const gitIds = openGits.filter((id) => workspaces.some((w) => w.id === id))
+  const showGit = useCallback(
+    (workspaceId: string) => {
+      setOpenGits((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+      setViews((v) => (showsGit(v, workspaceId) ? v : rememberGit(v, workspaceId)))
+    },
+    [setViews]
+  )
+  const openGit = useCallback(() => {
+    if (activeId) showGit(activeId)
+  }, [activeId, showGit])
+  const closeGit = useCallback(() => {
+    if (!activeId) return
+    setOpenGits((open) => open.filter((id) => id !== activeId))
+    forgetGitView(activeId)
+    closeTo(activeId, 'git')
+  }, [activeId, closeTo])
+  useEffect(
+    () =>
+      onShowGitView((workspaceId) => {
+        showGit(workspaceId)
+        if (workspaceId !== workspaceStore.getState().activeId) {
+          workspaceStore.selectWorkspace(workspaceId)
+        }
+      }),
+    [showGit]
+  )
   // Reopen at launch's record keeps each workspace's view and open Agent setup and Message board
   // rows (#84 D1.5, #85 D17).
   useEffect(() => noteReopenViews(views, openSetups, openBoards), [views, openSetups, openBoards])
@@ -210,6 +323,13 @@ function App(): React.JSX.Element {
         if (reopened.kind === 'messagesRow') {
           setOpenBoards((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
           return
+        }
+        // A diagram that was in front comes back with its sidebar row.
+        if (reopened.view.kind === 'architecture') {
+          setOpenDiagrams((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
+        }
+        if (reopened.view.kind === 'git') {
+          setOpenGits((open) => (open.includes(workspaceId) ? open : [...open, workspaceId]))
         }
         setViews((v) =>
           Object.hasOwn(v, workspaceId) ? v : { ...v, [workspaceId]: reopened.view }
@@ -274,18 +394,15 @@ function App(): React.JSX.Element {
   // A workspace's last tab closed (its ×, Close pane, the close button): its board (D14).
   useEffect(
     () =>
-      editorFiles.subscribe(() =>
-        setViews((v) => {
-          let next = v
-          for (const id of Object.keys(v)) {
-            if (showsFiles(v, id) && workspaceTabs(editorFiles.get(), id).tabs.length === 0) {
-              next = forgetView(next, id)
-            }
+      editorFiles.subscribe(() => {
+        const shown = viewsNow.current
+        for (const id of Object.keys(shown)) {
+          if (showsFiles(shown, id) && workspaceTabs(editorFiles.get(), id).tabs.length === 0) {
+            closeTo(id, 'files')
           }
-          return next
-        })
-      ),
-    [setViews]
+        }
+      }),
+    [closeTo]
   )
   // Open files are checked for changes on disk (D13).
   useEffect(() => startEditorChecks(), [])
@@ -525,6 +642,8 @@ function App(): React.JSX.Element {
       else if (action.id === 'togglePanel') togglePanel()
       else if (action.id === 'agentSetup') openAgentSetup()
       else if (action.id === 'messageBoard') openMessageBoard()
+      else if (action.id === 'architecture') openArchitecture()
+      else if (action.id === 'gitView') openGit()
       // To the column's bottom, as the card menu's move (#6 D8); the card stays open.
       else if (action.id === 'moveCard') {
         if (activeId && openCard && openOnBoard) {
@@ -573,6 +692,28 @@ function App(): React.JSX.Element {
     pendingAction.current = null
     runAction.current(action)
   }, [paletteOpen])
+  // macOS's application menu (`app-menu.ts`): each item runs as its shortcut or palette row
+  // does, and nothing while a dialog has the keyboard.
+  useEffect(
+    () =>
+      window.bikube?.app.onMenu((command) => {
+        if (command === 'palette') {
+          if (!paletteShown.current && document.querySelector('[aria-modal="true"]')) return
+          paletteShown.current = !paletteShown.current
+          setPaletteOpen(paletteShown.current)
+          return
+        }
+        if (document.querySelector('[aria-modal="true"]')) return
+        const [kind, value] = command.split(':')
+        if (kind === 'theme') runAction.current({ id: 'theme', theme: value as Theme })
+        else if (kind === 'view') {
+          runAction.current({ id: 'workspaceView', view: value as WorkspaceView })
+        } else if (kind === 'sidebar') {
+          runAction.current({ id: 'sidebarLayout', layout: value as SidebarLayout })
+        } else runAction.current({ id: command } as PaletteAction)
+      }),
+    []
+  )
   const onRunAction = useCallback((action: PaletteAction) => {
     pendingAction.current = action
     setPaletteOpen(false)
@@ -587,9 +728,25 @@ function App(): React.JSX.Element {
   const editorFor = !openCard && !agentSetup && filesShown ? activeId : null
   // The Message board in front (#85 D17): its Back row, no Message board row.
   const messageBoardFor = !openCard && messagesShown
-  const paletteFor = useRef({ view: paletteView, agentSetup, editorFor, messageBoardFor })
+  const architectureFor = !openCard && architectureShown
+  const gitFor = !openCard && gitShown
+  const paletteFor = useRef({
+    view: paletteView,
+    agentSetup,
+    editorFor,
+    messageBoardFor,
+    architectureFor,
+    gitFor
+  })
   useEffect(() => {
-    paletteFor.current = { view: paletteView, agentSetup, editorFor, messageBoardFor }
+    paletteFor.current = {
+      view: paletteView,
+      agentSetup,
+      editorFor,
+      messageBoardFor,
+      architectureFor,
+      gitFor
+    }
   })
   // The Orchestrator's `board palette` (#81 D23): the rows the palette would show now, each run
   // at once exactly as picking it would, whatever the user is looking at.
@@ -601,7 +758,9 @@ function App(): React.JSX.Element {
             paletteFor.current.view,
             paletteFor.current.agentSetup,
             paletteFor.current.editorFor,
-            paletteFor.current.messageBoardFor
+            paletteFor.current.messageBoardFor,
+            paletteFor.current.architectureFor,
+            paletteFor.current.gitFor
           ),
         run: (action) => runAction.current(action)
       }),
@@ -676,16 +835,31 @@ function App(): React.JSX.Element {
   })
   const closeToPrevious = useCallback(
     (closedId: string) => {
-      if (!activeId) return
-      setViews((v) => forgetView(v, activeId))
-      const open = (openTerminalsRef.current.get(activeId) ?? []).filter(
-        (t) => t.cardId !== closedId && !t.pending
-      )
-      const previous = previousInWorkspace(recentTerminals(), closedId, open, activeId)
-      if (previous) onPaletteOpen(activeId, previous)
+      if (activeId) closeTo(activeId, `card:${closedId}`)
     },
-    [activeId, setViews, onPaletteOpen]
+    [activeId, closeTo]
   )
+  // What `closeTo` may go back to: a row still in the sidebar, a file editor with tabs, a
+  // terminal still open.
+  useEffect(() => {
+    closeEnv.current = {
+      isOpen: (workspaceId, entry) =>
+        entry.kind === 'agentSetup'
+          ? openSetups.includes(workspaceId)
+          : entry.kind === 'messages'
+            ? openBoards.includes(workspaceId)
+            : entry.kind === 'architecture'
+              ? openDiagrams.includes(workspaceId)
+              : entry.kind === 'git'
+                ? openGits.includes(workspaceId)
+                : entry.kind === 'files'
+                  ? workspaceTabs(editorFiles.get(), workspaceId).tabs.length > 0
+                  : (openTerminalsRef.current.get(workspaceId) ?? []).some(
+                      (t) => t.cardId === entry.cardId && !t.pending
+                    ),
+      openTerminal: onPaletteOpen
+    }
+  })
   const onCardClosed = useCallback(() => {
     if (openId) closeToPrevious(openId)
   }, [openId, closeToPrevious])
@@ -743,6 +917,28 @@ function App(): React.JSX.Element {
               if (id !== activeId) workspaceStore.selectWorkspace(id)
             }
           }}
+          architectures={{
+            ids: diagramIds,
+            shown: architectureFor ? activeId : null,
+            onOpen: (id) => {
+              // Its row brings the diagram back as it was left: the changelog on it, its layer,
+              // its pan and zoom (`architecture-memory.ts`), like a window from the Dock.
+              setViews((v) =>
+                showsArchitecture(v, id)
+                  ? v
+                  : rememberArchitecture(v, id, architectureMemory(id).changes)
+              )
+              if (id !== activeId) workspaceStore.selectWorkspace(id)
+            }
+          }}
+          gits={{
+            ids: gitIds,
+            shown: gitFor ? activeId : null,
+            onOpen: (id) => {
+              showGit(id)
+              if (id !== activeId) workspaceStore.selectWorkspace(id)
+            }
+          }}
           editorTabs={editorTabs}
           filesShown={shownFile ? activeId : null}
           onOpenFiles={showFiles}
@@ -791,6 +987,50 @@ function App(): React.JSX.Element {
                 />
               )}
             </div>
+          ) : active && gitShown ? (
+            // The Git view in place of the board, the side panel beside it.
+            <div className="board-layout">
+              <div className="board-main">
+                <GitView
+                  key={active.id}
+                  workspace={active}
+                  onBack={closeCard}
+                  onClose={closeGit}
+                  onNewTerminal={() => openNewShell.current()}
+                />
+              </div>
+              {sidePanelOpen && (
+                <SidePanel
+                  folder={active.directory}
+                  ssh={active.host !== undefined}
+                  workspaceId={active.id}
+                  onOpenShell={onOpenCard}
+                />
+              )}
+            </div>
+          ) : active && architectureShown ? (
+            // The architecture diagram in place of the board, the side panel beside it.
+            <div className="board-layout">
+              <div className="board-main">
+                <ArchitectureView
+                  key={active.id}
+                  workspace={active}
+                  changes={shownChanges}
+                  onChanges={(changes) => showDiagram(active.id, changes ?? undefined)}
+                  onBack={closeCard}
+                  onClose={closeArchitecture}
+                  onOpenTerminal={(cardId) => onPaletteOpen(active.id, cardId)}
+                />
+              </div>
+              {sidePanelOpen && (
+                <SidePanel
+                  folder={active.directory}
+                  ssh={active.host !== undefined}
+                  workspaceId={active.id}
+                  onOpenShell={onOpenCard}
+                />
+              )}
+            </div>
           ) : active && filesShown ? (
             // The editor in place of the board, the side panel beside it (#83 D2, D8).
             <div className="board-layout">
@@ -820,6 +1060,8 @@ function App(): React.JSX.Element {
                   workspace={active}
                   onAgentSetup={openAgentSetup}
                   onMessageBoard={openMessageBoard}
+                  onArchitecture={openArchitecture}
+                  onGit={openGit}
                   onEdit={() => setDialog({ kind: 'edit', id: active.id })}
                   onDelete={() => setDialog({ kind: 'delete', id: active.id })}
                   onNewShell={() => openNewShell.current()}
@@ -852,6 +1094,8 @@ function App(): React.JSX.Element {
           agentSetup={agentSetup}
           editorFor={editorFor}
           messageBoard={messageBoardFor}
+          architecture={architectureFor}
+          git={gitFor}
           onClose={() => setPaletteOpen(false)}
           onOpenTerminal={(row) => onPaletteOpen(row.workspaceId, row.cardId)}
           onOpenFile={(row) => showFileTab(row.workspaceId, row.tabId)}

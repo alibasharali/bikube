@@ -37,6 +37,10 @@ interface CommandPaletteProps {
   editorFor?: string | null
   /** Whether the active workspace shows its Message board (#85 D17). */
   messageBoard?: boolean
+  /** Whether the active workspace shows its architecture diagram. */
+  architecture?: boolean
+  /** Whether the active workspace shows its Git view. */
+  git?: boolean
   onClose: () => void
   /** Opens a card or shell row (D7); the palette is closed first. */
   onOpenTerminal: (row: TerminalRow) => void
@@ -102,6 +106,8 @@ function CommandPalette({
   agentSetup = false,
   editorFor = null,
   messageBoard = false,
+  architecture = false,
+  git = false,
   onClose,
   onOpenTerminal,
   onOpenFile,
@@ -130,6 +136,8 @@ function CommandPalette({
             open,
             agentSetup,
             messageBoard,
+            architecture,
+            git,
             editorFor,
             files,
             runState,
@@ -147,6 +155,8 @@ function CommandPalette({
       open,
       agentSetup,
       messageBoard,
+      architecture,
+      git,
       editorFor,
       files,
       runState,

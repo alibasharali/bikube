@@ -2,10 +2,18 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { WrapText, X } from 'lucide-react'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
-import { Compartment, EditorState, type Extension } from '@codemirror/state'
-import { EditorView, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
+import { Compartment, EditorState, StateField, type Extension } from '@codemirror/state'
+import {
+  Decoration,
+  EditorView,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+  type DecorationSet
+} from '@codemirror/view'
 import { LanguageDescription } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
+import { changedLines } from '../../core/changed-lines'
 import { formatSize, type EditorFileRef } from '../../core/editor-files-types'
 import { isSaveKey, saveChangesQuestion, saveFailedLine } from '../../core/editor-sync'
 import {
@@ -26,6 +34,7 @@ import {
 } from '../../core/open-result'
 import type { Workspace } from '../../core/workspace-store'
 import { registerCardViewActions } from './card-view-actions'
+import { clearChangeMarks, useChangeMarks } from './change-marks'
 import { editorLook, useEditorLookStyle } from './editor-look'
 import {
   closeActiveTab,
@@ -499,6 +508,26 @@ function needsLanguage(state: EditorState): boolean {
   return Array.isArray(current) && current.length === 0
 }
 
+/** The lines an agent changed (from the changelog), marked; none until a file is opened there. */
+const changeMarks = new Compartment()
+
+const changedLine = Decoration.line({ class: 'cm-changed-line' })
+
+/** Marks `lines` (1-based), following them as the text above them is edited. */
+function changedLinesExtension(lines: readonly number[]): Extension {
+  if (lines.length === 0) return []
+  return StateField.define<DecorationSet>({
+    create: (state) =>
+      Decoration.set(
+        lines
+          .filter((line) => line >= 1 && line <= state.doc.lines)
+          .map((line) => changedLine.range(state.doc.line(line).from))
+      ),
+    update: (marks, transaction) => marks.map(transaction.changes),
+    provide: (field) => EditorView.decorations.from(field)
+  })
+}
+
 /**
  * A text tab's CodeMirror view: the state kept by the tab, so its edits and undo history survive
  * tab and view switches; its language loaded lazily while it shows, until it has one.
@@ -541,6 +570,7 @@ function CodeEditor({
         language.of([]),
         wrapping.of(wrapExtension(wrapNow.current)),
         readOnly.of(readOnlyExtension(lockedNow.current)),
+        changeMarks.of([]),
         editorLook
       ])
     // Every edit reaches the store: the tab's dirty dot, and its text for a save (D12).
@@ -589,13 +619,51 @@ function CodeEditor({
   useEffect(() => {
     live.current?.dispatch({ effects: wrapping.reconfigure(wrapExtension(editorWrap)) })
   }, [editorWrap, doc])
+  // Opened from the changelog: the lines the agent's edits stand on are marked, the first in view.
+  const marks = useChangeMarks(workspaceId, tab.id)
+  const [marked, setMarked] = useState(0)
+  useEffect(() => {
+    const editor = live.current
+    if (!editor) return
+    const lines = marks
+      ? (marks.lines ?? changedLines(editor.state.doc.toString(), marks.texts))
+      : []
+    const first = lines[0]
+    editor.dispatch({
+      effects: [
+        changeMarks.reconfigure(changedLinesExtension(lines)),
+        ...(first !== undefined && first <= editor.state.doc.lines
+          ? [EditorView.scrollIntoView(editor.state.doc.line(first).from, { y: 'center' })]
+          : [])
+      ]
+    })
+    setMarked(lines.length)
+  }, [marks, doc])
   return (
-    <div
-      ref={host}
-      className="file-editor-code"
-      data-testid="file-editor-code"
-      style={style as React.CSSProperties}
-    />
+    <div className="file-editor-code-wrap">
+      <div
+        ref={host}
+        className="file-editor-code"
+        data-testid="file-editor-code"
+        style={style as React.CSSProperties}
+      />
+      {marks && (
+        <div className="file-editor-marks" data-testid="file-editor-marks" role="status">
+          <span>
+            {marked === 0
+              ? 'These changes are no longer in this file as written'
+              : `${marked} changed ${marked === 1 ? 'line' : 'lines'} highlighted`}
+          </span>
+          <button
+            type="button"
+            className="file-editor-marks-clear"
+            onClick={() => clearChangeMarks(workspaceId, tab.id)}
+          >
+            Clear
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

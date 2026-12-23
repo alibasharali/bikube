@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { LOCAL_CLAUDE_INSTRUCTION, claudeSettings } from '../src/core/claude-hooks'
+import { LOCAL_CLAUDE_INSTRUCTION, localClaudeSettings } from '../src/core/claude-hooks'
 import { ORCHESTRATOR_GUIDE } from '../src/core/orchestrator-guide'
 import { backToBoard, expectCardOpen } from './card-view'
 import { launchApp, removeDataDirs } from './launch'
@@ -60,7 +60,8 @@ test('AC4: the unpacked app has an executable board wrapper and the unpacked CLI
 
 test('#31 AC12: the Claude settings file and its instruction ship beside board, outside the asar', () => {
   const settings = readFileSync(join(resources, 'bin', 'claude-settings.json'), 'utf8')
-  expect(settings).toBe(claudeSettings())
+  // The local file: the hooks and the status line that reads the usage limits.
+  expect(settings).toBe(localClaudeSettings())
   expect(readFileSync(join(resources, 'bin', 'claude-instruction.txt'), 'utf8')).toBe(
     `${LOCAL_CLAUDE_INSTRUCTION}\n`
   )
@@ -74,6 +75,12 @@ test("#81 D12: the orchestrator's guide ships beside board, outside the asar", (
 
 test('the unpacked app ships the third-party notices', () => {
   expect(statSync(join(resources, 'THIRD_PARTY_NOTICES')).isFile()).toBe(true)
+  // The bundled Archify plugin and its command beside `board`.
+  expect(statSync(join(resources, 'bin', 'archify')).mode & 0o111).not.toBe(0)
+  expect(statSync(join(resources, 'archify', '.claude-plugin', 'plugin.json')).isFile()).toBe(true)
+  expect(
+    statSync(join(resources, 'archify', 'skills', 'archify', 'bin', 'archify.mjs')).isFile()
+  ).toBe(true)
 })
 
 test('#45 AC9: the unpacked app ships the zsh, bash and fish shell integration scripts', () => {

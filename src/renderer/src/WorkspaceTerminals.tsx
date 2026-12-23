@@ -1,4 +1,4 @@
-import { AppWindow, Blocks, FileCode2, MessagesSquare, X } from 'lucide-react'
+import { AppWindow, Blocks, FileCode2, GitBranch, MessagesSquare, Network, X } from 'lucide-react'
 import { AGENT_PRESETS, isAgentKind } from '../../core/agent-presets'
 import { terminalStatusLabel, type OpenTerminal } from '../../core/open-terminals'
 import { formatAge } from '../../core/status-time'
@@ -29,6 +29,10 @@ interface WorkspaceTerminalsProps {
   agentSetup?: { current: boolean; onOpen: () => void } | null
   /** The workspace's Message board row while it is open (#85 D17), else null. */
   messageBoard?: { current: boolean; onOpen: () => void } | null
+  /** The workspace's Architecture row while its diagram is open, else null. */
+  architecture?: { current: boolean; onOpen: () => void } | null
+  /** The workspace's Git row while its Git view is open, else null. */
+  git?: { current: boolean; onOpen: () => void } | null
   /** The workspace's file editor while it has open files (#83 D4): one row after the rest. */
   files?: FileEditorRowProps | null
   /** Settings' A row per file: each open file's row in tab order, in place of `files`' row. */
@@ -69,12 +73,22 @@ function WorkspaceTerminals({
   numbers,
   agentSetup = null,
   messageBoard = null,
+  architecture = null,
+  git = null,
   files = null,
   fileTabs = null
 }: WorkspaceTerminalsProps): React.JSX.Element | null {
   const editor = !fileTabs && files && files.count > 0 ? files : null
   const tabRows = fileTabs?.tabs ?? []
-  if (terminals.length === 0 && !agentSetup && !messageBoard && !editor && tabRows.length === 0) {
+  if (
+    terminals.length === 0 &&
+    !agentSetup &&
+    !messageBoard &&
+    !architecture &&
+    !git &&
+    !editor &&
+    tabRows.length === 0
+  ) {
     return null
   }
   return (
@@ -90,6 +104,8 @@ function WorkspaceTerminals({
       ))}
       {agentSetup && <AgentSetupRow {...agentSetup} />}
       {messageBoard && <MessageBoardRow {...messageBoard} />}
+      {architecture && <ArchitectureRow {...architecture} />}
+      {git && <GitRow {...git} />}
       {editor && <FileEditorRow {...editor} />}
       {fileTabs &&
         tabRows.map((tab) => (
@@ -161,6 +177,54 @@ function MessageBoardRow({
           <MessagesSquare {...SMALL_ICON} />
         </span>
         <span className="workspace-terminal-title">Message board</span>
+      </button>
+    </li>
+  )
+}
+
+/** The workspace's Git view while it is open: listed until its close button. */
+function GitRow({ current, onOpen }: { current: boolean; onOpen: () => void }): React.JSX.Element {
+  return (
+    <li>
+      <button
+        type="button"
+        className={current ? 'workspace-terminal active' : 'workspace-terminal'}
+        data-testid="workspace-git"
+        aria-current={current ? 'true' : undefined}
+        title="Git"
+        onClick={onOpen}
+      >
+        <span className="workspace-terminal-kind">
+          <GitBranch {...SMALL_ICON} />
+        </span>
+        <span className="workspace-terminal-title">Git</span>
+      </button>
+    </li>
+  )
+}
+
+/** The workspace's architecture diagram while it is open: listed until its close button. */
+function ArchitectureRow({
+  current,
+  onOpen
+}: {
+  current: boolean
+  onOpen: () => void
+}): React.JSX.Element {
+  return (
+    <li>
+      <button
+        type="button"
+        className={current ? 'workspace-terminal active' : 'workspace-terminal'}
+        data-testid="workspace-architecture"
+        aria-current={current ? 'true' : undefined}
+        title="Architecture"
+        onClick={onOpen}
+      >
+        <span className="workspace-terminal-kind">
+          <Network {...SMALL_ICON} />
+        </span>
+        <span className="workspace-terminal-title">Architecture</span>
       </button>
     </li>
   )

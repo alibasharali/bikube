@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import type { Activity } from '../../core/activity'
-import { changesView, limitChanges, valueOfView, type ChangeView } from '../../core/agent-changes'
+import { changesView, type ChangeView } from '../../core/agent-changes'
 import { clockTime, formatDuration } from '../../core/agent-format'
 import { outputRows } from '../../core/agent-outputs-view'
 import {
@@ -21,7 +21,7 @@ import {
   type AgentRow
 } from '../../core/agent-rows'
 import type { AgentCommand, AgentSummary, AgentTodo } from '../../core/agent-summary'
-import { AGENT_TAB_MESSAGES, agentTabSubject, type AgentSummaryRead } from '../../core/agent-tab'
+import { AGENT_TAB_MESSAGES, agentTabSubject } from '../../core/agent-tab'
 import { commandSteps } from '../../core/command-layout'
 import type { Card, Workspace } from '../../core/workspace-store'
 import type { ClaudeUsage } from '../../core/claude-usage-types'
@@ -34,7 +34,7 @@ import {
   type AgentTabGroupId
 } from './agent-tab-groups'
 import { useCardRunState, useCardStatus } from './card-terminals'
-import { ChangesList } from './AgentChanges'
+import { ChangesSummary } from './AgentChanges'
 import { OutputsList } from './AgentOutputs'
 import { ContextBar } from './CardLines'
 import { editorFiles } from './editor-files'
@@ -43,14 +43,11 @@ import { SMALL_ICON } from './icons'
 import { ShowAllButton } from './ShowAllButton'
 import { useShellAgent } from './shell-agents'
 import { useCardUsage } from './usage'
+import { useAgentSummary } from './agent-summary-read'
 import { useViewWindow } from './view-window'
 
-/** How long after an answer the tab asks again while it shows (D5). */
-const POLL_MS = 1000
 /** How many of the newest commands show before `Show all` (D10, #77 C2). */
 const SHOWN_COMMANDS = 10
-/** How many of What changed's files show before `Show all` (#77 C1). */
-const SHOWN_CHANGES = 10
 /** How many of the newest files and artifacts show before `Show all` (#79 D3). */
 const SHOWN_OUTPUTS = 10
 
@@ -111,6 +108,8 @@ function AgentTab({
         {read.summary && (
           <AgentView
             key={`${folder}\0${sessionId}`}
+            workspaceId={workspaceId ?? ''}
+            cardId={cardId}
             summary={read.summary}
             folder={folder ?? ''}
             sessionId={sessionId ?? ''}
@@ -139,65 +138,10 @@ function Message({ text }: { text: string }): React.JSX.Element {
   )
 }
 
-/** What the tab shows from main's answers: the last summary is kept below an error (D12). */
-type Shown =
-  | { state: 'none' }
-  | { state: 'conversation'; summary: AgentSummary }
-  | { state: 'error'; reason: string; summary?: AgentSummary }
-
-/**
- * Main's answers for this folder and session (a shell's by the session alone, D3a), asked again
- * 1 s after each answer (D5) while mounted; an `unchanged` answer changes nothing. Undefined
- * until the first answer.
- */
-function useAgentSummary(
-  folder: string | null,
-  sessionId: string | null,
-  shell: boolean
-): Shown | undefined {
-  const [answer, setAnswer] = useState<{ key: string; shown: Shown }>()
-  const key =
-    folder !== null && sessionId !== null ? `${shell ? 'shell' : folder}\0${sessionId}` : null
-  useEffect(() => {
-    if (folder === null || sessionId === null || key === null) return
-    let current = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let version: number | undefined
-    let last: AgentSummary | undefined
-    const ask = (): void => {
-      const request = shell
-        ? window.bikube.agentTab.sessionSummary(sessionId, version)
-        : window.bikube.agentTab.summary(folder, sessionId, version)
-      void request
-        .catch((): AgentSummaryRead => ({ state: 'error', reason: 'request failed' }))
-        .then((read) => {
-          if (!current) return
-          if (read.state === 'conversation') {
-            version = read.version
-            last = read.summary
-            setAnswer({ key, shown: { state: 'conversation', summary: read.summary } })
-          } else if (read.state === 'none') {
-            version = undefined
-            last = undefined
-            setAnswer({ key, shown: { state: 'none' } })
-          } else if (read.state === 'error') {
-            version = undefined
-            setAnswer({ key, shown: { state: 'error', reason: read.reason, summary: last } })
-          }
-          timer = setTimeout(ask, POLL_MS)
-        })
-    }
-    ask()
-    return () => {
-      current = false
-      if (timer !== undefined) clearTimeout(timer)
-    }
-  }, [folder, sessionId, shell, key])
-  return answer && answer.key === key ? answer.shown : undefined
-}
-
 /** The header and the groups under it (D6), collapsed ones kept for the run of the app. */
 function AgentView({
+  workspaceId,
+  cardId,
   summary,
   folder,
   sessionId,
@@ -206,8 +150,11 @@ function AgentView({
   activity,
   running
 }: {
+  workspaceId: string
+  /** The card or shell in front: What changed's changelog is its agent's. */
+  cardId: string
   summary: AgentSummary
-  /** The card's or shell's folder: What changed groups by it and opens files in it (D9). */
+  /** The card's or shell's folder: What changed's paths are relative to it (D9). */
   folder: string
   /** The session the summary was read for: Files and artifacts' opens name it (#79 D10). */
   sessionId: string
@@ -230,19 +177,13 @@ function AgentView({
   const [allAgents, setAllAgents] = useState(false)
   const { shown, finished } = foldAgentRows(agentRows(activity, summary.agents, running))
   const [changeView, setChangeView] = useState<ChangeView>({ kind: 'last' })
-  // Show all holds for the view it was pressed in, and Last prompt is another view once a new
-  // prompt starts (#77 C3).
-  const changeKey = `${valueOfView(changeView)}:${summary.prompts?.at(-1)?.number ?? 0}`
-  const [allChangesFor, setAllChangesFor] = useState<string | null>(null)
-  const allChanges = allChangesFor === changeKey
   const changes = changesView(summary, folder, changeView)
-  const cutChanges = limitChanges(changes, SHOWN_CHANGES)
   const [allOutputs, setAllOutputs] = useState(false)
   const outputs = outputRows(summary.outputs, homeDir())
   const shownOutputs = allOutputs ? outputs : outputs.slice(0, SHOWN_OUTPUTS)
   const counts: Record<AgentTabGroupId, number> = {
     agents: shown.length + (allAgents ? finished.length : 0),
-    changes: allChanges ? changes.count : changes.count - cutChanges.more,
+    changes: changes.count,
     outputs: shownOutputs.length,
     commands: shownCommands.length
   }
@@ -267,20 +208,13 @@ function AgentView({
               />
             )}
             {group.id === 'changes' && (
-              <ChangesList
+              <ChangesSummary
+                workspaceId={workspaceId}
+                cardId={cardId}
                 summary={summary}
-                folder={folder}
-                openInEditor={openInEditor}
                 view={changeView}
-                onView={(view) => {
-                  setChangeView(view)
-                  setAllChangesFor(null)
-                }}
+                onView={setChangeView}
                 shown={changes}
-                groups={allChanges ? changes.groups : cutChanges.groups}
-                more={cutChanges.more}
-                all={allChanges}
-                onToggleAll={() => setAllChangesFor(allChanges ? null : changeKey)}
               />
             )}
             {group.id === 'outputs' && (

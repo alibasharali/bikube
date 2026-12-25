@@ -5,6 +5,7 @@
  * `validateDirectory` that returns an error message or null.
  */
 
+import { readExtras } from './extras'
 import type { AgentKind } from './agent-presets'
 import { keepKnownRules, rulesNameKnownColumns, type AutoMove } from './auto-move'
 import type { ClaudeUsage } from './claude-usage-types'
@@ -238,6 +239,8 @@ export interface Workspace {
    * messages are kept while off.
    */
   messageBoard?: true
+  /** The extras on for it (`extras.ts`), by id; absent with none. Saved and synced like `view`. */
+  extras?: string[]
   /**
    * Its Orchestrator's conversation (#81 D8), absent until its first start: saved and synced like
    * a card's session fields. Local workspaces only use it (D10).
@@ -378,6 +381,8 @@ export interface WorkspaceInput {
   view?: WorkspaceViewChoice
   /** Turns its message board on (#85 D19); off by default. */
   messageBoard?: boolean
+  /** The extras on for it; none by default. */
+  extras?: string[]
 }
 
 export interface WorkspacePatch {
@@ -402,6 +407,8 @@ export interface WorkspacePatch {
   sort?: WorkspaceSort
   /** Turns its message board on or off (#85 D19); its messages are kept either way. */
   messageBoard?: boolean
+  /** Replaces the extras on for it; `[]` turns them all off. */
+  extras?: string[]
 }
 
 export type MoveDirection = 'left' | 'right'
@@ -632,6 +639,7 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     if (!setup.ok) return setup
     const logo = checkLogo(input.logo ?? null)
     if (!logo.ok) return logo
+    const extras = readExtras(input.extras)
     const workspace: Workspace = {
       id: this.generateId(),
       name: name.value,
@@ -645,7 +653,8 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
       shells: [],
       worktreeSetup: setup.value,
       ...(isWorkspaceView(input.view) && { view: input.view }),
-      ...(input.messageBoard === true && { messageBoard: true as const })
+      ...(input.messageBoard === true && { messageBoard: true as const }),
+      ...(extras.length > 0 && { extras })
     }
     this.set({
       workspaces: [...this.state.workspaces, workspace],
@@ -721,6 +730,10 @@ export class InMemoryWorkspaceStore implements WorkspaceStore {
     const messageBoard = patch.messageBoard ?? current.messageBoard === true
     if (messageBoard) updated.messageBoard = true
     else delete updated.messageBoard
+    // Nor an `extras` key with none on.
+    const extras = readExtras(patch.extras ?? current.extras)
+    if (extras.length > 0) updated.extras = extras
+    else delete updated.extras
     this.replace(updated)
     return { ok: true, value: updated }
   }

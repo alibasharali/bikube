@@ -143,14 +143,17 @@ async function checkClaude(
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "claude-args:$*"\n', { mode: 0o755 })
   const settings = join(home, 'bikube-claude-settings.json')
   writeFileSync(settings, '{}\n')
-  const sh = startShell({ BIKUBE_CLAUDE_SETTINGS: settings })
+  const sh = startShell({
+    BIKUBE_CLAUDE_SETTINGS: settings,
+    BIKUBE_EXTRAS: join(home, 'my extras')
+  })
   // Typed at the first prompt, not before it: anything asked before it would take the first key.
   await sh.until('the first prompt', (o) => o.includes(OSC('133;B')))
   sh.run(path(bin))
   await sh.until('the PATH set', (o) => o.split(OSC('133;B')).length > 2)
   sh.run('claude -p hi')
   await sh.until('claude with the settings', (o) =>
-    visible(o).includes(`claude-args:--settings ${settings} -p hi`)
+    visible(o).includes(`claude-args:--settings ${settings} --plugin-dir ${home}/my extras -p hi`)
   )
   sh.run('claude --settings mine.json -c')
   await sh.until('claude with its own settings', (o) =>

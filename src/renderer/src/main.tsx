@@ -7,8 +7,10 @@ import { followAppFont } from './app-font'
 import { installHoverHints } from './hover-hints'
 import { applyLaunchAppTheme, followAppTheme } from './app-theme'
 import { startAttention } from './attention'
+import { startExtras } from './extras'
 import { startAutoMoves } from './auto-move'
 import { startStaleWorking } from './stale-working'
+import { startSubagents } from './subagents'
 import { startTemporaryShells } from './temporary-shells'
 import { startInstalledAgents } from './installed-agents'
 import { startInstalledEditors } from './installed-editors'
@@ -55,6 +57,7 @@ void Promise.all([
 ]).then(() => {
   followAppTheme()
   followAppFont()
+  startExtras()
   listenForBoardRequests()
   startMessageBoards()
   startMessageClocks()
@@ -66,6 +69,7 @@ void Promise.all([
   startInstalledEditors()
   startAutoMoves()
   startStaleWorking()
+  startSubagents()
   startTemporaryShells()
   startWorkflowScheduler()
   startNotificationButtons()

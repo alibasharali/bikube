@@ -1,4 +1,14 @@
-import { AppWindow, Blocks, FileCode2, GitBranch, MessagesSquare, Network, X } from 'lucide-react'
+import { useState } from 'react'
+import {
+  AppWindow,
+  Blocks,
+  Bot,
+  FileCode2,
+  GitBranch,
+  MessagesSquare,
+  Network,
+  X
+} from 'lucide-react'
 import { AGENT_PRESETS, isAgentKind } from '../../core/agent-presets'
 import { terminalStatusLabel, type OpenTerminal } from '../../core/open-terminals'
 import { formatAge } from '../../core/status-time'
@@ -14,6 +24,7 @@ import FileIcon from './FileIcon'
 import DirtyDot from './DirtyDot'
 import { homeDir } from './home'
 import { useRedrawClock } from './status-times'
+import { showMainAgent, showSubagent, useSubagents, useViewedSubagent } from './subagents'
 
 interface WorkspaceTerminalsProps {
   terminals: readonly OpenTerminal[]
@@ -371,7 +382,10 @@ export function TerminalRow({
         data-pending={row.pending ? 'true' : undefined}
         aria-current={current ? 'true' : undefined}
         title={workspaceName === undefined ? name : `${name} · ${workspaceName}`}
-        onClick={() => onOpen(row.workspaceId, row.cardId)}
+        onClick={() => {
+          onOpen(row.workspaceId, row.cardId)
+          showMainAgent(row.cardId)
+        }}
       >
         {number !== null ? (
           <span className="workspace-terminal-kind held-number" data-testid="terminal-number">
@@ -434,7 +448,74 @@ export function TerminalRow({
           <X {...SMALL_ICON} />
         </button>
       )}
+      <SubagentRows row={row} current={current} onOpen={onOpen} />
     </li>
+  )
+}
+
+/** How many subagents show before the row that shows the rest. */
+const SHOWN_SUBAGENTS = 10
+
+/**
+ * The subagents a session is running, nested under its row: smaller, on a dashed branch, with a
+ * robot in place of a logo and no status or number, so none reads as a session of its own. A
+ * click opens the session's terminal and switches Claude Code to that agent.
+ */
+function SubagentRows({
+  row,
+  current,
+  onOpen
+}: {
+  row: OpenTerminal
+  current: boolean
+  onOpen: WorkspaceTerminalsProps['onOpen']
+}): React.JSX.Element | null {
+  const subagents = useSubagents(row.cardId)
+  const viewed = useViewedSubagent(row.cardId, current && subagents.length > 0)
+  const [all, setAll] = useState(false)
+  if (subagents.length === 0) return null
+  const more = subagents.length - SHOWN_SUBAGENTS
+  return (
+    <ul
+      className="workspace-subagents"
+      data-testid="workspace-subagents"
+      aria-label={`Subagents of ${row.title}`}
+    >
+      {(all ? subagents : subagents.slice(0, SHOWN_SUBAGENTS)).map((subagent) => {
+        const shown = subagent.id === viewed
+        const title = subagent.description ?? subagent.name
+        return (
+          <li key={subagent.id}>
+            <button
+              type="button"
+              className={shown ? 'workspace-subagent active' : 'workspace-subagent'}
+              data-testid="workspace-subagent"
+              aria-current={shown ? 'true' : undefined}
+              title={`Subagent of ${row.title} · ${subagent.name}\n${title}`}
+              onClick={() => {
+                onOpen(row.workspaceId, row.cardId)
+                showSubagent(row.cardId, subagent.id)
+              }}
+            >
+              <Bot {...SMALL_ICON} size={12} />
+              <span className="workspace-subagent-title">{title}</span>
+            </button>
+          </li>
+        )
+      })}
+      {more > 0 && (
+        <li>
+          <button
+            type="button"
+            className="workspace-subagent"
+            data-testid="workspace-subagents-more"
+            onClick={() => setAll(!all)}
+          >
+            {all ? 'Show fewer' : `Show all (${more} more)`}
+          </button>
+        </li>
+      )}
+    </ul>
   )
 }
 

@@ -262,7 +262,7 @@ if [[ $- == *i* ]] && [ -z "${__bikube_integration-}" ]; then
         esac
       done
       if [[ -n ${BIKUBE_CLAUDE_SETTINGS-} && -f $BIKUBE_CLAUDE_SETTINGS ]]; then
-        command claude --settings "$BIKUBE_CLAUDE_SETTINGS" "$@"
+        command claude --settings "$BIKUBE_CLAUDE_SETTINGS" ${BIKUBE_EXTRAS:+--plugin-dir "$BIKUBE_EXTRAS"} "$@"
       else
         command claude "$@"
       fi

@@ -10,7 +10,7 @@ describe('Agent setup sections (#68 D7)', () => {
   it('lists the sections in four groups, in order', () => {
     expect(AGENT_SETUP_GROUPS.map((g) => g.map((s) => s.label))).toEqual([
       ['Overview', 'Status', 'Stats'],
-      ['Plugins', 'MCP servers'],
+      ['Plugins', 'MCP servers', 'Extras'],
       ['Skills', 'Agents', 'Commands', 'Hooks'],
       ['Memory', 'Permissions', 'Sandbox', 'Config']
     ])
@@ -20,6 +20,7 @@ describe('Agent setup sections (#68 D7)', () => {
       'stats',
       'plugins',
       'mcp',
+      'extras',
       'skills',
       'agents',
       'commands',

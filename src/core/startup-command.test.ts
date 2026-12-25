@@ -20,15 +20,15 @@ describe('startLine (D2, D5)', () => {
     expect(
       startLine({ startup: { kind: 'claude' }, agentSessionId: U, claudeStarted: false })
     ).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${U} || ` +
-        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${U}`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${U} || ` +
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${U}`
     )
   })
 
   it('resumes, falling back to the same session id, once Claude was started (AC4, AC9, #31 D14)', () => {
     expect(startLine({ startup: { kind: 'claude' }, agentSessionId: U, claudeStarted: true })).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${U} || ` +
-        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${U}`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${U} || ` +
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${U}`
     )
   })
 
@@ -183,12 +183,12 @@ describe('the first prompt for a card with a description (#69 D2, AC2)', () => {
 
   it("passes it on Claude Code's fresh start only, on the --session-id branch", () => {
     expect(startLine({ ...described, startup: { kind: 'claude' }, claudeStarted: false })).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${U} '${prompt}' || ` +
-        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${U}`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${U} '${prompt}' || ` +
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${U}`
     )
     expect(startLine({ ...described, startup: { kind: 'claude' }, claudeStarted: true })).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${U} || ` +
-        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${U}`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${U} || ` +
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${U}`
     )
   })
 
@@ -251,8 +251,8 @@ describe("an orchestrated card's first prompt (#81 D18, AC9)", () => {
 
   it("replaces #69's prompt on a fresh start with a description, never on a resume", () => {
     expect(startLine({ ...orchestrated, startup: { kind: 'claude' }, claudeStarted: false })).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${U} '${prompt}' || ` +
-        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${U}`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${U} '${prompt}' || ` +
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${U}`
     )
     expect(
       startLine({ ...orchestrated, startup: { kind: 'claude' }, claudeStarted: true })

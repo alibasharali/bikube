@@ -244,6 +244,17 @@ describe('BoardRelay: the commands that drive the board and the app (#81 D13, D1
       { command: 'wait', card: 'x' },
       { command: 'reply', card: 'x' },
       { command: 'terminal', line: 'printf ready', workspace: 'b', show: true },
+      { command: 'shell', action: 'list', format: 'text', workspace: 'b' },
+      {
+        command: 'shell',
+        action: 'create',
+        name: 'Tests',
+        line: 'npm test',
+        workspace: 'b',
+        trigger: true,
+        autostart: true,
+        start: true
+      },
       { command: 'palette', action: 'list' },
       { command: 'palette', action: 'run', label: 'Agent setup' }
     ]

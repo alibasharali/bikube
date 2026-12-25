@@ -626,6 +626,66 @@ button {
   visibility: hidden;
 }
 
+/* The subagents a session runs, under its row: a dashed branch in the session's colour, smaller
+   and muted, so none is taken for a session of its own. */
+.workspace-subagents {
+  list-style: none;
+  margin: 1px 0 3px calc(var(--space-2) + 6px);
+  padding: 0;
+  border-left: 1px dashed color-mix(in srgb, var(--kind, var(--text-muted)) 70%, transparent);
+}
+
+.workspace-subagents > li {
+  position: relative;
+  padding-left: 12px;
+}
+
+.workspace-subagents > li::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 9px;
+  border-top: 1px dashed color-mix(in srgb, var(--kind, var(--text-muted)) 70%, transparent);
+}
+
+.workspace-subagent {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-style: italic;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-subagent > svg {
+  flex: none;
+}
+
+.workspace-subagent:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.workspace-subagent.active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.workspace-subagent-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The Split sidebar (#79 D3): the workspaces at their natural height up to half the sidebar, then
    the Agents section filling the rest, each scrolling on its own. */
 .workspace-list.workspace-list-split {
@@ -4027,6 +4087,25 @@ button.dev-server-chip:focus-visible {
   min-width: 0;
   padding-top: 6px;
   overflow-wrap: anywhere;
+}
+
+.extra-switches {
+  display: grid;
+  gap: var(--space-3);
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.extra-switch .switch {
+  flex: none;
+}
+
+.extra-switch {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
 }
 
 /* A setting the Ghostty config sets: its value in place of the control */

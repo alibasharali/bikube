@@ -943,7 +943,7 @@ export function StatusSection({ snapshot }: SectionViewProps): React.JSX.Element
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
 /** An on/off switch as Settings' (D7), labelled for screen readers by `label`. */
-function Switch({
+export function Switch({
   label,
   checked,
   testId,

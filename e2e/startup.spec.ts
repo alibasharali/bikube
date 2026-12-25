@@ -248,8 +248,8 @@ test('#69 AC2: a Claude Code card with a description passes the first prompt on 
   // collapsed, since the line wraps and the shell may redraw it.
   const flat = (text: string): string => text.replace(/\s+/g, ' ')
   const firstLine =
-    `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${u} '${FIRST_PROMPT}' || ` +
-    `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${u}`
+    `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${u} '${FIRST_PROMPT}' || ` +
+    `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${u}`
   await expect
     .poll(async () => flat((await bufferLines()).join(' ')).includes(flat(firstLine)))
     .toBe(true)

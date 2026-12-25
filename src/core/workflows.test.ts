@@ -159,7 +159,7 @@ describe('runs', () => {
 describe('workflowStartLine', () => {
   it('starts Claude Code fresh with Bikube’s hooks and the first prompt', () => {
     expect(workflowStartLine(workflow(), ID)).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${ID} '${WORKFLOW_FIRST_PROMPT}'`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${ID} '${WORKFLOW_FIRST_PROMPT}'`
     )
     expect(workflowStartLine(workflow({ skipPermissions: true }), ID)).toContain(
       `--session-id ${ID} --dangerously-skip-permissions '`

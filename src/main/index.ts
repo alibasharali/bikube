@@ -15,6 +15,7 @@ import { registerAttention } from './attention'
 import { allowCardWindows, appWindow, registerCardWindows } from './card-windows'
 import { registerClipboard } from './clipboard'
 import { registerDirectories } from './directories'
+import { registerExtras } from './extras'
 import { registerFiles } from './files'
 import { registerAgents } from './agents'
 import { registerEditors } from './editors'
@@ -176,8 +177,10 @@ function startApp(): void {
   const socketPath = boardSocketPath()
   // Each SSH session's own `board` socket (#25 D2), relaying once `registerBoard` runs.
   const sshBoard = sshBoardSockets(socketPath)
+  const extras = registerExtras()
+  const boardEnv = boardShellEnvFor(socketPath)
   const terminals = registerTerminals(
-    boardShellEnvFor(socketPath),
+    (cardId, workspaceId) => ({ ...boardEnv(cardId), ...extras.shellVars(workspaceId) }),
     sshBoard.sockets,
     () => settings.shell(),
     () => settings.claudeStatus(),

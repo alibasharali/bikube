@@ -16,7 +16,7 @@ import {
   type TranscriptState
 } from './agent-summary'
 import type { ListedOutputs } from './agent-output-open'
-import { isSessionId, type AgentSummaryRead } from './agent-tab'
+import { isSessionId, type AgentSummaryRead, type RunningSubagent } from './agent-tab'
 import { encodeProjectFolder } from './claude-stats'
 import { isDirectory, isPathArg } from './directories'
 
@@ -182,14 +182,7 @@ export class TranscriptTailer {
    * transcript and with the set of files on disk.
    */
   async read(path: string, since?: number, home: string = homedir()): Promise<AgentSummaryRead> {
-    const previous = this.queues.get(path) ?? Promise.resolve()
-    const run = previous.then(() => this.readNow(path))
-    const queued = run.catch(() => undefined)
-    this.queues.set(path, queued)
-    void queued.then(() => {
-      if (this.queues.get(path) === queued) this.queues.delete(path)
-    })
-    const read = await run
+    const read = await this.queued(path)
     if (read.state !== 'read') return read
     // Checked outside the queue, so a slow disk never holds the next read.
     const { tail, summary, tailVersion } = read
@@ -204,6 +197,36 @@ export class TranscriptTailer {
     if (outputs && outputs.length > 0) shown.outputs = outputs
     else delete shown.outputs
     return { state: 'conversation', version, summary: shown }
+  }
+
+  /**
+   * The subagents of `path`'s conversation still running, oldest first, for the sidebar. One that
+   * never had any is told by its missing `subagents` folder, its transcript unread.
+   */
+  async runningSubagents(path: string): Promise<RunningSubagent[]> {
+    try {
+      const names = await (this.fs.readdir ?? readdir)(subagentsFolder(path))
+      if (!names.some((name) => name.endsWith('.jsonl'))) return []
+    } catch {
+      return []
+    }
+    const read = await this.queued(path)
+    if (read.state !== 'read') return []
+    return (read.summary.agents ?? [])
+      .filter((task) => task.kind === 'subagent' && task.status === 'running')
+      .map(({ id, name, description, startedAt }) => ({ id, name, description, startedAt }))
+  }
+
+  /** Reads what was appended to `path`, after the reads of it already asked for. */
+  private async queued(path: string): Promise<TailRead> {
+    const previous = this.queues.get(path) ?? Promise.resolve()
+    const run = previous.then(() => this.readNow(path))
+    const queued = run.catch(() => undefined)
+    this.queues.set(path, queued)
+    void queued.then(() => {
+      if (this.queues.get(path) === queued) this.queues.delete(path)
+    })
+    return run
   }
 
   private drop(path: string): void {
@@ -435,4 +458,30 @@ export async function readSessionSummary(
       : await (deps.tailer ?? new TranscriptTailer()).read(path, since, deps.home)
   deps.listed?.record(request.sessionId, read, deps.home)
   return read
+}
+
+/**
+ * Answers the sidebar's request: the subagents a session is running now, its transcript found by
+ * the session id alone; none when the id isn't a UUID (nothing read) or there is no transcript.
+ * `found` keeps each session's transcript path between requests, looked for again once it is gone.
+ */
+export async function readRunningSubagents(
+  sessionId: unknown,
+  deps: { home: string; tailer: TranscriptTailer; found: Map<string, string>; fs?: LookupFs }
+): Promise<RunningSubagent[]> {
+  if (!isSessionId(sessionId)) return []
+  const id = sessionId.toLowerCase()
+  const fs = deps.fs ?? { readdir, stat }
+  let path = deps.found.get(id) ?? null
+  if (path !== null) {
+    const kept = await fs.stat(path).catch(() => null)
+    if (!kept?.isFile()) path = null
+  }
+  path ??= await findSessionTranscript(deps.home, id, fs)
+  if (path === null) {
+    deps.found.delete(id)
+    return []
+  }
+  deps.found.set(id, path)
+  return deps.tailer.runningSubagents(path)
 }

@@ -87,6 +87,7 @@ describe('SessionSockets (#25 D2, D3)', () => {
       { command: 'wait' as const, card: 'X' },
       { command: 'reply' as const, card: 'X' },
       { command: 'terminal' as const, line: 'ls' },
+      { command: 'shell' as const, action: 'create' as const, name: 'x' },
       { command: 'palette' as const, action: 'list' as const }
     ]) {
       const line = serializeRequest('card-1', command)

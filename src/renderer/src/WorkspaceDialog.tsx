@@ -1,3 +1,4 @@
+import ExtraSwitches from './ExtraSwitches'
 import { ARCHITECTURE_SWITCH_LINE } from '../../core/system-workflows'
 import { runArchitectureWorkflow } from './architecture-data'
 import { useInstalledAgents } from './installed-agents'
@@ -100,6 +101,7 @@ function WorkspaceDialog({
   const [messageBoard, setMessageBoard] = useState<boolean>(() =>
     workspace ? workspace.messageBoard === true : messageBoardDefault
   )
+  const [extras, setExtras] = useState<string[]>(workspace?.extras ?? [])
   // The architecture diagram, asked when the workspace is made: yes makes its system workflow
   // and runs it; no makes nothing (the toolbar's Architecture button asks again). On while
   // Claude Code, which draws it, is known to be installed.
@@ -152,6 +154,7 @@ function WorkspaceDialog({
         logo,
         view,
         messageBoard,
+        extras,
         // A rule whose column went while the dialog was open is off (#42 D2).
         ...(workspace && {
           sort,
@@ -406,6 +409,7 @@ function WorkspaceDialog({
             {MESSAGE_BOARD_SWITCH_LINE}
           </p>
         </div>
+        {!ssh && <ExtraSwitches on={extras} onChange={setExtras} />}
         {!workspace && !ssh && (
           <div className="field">
             <div className="field-switch">

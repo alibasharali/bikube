@@ -29,7 +29,7 @@ for status and activity. Run board help for the full usage.
 
 A <card> is a card's id, which names it in any workspace, or its title, which is looked up in one
 workspace only:
-- list, create, rename, move, status, description, describe and pr: this workspace ("{{WORKSPACE}}"),
+- list, create, rename, move, status, description, describe, pr and shell: this workspace ("{{WORKSPACE}}"),
   or the --workspace given.
 - start, open and terminal: the workspace the user is looking at now, which may not be yours, or
   the --workspace given.
@@ -101,6 +101,18 @@ characters) saying what you did or what you are waiting for. Do it silently.
 - board terminal [--workspace <w>] [--show] <command>: a new temporary terminal (Terminal N)
   running the command; prints its name and id. --show also shows it to the user.
   Example: board terminal 'npm test'
+- board shell list [--json] [--workspace <w>]: the workspace's saved shells, the ones in the side
+  panel's Shells tab, with their id, name, type, state and command.
+  Example: board shell list
+- board shell create [--workspace <w>] [--trigger] [--autostart] [--start] <name> [<command>]:
+  adds a saved shell to the Shells tab, which stays there for the user to start again; prints
+  its name and id. The command is one line typed each time it starts, in the workspace's folder.
+  --trigger is for a command that ends (tests, a build): it runs in the background and shows
+  done or failed. --autostart starts it whenever Bikube opens the workspace; use it only when
+  the user asks. --start also starts it now. A name already in use is refused. For a one-off
+  command use board terminal instead.
+  Example: board shell create --start 'Dev server' 'npm run dev'
+  Example: board shell create --trigger 'Tests' 'npm test'
 - board notify [--tone info|success|warning|error] [--button <label> <command>]...
   [--button-show <label> <command>]... [--button-board <label> <board command>]... <title>
   [<message>|-]: sends the user a notification, listed under the bell in Bikube's sidebar with

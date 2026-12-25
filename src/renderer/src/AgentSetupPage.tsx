@@ -41,6 +41,8 @@ import {
   SkillsSection,
   StatusSection
 } from './AgentSetupSections'
+import { EXTRAS, withExtras } from '../../core/extras'
+import { ExtrasSection } from './AgentSetupExtras'
 import { SandboxSection } from './AgentSetupSandbox'
 import { StatsSection } from './AgentSetupStats'
 import { registerCardViewActions } from './card-view-actions'
@@ -84,6 +86,7 @@ const SECTION_VIEWS: Partial<
   status: StatusSection,
   plugins: PluginsSection,
   mcp: McpServersSection,
+  extras: ExtrasSection,
   skills: SkillsSection,
   agents: AgentsSection,
   commands: CommandsSection,
@@ -244,19 +247,23 @@ function LocalAgentSetup({ workspace }: { workspace: Workspace }): React.JSX.Ele
   useEffect(() => {
     void refreshClaudeVersion()
   }, [])
-  const { snapshot, failed, expanded } = useAgentSetupData(folder)
+  const { snapshot: read, failed, expanded } = useAgentSetupData(folder)
+  const { extras } = workspace
+  const snapshot = useMemo(() => read && withExtras(read, extras), [read, extras])
   const summaries = useMemo(
     () => (snapshot ? sectionSummaries(snapshot, query, filter) : null),
     [snapshot, query, filter]
   )
   const counts = useMemo(() => {
     if (!summaries) return undefined
-    const result: Partial<Record<AgentSetupSectionId, number>> = {}
+    const result: Partial<Record<AgentSetupSectionId, number>> = {
+      extras: EXTRAS.filter((extra) => extras?.includes(extra.id)).length
+    }
     for (const [key, summary] of Object.entries(summaries)) {
       result[key as AgentSetupSectionId] = summary.count
     }
     return result
-  }, [summaries])
+  }, [summaries, extras])
   // Sections with no row matching the search and the filter are dimmed (D25, #71 D6); Stats and
   // Status are not filtered.
   const dimmed = useMemo(() => {

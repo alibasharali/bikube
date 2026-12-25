@@ -76,6 +76,9 @@ export function answerTimeoutMs(command: BoardCommand): number {
   if (command.command === 'start' || command.command === 'open' || command.command === 'terminal') {
     return START_WAIT_MS + ANSWER_TIMEOUT_MS
   }
+  if (command.command === 'shell' && command.action === 'create' && command.start) {
+    return START_WAIT_MS + ANSWER_TIMEOUT_MS
+  }
   if (command.command === 'close') return CLOSE_WAIT_MS + ANSWER_TIMEOUT_MS
   if (command.command === 'architecture') return ARCHITECTURE_WAIT_MS + ANSWER_TIMEOUT_MS
   return ANSWER_TIMEOUT_MS
@@ -141,6 +144,7 @@ const FIELDS: Record<BoardCommand['command'], readonly string[]> = {
   turns: ['card'],
   screen: ['card'],
   terminal: ['line'],
+  shell: ['action'],
   palette: ['action'],
   post: ['text'],
   messages: ['format'],
@@ -165,12 +169,14 @@ const TAKES_WORKSPACE = new Set([
   'close',
   'turns',
   'screen',
-  'terminal'
+  'terminal',
+  'shell'
 ])
 
 /** Each command's optional string fields (#69 D6, D8; #81 D23). */
 function optionalFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'create') return ['workspace', 'agent', 'description', 'branch']
+  if (command === 'shell') return ['workspace', 'format', 'name', 'line']
   if (command === 'palette') return ['label']
   if (command === 'post') return ['kind']
   if (command === 'notify') return ['body', 'tone']
@@ -188,6 +194,7 @@ function otherFields(command: BoardCommand['command']): readonly string[] {
   if (command === 'turns') return ['last']
   if (command === 'screen') return ['lines']
   if (command === 'terminal') return ['show']
+  if (command === 'shell') return ['trigger', 'autostart', 'start']
   if (command === 'post') return ['files']
   if (command === 'messages') return ['all', 'allTime', 'new', 'guide']
   if (command === 'files') return ['files', 'more']
@@ -384,6 +391,31 @@ function asRequest(
       const { show } = value
       if (show !== undefined && show !== true) return null
       return { v: 1, cardId, command, line: str('line'), ...where, ...(show && { show }) }
+    }
+    case 'shell': {
+      const flags = ['trigger', 'autostart', 'start'] as const
+      if (flags.some((flag) => value[flag] !== undefined && value[flag] !== true)) return null
+      if (value.action === 'list') {
+        const extra = ['name', 'line', ...flags].some((key) => value[key] !== undefined)
+        return !extra && isListFormat(value.format)
+          ? { v: 1, cardId, command, action: 'list', format: value.format, ...where }
+          : null
+      }
+      if (value.action !== 'create' || value.name === undefined || value.format !== undefined) {
+        return null
+      }
+      return {
+        v: 1,
+        cardId,
+        command,
+        action: 'create',
+        name: str('name'),
+        ...(value.line !== undefined && { line: str('line') }),
+        ...where,
+        ...(value.trigger === true && { trigger: true as const }),
+        ...(value.autostart === true && { autostart: true as const }),
+        ...(value.start === true && { start: true as const })
+      }
     }
     case 'palette':
       if (value.action === 'list' && value.label === undefined) {

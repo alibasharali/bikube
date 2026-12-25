@@ -390,6 +390,28 @@ describe('the commands that drive the board and the app (#81 D13, D16–D24)', (
       kind: 'command',
       command: { command: 'terminal', line: 'exec sleep 60', workspace: 'B', show: true }
     })
+    expect(command(['shell', 'list', '--json'])).toEqual({
+      kind: 'command',
+      command: { command: 'shell', action: 'list', format: 'json' }
+    })
+    expect(command(['shell', 'create', 'Dev'])).toEqual({
+      kind: 'command',
+      command: { command: 'shell', action: 'create', name: 'Dev' }
+    })
+    expect(
+      command(['shell', 'create', '--trigger', '--start', '--workspace', 'B', 'Tests', 'npm test'])
+    ).toEqual({
+      kind: 'command',
+      command: {
+        command: 'shell',
+        action: 'create',
+        name: 'Tests',
+        line: 'npm test',
+        workspace: 'B',
+        trigger: true,
+        start: true
+      }
+    })
     expect(command(['terminal', 'printf ready'])).toEqual({
       kind: 'command',
       command: { command: 'terminal', line: 'printf ready' }
@@ -418,6 +440,13 @@ describe('the commands that drive the board and the app (#81 D13, D16–D24)', (
       ['terminal'],
       ['terminal', 'a', 'b'],
       ['terminal', '--show', '--show', 'a'],
+      ['shell'],
+      ['shell', 'list', 'x'],
+      ['shell', 'list', '--start'],
+      ['shell', 'create'],
+      ['shell', 'create', '--json', 'x'],
+      ['shell', 'create', 'x', 'npm', 'test'],
+      ['terminal', '--trigger', 'a'],
       ['palette'],
       ['palette', 'list', 'x'],
       ['palette', 'run'],

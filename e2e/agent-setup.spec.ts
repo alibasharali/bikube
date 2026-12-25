@@ -620,6 +620,73 @@ test("AC7: Hooks lists Bikube's hooks and a project hook whose file is missing, 
   await expect(panel().getByTestId('agent-setup-row')).toHaveCount(1)
 })
 
+test('extras: chosen for a new workspace, switched in Agent setup and in Edit, given to its terminals', async () => {
+  await launch()
+  await createWorkspace('Other')
+  await page.getByTestId('workspace-add').click()
+  await plainCards(page)
+  await expect(page.getByTestId('workspace-extra-secret-guard')).not.toBeChecked()
+  await page.getByTestId('workspace-extra-secret-guard').check()
+  await page.getByTestId('workspace-extra-handoff').check()
+  await page.getByTestId('workspace-location-ssh').check()
+  await expect(page.getByTestId('workspace-extras')).toHaveCount(0)
+  await page.getByTestId('workspace-location-local').check()
+  await page.getByTestId('workspace-directory').fill(mkdtempSync(join(root, 'Proj-')))
+  await page.getByTestId('workspace-name').fill('Proj')
+  await page.getByTestId('workspace-submit').click()
+  await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
+
+  // The plugin folder a terminal of the workspace gets, and what is on in it.
+  const plugin = async (name: string): Promise<string> => {
+    const file = join(root, `extras-${name}`)
+    await workspaceItem(name).click()
+    await page.getByTestId('toolbar-new-shell').click()
+    await page.locator('.xterm-helper-textarea').first().focus()
+    await page.keyboard.type(`echo "$BIKUBE_EXTRAS" > '${file}'\n`)
+    await expect.poll(() => existsSync(file) && readFileSync(file, 'utf8')).toMatch(/.\n$/)
+    return readFileSync(file, 'utf8').trim()
+  }
+  const on = (dir: string): string[] =>
+    ['on', 'skills'].flatMap((d) => (existsSync(join(dir, d)) ? readdirSync(join(dir, d)) : []))
+  const proj = await plugin('Proj')
+  const other = await plugin('Other')
+  expect(on(proj)).toEqual(['secret-guard', 'handoff'])
+  expect(on(other)).toEqual([])
+
+  await workspaceItem('Proj').click()
+  await setupButton().click()
+  await expect(count('extras')).toHaveText('2')
+  await tab('Skills').click()
+  await expect(rowNames()).toHaveText(['bikube:handoff'])
+  await tab('Hooks').click()
+  const guard = panel().getByTestId('agent-setup-hook-command').filter({ hasText: 'secret-guard' })
+  await expect(guard).toHaveCount(1)
+  await tab('Extras').click()
+  await expect(page.getByTestId('agent-setup-extra-secret-guard')).toBeChecked()
+  await page.getByTestId('agent-setup-extra-secret-guard').uncheck()
+  await page.getByTestId('agent-setup-extra-online-write-guard').check()
+  await expect.poll(() => on(proj)).toEqual(['online-write-guard', 'handoff'])
+  expect(on(other)).toEqual([])
+  await tab('Hooks').click()
+  await expect(guard).toHaveCount(0)
+
+  // Edit shows the same switches, and all of it is kept across a restart.
+  await workspaceItem('Proj').click()
+  await page.getByTestId('workspace-edit').click()
+  await expect(page.getByTestId('workspace-extra-online-write-guard')).toBeChecked()
+  await page.getByTestId('workspace-extra-handoff').uncheck()
+  await page.getByTestId('workspace-submit').click()
+  await expect.poll(() => on(proj)).toEqual(['online-write-guard'])
+  await app!.close()
+  await launch()
+  await workspaceItem('Proj').click()
+  await setupButton().click()
+  await tab('Extras').click()
+  await expect(page.getByTestId('agent-setup-extra-online-write-guard')).toBeChecked()
+  await expect(page.getByTestId('agent-setup-extra-handoff')).not.toBeChecked()
+  expect(on(proj)).toEqual(['online-write-guard'])
+})
+
 test('AC10: Permissions lists each rule with its source, read-only', async () => {
   await openWith((folder) => {
     write(
@@ -1395,6 +1462,7 @@ test('#72 AC1–AC5, AC7: Sandbox shows the facts by precedence and the lists me
     'Stats',
     'Plugins',
     'MCP servers',
+    'Extras',
     'Skills',
     'Agents',
     'Commands',

@@ -61,7 +61,9 @@ if status is-interactive; and not set -q __bikube_integration
                 end
                 command claude $argv
             else if test -n "$BIKUBE_CLAUDE_SETTINGS"; and test -f "$BIKUBE_CLAUDE_SETTINGS"
-                command claude --settings $BIKUBE_CLAUDE_SETTINGS $argv
+                set -l extras
+                test -n "$BIKUBE_EXTRAS"; and set extras --plugin-dir $BIKUBE_EXTRAS
+                command claude --settings $BIKUBE_CLAUDE_SETTINGS $extras $argv
             else
                 command claude $argv
             end

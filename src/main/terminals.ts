@@ -55,7 +55,7 @@ export interface Terminals {
  * (#45 D3, D4), read at each spawn so a change applies to new terminals only.
  */
 export function registerTerminals(
-  shellEnv: (cardId: string) => Record<string, string>,
+  shellEnv: (cardId: string, workspaceId: unknown) => Record<string, string>,
   sessionSockets?: SessionSockets,
   shellSetting: () => string = () => '',
   claudeStatus: () => boolean = () => true,
@@ -123,7 +123,15 @@ export function registerTerminals(
 
   ipcMain.handle(
     IPC.spawn,
-    async (event, cols: unknown, rows: unknown, cwd: unknown, cardId: unknown, host: unknown) => {
+    async (
+      event,
+      cols: unknown,
+      rows: unknown,
+      cwd: unknown,
+      cardId: unknown,
+      host: unknown,
+      workspaceId: unknown
+    ) => {
       if (!fromMainFrame(event)) throw new Error('terminal:spawn rejected: untrusted sender')
       if (!isCardId(cardId)) return { ok: false, reason: SPAWN_REFUSAL.invalidCard }
       const owner = event.sender
@@ -167,7 +175,7 @@ export function registerTerminals(
             // Programs that start "your shell" (editors, agents) read `$SHELL`.
             env: local
               ? {
-                  ...shellEnv(cardId),
+                  ...shellEnv(cardId, workspaceId),
                   ...(shell && { SHELL: shell }),
                   // Read by the Claude Code session start hook (claude-hooks.ts).
                   BIKUBE_CLAUDE_STATUS: claudeStatus() ? '1' : '0',

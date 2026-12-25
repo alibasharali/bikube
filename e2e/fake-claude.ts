@@ -20,9 +20,9 @@ export const SETTINGS_ARGS = `--settings ${LOCAL_CLAUDE_SETTINGS}`
 export const REMOTE_SETTINGS_ARGS = String.raw`--settings /\S*/bikube\.[A-Za-z0-9]{8}/claude-settings\.json`
 
 const sessionIdLine = (id: string): string =>
-  `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${id}`
+  `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${id}`
 const resumeIdLine = (id: string): string =>
-  `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${id}`
+  `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${id}`
 
 /**
  * The line a Claude Code card types until it has a conversation: the session id fresh, resumed
@@ -44,9 +44,12 @@ export const claudeResumeLine = (id: string): string =>
 // and, once it read a line, its UserPromptSubmit hook, writing what that printed (what is new on
 // the message board, #85 AC5) to `$FAKE_CLAUDE_HOOK_LOG.prompt`.
 // With FAKE_CLAUDE_INPUT_LOG set it appends the line it read there (#81 AC10's `board send`).
+// The workspace's extras (`--plugin-dir`, a path of the test's own) are left out of what it logs.
 const FAKE_CLAUDE = `#!/bin/bash
-echo "$*" >> "$BIKUBE_CLAUDE_LOG"
-echo "fake-claude $*"
+args="$*"
+args=\${args/ --plugin-dir "$BIKUBE_EXTRAS"/}
+echo "$args" >> "$BIKUBE_CLAUDE_LOG"
+echo "fake-claude $args"
 if [ -n "$FAKE_CLAUDE_HOOK_LOG" ]; then
   settings= prev=
   for a in "$@"; do [ "$prev" = --settings ] && settings=$a; prev=$a; done

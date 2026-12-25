@@ -73,6 +73,16 @@ export type AgentSummaryRead =
   | { state: 'unchanged' }
   | { state: 'error'; reason: string }
 
+/** A subagent a session is running now, as the sidebar nests it under the session's row. */
+export interface RunningSubagent {
+  /** The tool use's id. */
+  id: string
+  /** Its type, else `Subagent`. */
+  name: string
+  description: string | null
+  startedAt: number | null
+}
+
 /**
  * `board reply`'s read of a Claude Code session's transcript (#81 D21): its last reply's text,
  * none (no transcript, or no assistant text in it yet), or a refused request (nothing read).

@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSetupSnapshot } from './agent-setup-snapshot'
 import { EXTRAS, readExtras, withExtra, withExtras } from './extras'
@@ -83,10 +83,13 @@ describe("a workspace's plugin folder", () => {
     expect(existsSync(dir('b'))).toBe(false)
   })
 
-  it('is named for a known workspace id only', () => {
+  it('takes any workspace id, one never stopping the others, and stays in its folder', () => {
     expect(store.shellVars(undefined)).toEqual({})
-    expect(store.shellVars('../x')).toEqual({})
-    expect(parseExtras({ '../x': [] })).toBeNull()
+    const odd = '../x y/é'
+    store.apply(parseExtras({ [odd]: ['secret-guard'], a: ['secret-guard'] })!)
+    expect(dirname(dir(odd))).toBe(join(root, 'extras'))
+    for (const id of [odd, 'a']) expect(guards(id, 'cat server.pem')).toContain('ask')
+    expect(parseExtras([])).toBeNull()
     expect(parseExtras({ a: ['handoff', '../y', 3] })).toEqual({ a: ['handoff'] })
   })
 })

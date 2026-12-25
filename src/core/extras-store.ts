@@ -1,6 +1,6 @@
 /**
  * Gives each workspace's Claude Code its extras (`extras.ts`): a Claude Code plugin folder per
- * workspace, `<userData>/extras/<workspace id>`, named by `BIKUBE_EXTRAS` in the workspace's local
+ * workspace, `<userData>/extras/<sha256 of the workspace id>`, named by `BIKUBE_EXTRAS` in the workspace's local
  * terminals and passed as `--plugin-dir`. The files are copies, since an AppImage's own folder is
  * gone once it quits.
  *
@@ -8,6 +8,7 @@
  * `on/<id>` file: switching a guard applies at once, in running sessions too. A skill's folder is
  * there only while it is on, which new sessions see.
  */
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -20,7 +21,9 @@ import {
 import { dirname, join } from 'node:path'
 import { EXTRA_HOOK_TIMEOUT, EXTRAS, readExtras, type HookExtra } from './extras'
 
-const WORKSPACE_ID = /^[\w-]{1,100}$/
+/** A workspace's folder name: the sha256 of its id, hex, so any id is a safe name. */
+const folderName = (workspaceId: string): string =>
+  createHash('sha256').update(workspaceId).digest('hex')
 
 /** Each workspace's extras that are on, by its id. */
 export type ExtrasByWorkspace = Record<string, string[]>
@@ -28,9 +31,7 @@ export type ExtrasByWorkspace = Record<string, string[]>
 /** What the renderer sent, or null when it isn't that. */
 export function parseExtras(value: unknown): ExtrasByWorkspace | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const entries = Object.entries(value)
-  if (!entries.every(([id]) => WORKSPACE_ID.test(id))) return null
-  return Object.fromEntries(entries.map(([id, ids]) => [id, readExtras(ids)]))
+  return Object.fromEntries(Object.entries(value).map(([id, ids]) => [id, readExtras(ids)]))
 }
 
 const hookExtras = EXTRAS.filter((extra): extra is HookExtra => extra.kind === 'hook')
@@ -71,20 +72,22 @@ export class ExtrasStore {
 
   /** What a local terminal of `workspaceId` gets; nothing for one of no known workspace. */
   shellVars(workspaceId: unknown): Record<string, string> {
-    return typeof workspaceId === 'string' && WORKSPACE_ID.test(workspaceId)
-      ? { BIKUBE_EXTRAS: join(this.root, workspaceId) }
+    return typeof workspaceId === 'string' && workspaceId !== ''
+      ? { BIKUBE_EXTRAS: join(this.root, folderName(workspaceId)) }
       : {}
   }
 
   /** Makes every workspace's plugin folder hold its extras, and removes other workspaces'. */
   apply(workspaces: ExtrasByWorkspace): void {
     mkdirSync(this.root, { recursive: true, mode: 0o700 })
+    const kept = new Set(Object.keys(workspaces).map(folderName))
     for (const name of readdirSync(this.root)) {
-      if (!Object.hasOwn(workspaces, name)) {
+      if (!kept.has(name)) {
         rmSync(join(this.root, name), { recursive: true, force: true })
       }
     }
-    for (const [id, on] of Object.entries(workspaces)) this.write(join(this.root, id), on)
+    for (const [id, on] of Object.entries(workspaces))
+      this.write(join(this.root, folderName(id)), on)
   }
 
   private write(dir: string, on: readonly string[]): void {

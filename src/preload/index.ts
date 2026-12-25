@@ -152,6 +152,9 @@ const api: BikubeApi = {
   editors: {
     installed: () => ipcRenderer.invoke(IPC.editorsInstalled)
   },
+  extras: {
+    apply: (workspaces) => ipcRenderer.invoke(IPC.extrasApply, workspaces)
+  },
   agentSetup: {
     read: (folder) => ipcRenderer.invoke(IPC.agentSetupRead, folder),
     claudeVersion: () => ipcRenderer.invoke(IPC.agentSetupClaudeVersion),
@@ -256,7 +259,8 @@ const api: BikubeApi = {
     sessionReply: (sessionId) => ipcRenderer.invoke(IPC.agentTabSessionReply, sessionId),
     turns: (sessionId, last) => ipcRenderer.invoke(IPC.agentTabTurns, sessionId, last),
     fileEdits: (folder, sessionId, path) =>
-      ipcRenderer.invoke(IPC.agentTabFileEdits, folder, sessionId, path)
+      ipcRenderer.invoke(IPC.agentTabFileEdits, folder, sessionId, path),
+    subagents: (sessionId) => ipcRenderer.invoke(IPC.agentTabSubagents, sessionId)
   },
   update: {
     state: () => ipcRenderer.invoke(IPC.updateState),
@@ -308,8 +312,8 @@ const api: BikubeApi = {
     suspend: (suspended) => ipcRenderer.send(IPC.globalShortcutSuspend, suspended)
   },
   terminal: {
-    spawn: (cols, rows, cwd, cardId, host = null) =>
-      ipcRenderer.invoke(IPC.spawn, cols, rows, cwd, cardId, host),
+    spawn: (cols, rows, cwd, cardId, host = null, workspaceId) =>
+      ipcRenderer.invoke(IPC.spawn, cols, rows, cwd, cardId, host, workspaceId),
     write: (id, data) => ipcRenderer.send(IPC.write, id, data),
     resize: (id, cols, rows) => ipcRenderer.send(IPC.resize, id, cols, rows),
     kill: (id) => ipcRenderer.send(IPC.kill, id),

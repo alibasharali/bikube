@@ -9,6 +9,7 @@ export type AgentSetupSectionId =
   | 'stats'
   | 'plugins'
   | 'mcp'
+  | 'extras'
   | 'skills'
   | 'agents'
   | 'commands'
@@ -31,6 +32,7 @@ const HINTS: Record<AgentSetupSectionId, string> = {
   stats: "This workspace's Claude Code sessions over the last 30 days",
   plugins: 'Installed plugins, turned on or off for this workspace',
   mcp: 'Servers Claude Code can connect to, never started from here',
+  extras: 'Hooks and skills that ship with Bikube, turned on or off for this workspace',
   skills: 'Skills Claude Code can load when a task calls for one',
   agents: 'Subagents Claude Code can hand work to',
   commands: 'Slash commands typed at the prompt',
@@ -50,7 +52,7 @@ const section = (id: AgentSetupSectionId, label: string): AgentSetupSection => (
 /** The four groups, separated by a rule in the list (a gap in the narrow strip). */
 export const AGENT_SETUP_GROUPS: readonly (readonly AgentSetupSection[])[] = [
   [section('overview', 'Overview'), section('status', 'Status'), section('stats', 'Stats')],
-  [section('plugins', 'Plugins'), section('mcp', 'MCP servers')],
+  [section('plugins', 'Plugins'), section('mcp', 'MCP servers'), section('extras', 'Extras')],
   [
     section('skills', 'Skills'),
     section('agents', 'Agents'),

@@ -118,6 +118,7 @@ export function toSyncBoard(state: WorkspaceState, home: string): SyncBoard {
       ...(w.sort !== undefined && { sort: w.sort }),
       // And whether its message board is on (#85 D19); the messages sync on their own (D15).
       ...(w.messageBoard && { messageBoard: true as const }),
+      ...(w.extras && { extras: [...w.extras] }),
       // The Orchestrator's conversation travels as a local card's does (#81 D8): its session id,
       // with nothing started, which stays each machine's.
       ...(w.orchestrator && {

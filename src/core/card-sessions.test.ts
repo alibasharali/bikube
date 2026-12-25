@@ -282,7 +282,7 @@ describe('CardSessions', () => {
     expect(api.writes).toEqual([
       [
         's1',
-        `${CLEAR}claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${UUID} || claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${UUID}\r`
+        `${CLEAR}claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${UUID} || claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${UUID}\r`
       ],
       ['s1', 'x'],
       ['s1', 'y']
@@ -299,8 +299,8 @@ describe('CardSessions', () => {
     expect(api.writes).toEqual([
       [
         's1',
-        `${CLEAR}claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${UUID} || ` +
-          `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${UUID}\r`
+        `${CLEAR}claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${UUID} || ` +
+          `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${UUID}\r`
       ]
     ])
     expect(claudeStarted).not.toHaveBeenCalled()

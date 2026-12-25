@@ -17,6 +17,8 @@ export const SHELL_STARTUP: StartupCommand = { kind: 'shell' }
 /** The card fields a start depends on. */
 export interface StartupState {
   startup: StartupCommand
+  /** An SSH card's host: its Claude Code gets no extras, which are on this machine. */
+  host?: string
   /** UUID v4 given at creation and kept for the card's whole life (#5 D4). */
   agentSessionId: string
   /** True once `claude --session-id` was typed for this card (#5 D5). */
@@ -116,7 +118,8 @@ export function checkCardStartup(startup: StartupCommand): Result<StartupCommand
  * The line to type into a freshly started shell, without the trailing Enter (`\r`, #5 D3),
  * or null when nothing is typed (Shell, or Claude Code with an agent session id that is not a
  * UUID, since the id is typed unquoted). Claude Code gets Bikube's hooks with
- * `--settings "$BIKUBE_CLAUDE_SETTINGS"` (#31 D14), a variable every card's shell has. An agent preset types its plain command until the card
+ * `--settings "$BIKUBE_CLAUDE_SETTINGS"` (#31 D14), a variable every card's shell has, and
+ * locally the workspace's extras with `--plugin-dir`. An agent preset types its plain command until the card
  * has started it, then `<resume> || <plain>` (#21 D2). Writing a first-start line is what the
  * caller then records (`firstStart`). A fresh agent start (Claude Code's `--session-id` branch
  * before `claudeStarted`, a preset's plain command) of a card with a description also passes
@@ -129,7 +132,8 @@ export function startLine(card: StartupState): string | null {
     case 'claude': {
       const id = card.agentSessionId
       if (!UUID.test(id)) return null
-      const claude = `claude --settings "$BIKUBE_CLAUDE_SETTINGS"`
+      const extras = card.host === undefined ? ' --plugin-dir "$BIKUBE_EXTRAS"' : ''
+      const claude = `claude --settings "$BIKUBE_CLAUDE_SETTINGS"${extras}`
       const fresh = freshPrompt(card)
       const prompt = fresh === null ? '' : ` ${fresh}`
       // Started once its hooks reported a conversation (`board session`): resume it, or start that

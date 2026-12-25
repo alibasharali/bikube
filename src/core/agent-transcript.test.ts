@@ -19,6 +19,7 @@ import {
   outputFilePath,
   outputsOnDisk,
   readAgentSummary,
+  readRunningSubagents,
   readSessionSummary,
   transcriptPath,
   type OutputFs,
@@ -495,5 +496,53 @@ describe("the summary's files checked on disk (#79 D9)", () => {
     const read = await tailer.read(transcriptPath(home, folder, SESSION), undefined, home)
     expect(outputsOf(read)).toEqual(names)
     expect(most).toBe(8)
+  })
+})
+
+describe('readRunningSubagents', () => {
+  const use = (id: string, description: string): string =>
+    JSON.stringify({
+      type: 'assistant',
+      timestamp: '2026-12-23T10:00:00.000Z',
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id, name: 'Agent', input: { subagent_type: 'Explore', description } }
+        ]
+      }
+    }) + '\n'
+  const result = (id: string): string =>
+    JSON.stringify({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] }
+    }) + '\n'
+  const read = (id: unknown = SESSION): ReturnType<typeof readRunningSubagents> =>
+    readRunningSubagents(id, { home, tailer: new TranscriptTailer(), found: new Map() })
+
+  it('lists the running subagents only, in the order they were launched', async () => {
+    const path = writeTranscript()
+    writeFileSync(path, use('a', 'First') + use('b', 'Second') + use('c', 'Third') + result('b'))
+    const folder = join(path.replace(/\.jsonl$/, ''), 'subagents')
+    expect(await read()).toEqual([])
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'agent-1.jsonl'), '')
+    expect((await read()).map((s) => [s.id, s.name, s.description])).toEqual([
+      ['a', 'Explore', 'First'],
+      ['c', 'Explore', 'Third']
+    ])
+  })
+
+  it('reads nothing for an id that is no UUID, and finds a transcript that moved', async () => {
+    expect(await read('../x')).toEqual([])
+    expect(await read()).toEqual([])
+    const path = writeTranscript()
+    writeFileSync(path, use('a', 'First'))
+    const folder = join(path.replace(/\.jsonl$/, ''), 'subagents')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'agent-1.jsonl'), '')
+    const found = new Map([[SESSION, join(home, 'gone.jsonl')]])
+    const tailer = new TranscriptTailer()
+    expect(await readRunningSubagents(SESSION, { home, tailer, found })).toHaveLength(1)
+    expect(found.get(SESSION)).toBe(path)
   })
 })

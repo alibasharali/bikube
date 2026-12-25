@@ -4,8 +4,13 @@ import { readFileEdits } from '../core/agent-edits'
 import { readLastReply, readSessionReply } from '../core/agent-reply'
 import { readTurns, type TurnsRead } from '../core/agent-turns'
 import { readTurnEnded } from '../core/agent-turn'
-import type { AgentSummaryRead, ReplyRead } from '../core/agent-tab'
-import { TranscriptTailer, readAgentSummary, readSessionSummary } from '../core/agent-transcript'
+import type { AgentSummaryRead, ReplyRead, RunningSubagent } from '../core/agent-tab'
+import {
+  TranscriptTailer,
+  readAgentSummary,
+  readRunningSubagents,
+  readSessionSummary
+} from '../core/agent-transcript'
 import type { OpenResult } from '../core/open-result'
 import { IPC } from '../shared/api'
 import { userHome } from './home'
@@ -57,6 +62,12 @@ export function registerAgentTab(): void {
       return readSessionSummary({ sessionId, since }, { home: userHome(), tailer, listed })
     }
   )
+  // The sidebar's subagent rows: main only reads the session's transcripts.
+  const found = new Map<string, string>()
+  ipcMain.handle(IPC.agentTabSubagents, (event, sessionId: unknown): Promise<RunningSubagent[]> => {
+    fromMainFrame(event, IPC.agentTabSubagents)
+    return readRunningSubagents(sessionId, { home: userHome(), tailer, found })
+  })
   // `board reply` (#81 D21): the renderer names the card's folder and session, main only reads.
   ipcMain.handle(
     IPC.agentTabReply,

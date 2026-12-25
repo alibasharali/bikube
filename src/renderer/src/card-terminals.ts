@@ -56,7 +56,12 @@ import {
   type ShellCommand
 } from '../../core/shell-marks'
 import { isSoftwareRenderer } from '../../core/webgl-support'
-import { hasOrchestrator, isOrchestratorId, orchestratorId } from '../../core/orchestrator'
+import {
+  findTerminalCard,
+  hasOrchestrator,
+  isOrchestratorId,
+  orchestratorId
+} from '../../core/orchestrator'
 import { CLAUDE_STARTUP } from '../../core/startup-command'
 import { orchestratorStartedWith } from './orchestrator-starts'
 import { ringBell } from './bell'
@@ -475,6 +480,11 @@ export class XtermScreen implements CardScreen {
    */
   paste(text: string): void {
     this.term.input(pasteData(text, this.term.modes.bracketedPasteMode))
+  }
+
+  /** The program takes mouse clicks. */
+  takesMouse(): boolean {
+    return this.term.modes.mouseTrackingMode !== 'none'
   }
 
   /** Types `data` into the shell as keys typed here would be (`board send`'s Enter). */
@@ -994,9 +1004,18 @@ const claudeCodeMainPanes = new ClaudeCodeTerminals()
 let registry: CardSessions<XtermScreen> | undefined
 let paneRegistry: CardPanes<XtermScreen> | undefined
 
+/** The workspace a card, shell or Orchestrator is in. */
+const workspaceOf = (cardId: string): string | undefined =>
+  workspaceStore.getState().workspaces.find((w) => findTerminalCard(w, cardId))?.id
+
 /** The one router of terminal events, shared by cards' own terminals and their extra panes. */
 function sessionRouter(): SessionRouter {
-  router ??= new SessionRouter(window.bikube.terminal)
+  const { terminal } = window.bikube
+  router ??= new SessionRouter({
+    ...terminal,
+    spawn: (cols, rows, cwd, cardId, host) =>
+      terminal.spawn(cols, rows, cwd, cardId, host, workspaceOf(cardId))
+  })
   return router
 }
 
@@ -1173,6 +1192,10 @@ export function useClaudeCodeTerminals(): ReadonlySet<string> {
     () => claudeCodeMainPanes.snapshot()
   )
 }
+
+/** The ids `useClaudeCodeTerminals` gives, and a listener for their changes. */
+export const claudeCodeTerminals: Pick<ClaudeCodeTerminals, 'snapshot' | 'subscribe'> =
+  claudeCodeMainPanes
 
 /** The card's panes and which is focused (#11 D2, D3), re-rendering when they change. */
 export function usePaneLayout(cardId: string): PaneLayout {

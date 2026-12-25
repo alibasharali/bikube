@@ -22,6 +22,9 @@ extraResources:
   # plugin folder.
   - from: resources/archify
     to: archify
+  # The hooks and skills a workspace can switch on for its Claude Code (src/core/extras.ts).
+  - from: resources/extras
+    to: extras
   # Licences of the bundled themes and symbols font.
   - from: THIRD_PARTY_NOTICES
     to: THIRD_PARTY_NOTICES

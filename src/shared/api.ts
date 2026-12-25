@@ -8,7 +8,7 @@ import type { TurnsRead } from '../core/agent-turns-types'
 import type { ClaudeVersion } from '../core/claude-version'
 import type { ClaudeRetention, ConversationPrepare } from '../core/claude-retention-types'
 import type { ClaudeStatsRead } from '../core/claude-stats-types'
-import type { AgentSummaryRead, ReplyRead } from '../core/agent-tab'
+import type { AgentSummaryRead, ReplyRead, RunningSubagent } from '../core/agent-tab'
 import type { AppThemeId } from '../core/app-themes'
 import type { BoardCommand } from '../core/board-args'
 import type { BoardReply } from '../core/board-protocol'
@@ -132,6 +132,7 @@ export const IPC = {
   agentSetupRead: 'agentSetup:read',
   agentSetupClaudeVersion: 'agentSetup:claudeVersion',
   agentSetupSwitch: 'agentSetup:switch',
+  extrasApply: 'extras:apply',
   agentSetupConfig: 'agentSetup:config',
   agentSetupOpen: 'agentSetup:open',
   agentSetupReveal: 'agentSetup:reveal',
@@ -184,6 +185,7 @@ export const IPC = {
   agentTabSessionReply: 'agentTab:sessionReply',
   agentTabTurns: 'agentTab:turns',
   agentTabFileEdits: 'agentTab:fileEdits',
+  agentTabSubagents: 'agentTab:subagents',
   claudeRetentionRead: 'claudeRetention:read',
   claudeRetentionSet: 'claudeRetention:set',
   transcriptsBackup: 'transcripts:backup',
@@ -228,7 +230,9 @@ export interface TerminalApi {
     rows: number,
     cwd: string,
     cardId: string,
-    host?: string | null
+    host?: string | null,
+    /** The card's workspace, whose extras its Claude Code gets. */
+    workspaceId?: string
   ): Promise<SpawnResult>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
@@ -527,6 +531,8 @@ export interface AgentTabApi {
    * when refused or unreadable.
    */
   fileEdits(folder: string | null, sessionId: string, path: string): Promise<string[]>
+  /** The subagents the session is running now, oldest first, its transcript found by id alone. */
+  subagents(sessionId: string): Promise<RunningSubagent[]>
 }
 
 /** Claude Code's conversation retention in the user's `~/.claude/settings.json` (#80 D2–D5). */
@@ -746,6 +752,14 @@ export interface AgentSetupApi {
   stats(folder: string, extra: string[]): Promise<ClaudeStatsRead>
 }
 
+export interface ExtrasApi {
+  /**
+   * Gives each workspace's Claude Code its extras, by workspace id: every workspace is named, others'
+   * are removed. Answers with why it couldn't, or null.
+   */
+  apply(workspaces: Record<string, string[]>): Promise<string | null>
+}
+
 export interface AgentsApi {
   /**
    * The agents whose CLI the user's login shell finds (`claude`, `codex`, `gemini`, `opencode`, `pi`),
@@ -903,6 +917,7 @@ export interface BikubeApi {
   agents: AgentsApi
   editors: EditorsApi
   agentSetup: AgentSetupApi
+  extras: ExtrasApi
   editor: EditorApi
   drafts: DraftsApi
   messages: MessagesApi

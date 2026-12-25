@@ -113,15 +113,17 @@ describe("the Orchestrator's start line (#81 D8, D15, AC3, AC5)", () => {
   it('runs Claude Code with its session id, no prompt', () => {
     const card = orchestratorCard(workspace({ orchestrator: stored }))!
     expect(startLine(card)).toBe(
-      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --session-id ${UUID} || ` +
-        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume ${UUID}`
+      `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --session-id ${UUID} || ` +
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume ${UUID}`
     )
   })
 
   it('resumes Claude Code once started', () => {
     const card = orchestratorCard(workspace({ orchestrator: { ...stored, claudeStarted: true } }))!
     expect(
-      startLine(card)?.startsWith(`claude --settings "$BIKUBE_CLAUDE_SETTINGS" --resume`)
+      startLine(card)?.startsWith(
+        `claude --settings "$BIKUBE_CLAUDE_SETTINGS" --plugin-dir "$BIKUBE_EXTRAS" --resume`
+      )
     ).toBe(true)
   })
 

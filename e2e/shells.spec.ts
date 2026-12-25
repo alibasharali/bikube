@@ -373,6 +373,33 @@ test('a trigger runs its command in the background and shows done or failed; a c
   await expect(status).toHaveAttribute('data-status', 'idle')
 })
 
+test('board shell create saves shells in the Shells tab, kept across a restart', async () => {
+  await page.getByTestId('toolbar-new-shell').click()
+  await typeInOpen("board shell create 'Dev server' 'echo dev'; echo \"rc=$?\"")
+  await expect.poll(lines).toContain('rc=0')
+  await expect(shell('Dev server')).toHaveCount(1)
+  expect(await running('Dev server')).toBe('false')
+
+  // A trigger started at once runs in the background: no sidebar row, and the view stays.
+  await typeInOpen("board shell create --trigger --start Tests 'echo tested; false'")
+  await expect(shell('Tests').getByTestId('trigger-status')).toHaveAttribute(
+    'data-status',
+    'failed'
+  )
+  await expect(treeTerminal('Tests')).toHaveCount(0)
+  await expect(treeTerminal('Terminal 1')).toHaveCount(1)
+
+  await typeInOpen('board shell create tests ls; echo "again=$?"')
+  await expect.poll(lines).toContain('again=1')
+  await expect(page.getByTestId('shell')).toHaveCount(2)
+
+  await app!.close()
+  ;({ app, page } = await launchApp({ dataDir }))
+  await showShells(page)
+  await expect(shell('Dev server')).toHaveCount(1)
+  await expect(shell('Tests')).toHaveCount(1)
+})
+
 test('Close pane in a shell asks to close it on the first press', async () => {
   await newShell('Dev', 'echo dev-$((40+2))')
   await shell('Dev').getByTestId('shell-open').click()

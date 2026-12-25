@@ -76,6 +76,10 @@ export const LOCAL_CLAUDE_INSTRUCTION =
   `user (a dev server), and --button-board '<label>' '<board command>' runs a board command in ` +
   `Bikube itself, for example --button-board 'Create the card' "create Todo 'Fix the flaky test'" ` +
   'or open, close or move with a card id. ' +
+  'When the user asks for a shell in the Shells tab, or for a command kept there to run again (a ' +
+  `dev server, the tests), run "$BIKUBE_BIN/board" shell create '<name>' '<command>', adding ` +
+  '--trigger for a command that ends and --start to also start it now; ' +
+  '"$BIKUBE_BIN/board" shell list shows the ones there. ' +
   'When the user asks for something to happen on a schedule or unattended (every morning, ' +
   'every hour), make a Bikube workflow: bikube workflow create --schedule ' +
   `'<minute hour day month weekday>' '<name>' '<prompt for the agent of each run>' (for example ` +

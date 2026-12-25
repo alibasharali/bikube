@@ -1568,6 +1568,75 @@ describe('board start, open and terminal (#81 D17, D22)', () => {
     expect(opens).toEqual([`alpha/${shell.id}`])
   })
 
+  it("saves a shell in the caller's own workspace, started only with --start", async () => {
+    const store = orchestratorStore()
+    const { ask, starts, opens } = asker(store)
+    const caller = store.getState().workspaces[0]
+    const create = { command: 'shell', action: 'create' } as const
+    const reply = await ask({ ...create, name: ' Dev\nserver ', line: 'npm run dev' })
+    const shell = store.getState().workspaces[0].shells[0]
+    expect(shell).toEqual({
+      id: shell.id,
+      name: 'Dev server',
+      command: 'npm run dev',
+      autostart: false,
+      type: 'shell'
+    })
+    expect(caller.id).toBe('alpha')
+    expect(reply).toEqual({ ok: true, output: `Dev server ${shell.id}\n` })
+    expect(starts).toEqual([])
+    await ask({
+      ...create,
+      name: 'Tests',
+      line: 'npm test',
+      trigger: true,
+      autostart: true,
+      start: true,
+      workspace: 'beta'
+    })
+    const tests = store.getState().workspaces[1].shells[0]
+    expect(tests).toMatchObject({ name: 'Tests', type: 'trigger', autostart: true })
+    expect(starts).toEqual([`beta/${tests.id}`])
+    expect(opens).toEqual([])
+  })
+
+  it('refuses a shell whose name is taken or whose fields are wrong, saving nothing', async () => {
+    const store = orchestratorStore()
+    const { ask } = asker(store)
+    const create = { command: 'shell', action: 'create' } as const
+    await ask({ ...create, name: 'Dev' })
+    const { id } = store.getState().workspaces[0].shells[0]
+    const refused = async (command: object, error: string): Promise<void> =>
+      expect(await ask({ ...create, name: 'Other', ...command })).toEqual({ ok: false, error })
+    await refused({ name: 'dev' }, `board: a shell is already named "Dev" (${id})`)
+    await refused({ name: ' ' }, 'board: Name is required')
+    await refused({ line: 'a\nb' }, 'board: Command must be one line')
+    await refused({ trigger: true }, 'board: A trigger needs a command')
+    expect(store.getState().workspaces[0].shells).toHaveLength(1)
+  })
+
+  it('lists saved shells, never a temporary terminal', async () => {
+    const store = orchestratorStore()
+    const { ask } = asker(store)
+    const list = { command: 'shell', action: 'list' } as const
+    expect(await ask({ ...list, format: 'text' })).toEqual({ ok: true, output: '' })
+    await ask({
+      command: 'shell',
+      action: 'create',
+      name: 'Tests',
+      line: 'npm test',
+      trigger: true
+    })
+    await ask({ command: 'terminal', line: 'ls', workspace: 'alpha' })
+    const { id } = store.getState().workspaces[0].shells[0]
+    const text = (await ask({ ...list, format: 'text' })) as { output: string }
+    expect(text.output).toMatch(new RegExp(`^${id}  Tests  trigger, \\w+  npm test\n$`))
+    const json = (await ask({ ...list, format: 'json' })) as { output: string }
+    expect(JSON.parse(json.output)).toMatchObject([
+      { id, name: 'Tests', type: 'trigger', command: 'npm test', autostart: false }
+    ])
+  })
+
   it('refuses a command on two lines, and a terminal that fails to start', async () => {
     const store = orchestratorStore()
     expect(await asker(store).ask({ command: 'terminal', line: 'a\nb' })).toEqual({

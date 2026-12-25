@@ -59,6 +59,7 @@ test('AC4: the unpacked app has an executable board wrapper and the unpacked CLI
 })
 
 test('#31 AC12: the Claude settings file and its instruction ship beside board, outside the asar', () => {
+  expect(existsSync(join(resources, 'extras', 'hooks', 'secret-guard.py'))).toBe(true)
   const settings = readFileSync(join(resources, 'bin', 'claude-settings.json'), 'utf8')
   // The local file: the hooks and the status line that reads the usage limits.
   expect(settings).toBe(localClaudeSettings())

@@ -62,6 +62,8 @@ describe("the orchestrator's guide (#81 D12, D13)", () => {
       'board reply ',
       'board terminal ',
       'board terminal --show ',
+      'board shell list',
+      'board shell create ',
       'board palette list',
       'board palette run ',
       'board post --kind plan ',

@@ -142,6 +142,19 @@ function commandOf(request: BoardRequest): BoardCommand {
         ...where,
         ...(request.show && { show: true })
       }
+    case 'shell':
+      return request.action === 'list'
+        ? { command: 'shell', action: 'list', format: request.format, ...where }
+        : {
+            command: 'shell',
+            action: 'create',
+            name: request.name,
+            ...(request.line !== undefined && { line: request.line }),
+            ...where,
+            ...(request.trigger && { trigger: true as const }),
+            ...(request.autostart && { autostart: true as const }),
+            ...(request.start && { start: true as const })
+          }
     case 'palette':
       return request.action === 'run'
         ? { command: 'palette', action: 'run', label: request.label }

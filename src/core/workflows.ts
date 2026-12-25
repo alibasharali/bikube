@@ -287,7 +287,7 @@ export function workflowStartLine(
     if (!UUID.test(sessionId)) return null
     const skip = workflow.skipPermissions ? ' --dangerously-skip-permissions' : ''
     const settings = system?.settings ?? '"$BIKUBE_CLAUDE_SETTINGS"'
-    const extra = system ? ` ${system.args}` : ''
+    const extra = system ? ` ${system.args}` : ' --plugin-dir "$BIKUBE_EXTRAS"'
     return `claude --settings ${settings}${extra} --session-id ${sessionId}${skip} ${prompt}`
   }
   const { plain, promptFlag } = AGENT_PRESETS[workflow.agent]

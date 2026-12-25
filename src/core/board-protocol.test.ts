@@ -443,6 +443,18 @@ describe('requests that drive the board and the app (#81 D13, D17–D23)', () =>
       { command: 'screen', card: 'X', lines: 200 },
       { command: 'terminal', line: 'printf ready' },
       { command: 'terminal', line: 'exec sleep 60', workspace: 'B', show: true },
+      { command: 'shell', action: 'list', format: 'json', workspace: 'B' },
+      { command: 'shell', action: 'create', name: 'Dev' },
+      {
+        command: 'shell',
+        action: 'create',
+        name: 'Tests',
+        line: 'npm test',
+        workspace: 'B',
+        trigger: true,
+        autostart: true,
+        start: true
+      },
       { command: 'palette', action: 'list' },
       { command: 'palette', action: 'run', label: 'Agent setup' }
     ]
@@ -463,6 +475,11 @@ describe('requests that drive the board and the app (#81 D13, D17–D23)', () =>
       { command: 'wait', card: 'X', timeout: '5' },
       { command: 'terminal', line: 'x', show: false },
       { command: 'terminal', line: 'x', show: 'yes' },
+      { command: 'shell', action: 'list' },
+      { command: 'shell', action: 'list', format: 'text', name: 'x' },
+      { command: 'shell', action: 'create' },
+      { command: 'shell', action: 'create', name: 'x', start: 'yes' },
+      { command: 'shell', action: 'delete', name: 'x' },
       { command: 'palette', action: 'go' },
       { command: 'palette', action: 'list', label: 'x' },
       { command: 'palette', action: 'run' },
@@ -510,7 +527,8 @@ describe('per-command answer timeouts (#81 D17, D20)', () => {
     for (const command of [
       { command: 'start', card: 'x' },
       { command: 'open', card: 'x' },
-      { command: 'terminal', line: 'ls' }
+      { command: 'terminal', line: 'ls' },
+      { command: 'shell', action: 'create', name: 'x', start: true }
     ] as const) {
       expect(answerTimeoutMs(command)).toBe(65_000)
       expect(relayTimeoutMs(command)).toBeGreaterThan(START_WAIT_MS)

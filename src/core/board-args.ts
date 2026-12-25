@@ -48,6 +48,8 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
        board turns <card> [--last <n>]
        board screen <card> [--lines <n>]
        board terminal [--show] <command>
+       board shell list [--json]
+       board shell create [--trigger] [--autostart] [--start] <name> [<command>]
        board palette list
        board palette run <label>
        board post [--kind plan|progress|done|warning] [--file <path>]... <text>|-
@@ -70,7 +72,7 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   --workspace <w>
                on list, create, rename, move, status, description and describe: the workspace
                (its id, or its name in any case) whose card and column titles to use; this
-               card's workspace when left out; on start, open, close, turns, screen and
+               card's workspace when left out, as for shell; on start, open, close, turns, screen and
                terminal: the workspace, the one shown when left out
   --agent <agent>
                claude, codex, gemini, opencode or pi; this card's agent when left out
@@ -103,6 +105,14 @@ export const BOARD_USAGE = `usage: board workspaces [--json]
   screen       prints the last lines a running card or terminal shows, scrollback included
                (default 50, at most 2000): any agent, a shell or a dev server
   terminal     opens a new terminal running <command> (--show also shows it)
+  shell        the workspace's saved shells, listed in the side panel's Shells tab and kept
+               until the user deletes them
+    list       every saved shell: id, name, type, state and command
+    create     a new one, not started; prints its name and id. <command> is one line typed
+               each time it starts, in the workspace's folder; without it, a plain shell.
+               --trigger makes it run in the background and end with its command, showing done
+               or failed (tests, a build). --autostart starts it whenever Bikube opens the
+               workspace. --start also starts it now, in the background
   palette      lists the command palette's rows, or runs one by its label
   post         posts to this workspace's message board (- reads stdin) and prints its id;
                --kind progress when left out; --file for each file it is about (at most 50)
@@ -211,6 +221,20 @@ export type BoardCommand =
   | { command: 'screen'; card: string; lines?: number; workspace?: string }
   /** A new temporary terminal typing `line` (#81 D22), shown with `show`. */
   | { command: 'terminal'; line: string; workspace?: string; show?: true }
+  /** Lists the workspace's saved shells, the ones in the Shells tab. */
+  | { command: 'shell'; action: 'list'; format: ListFormat; workspace?: string }
+  /** Adds a saved shell, checked by `checkShell`, started in the background with `start`. */
+  | {
+      command: 'shell'
+      action: 'create'
+      name: string
+      /** Typed at each start; absent for a plain shell. */
+      line?: string
+      workspace?: string
+      trigger?: true
+      autostart?: true
+      start?: true
+    }
   /** Lists the palette's rows, or runs the one labelled `label` (#81 D23). */
   | { command: 'palette'; action: 'list' }
   | { command: 'palette'; action: 'run'; label: string }
@@ -363,7 +387,8 @@ const TAKES_WORKSPACE = new Set([
   'close',
   'turns',
   'screen',
-  'terminal'
+  'terminal',
+  'shell'
 ])
 
 interface Options {
@@ -377,6 +402,9 @@ interface Options {
   json?: true
   worktree?: true
   show?: true
+  trigger?: true
+  autostart?: true
+  start?: true
   kind?: string
   schedule?: string
   catchUp?: true
@@ -416,7 +444,11 @@ function splitOptions(
   if (name === 'post') valued['--kind'] = 'kind'
   if (name === 'notify') valued['--tone'] = 'tone'
   const takesJson =
-    name === 'list' || name === 'workspaces' || name === 'messages' || name === 'workflow'
+    name === 'list' ||
+    name === 'workspaces' ||
+    name === 'messages' ||
+    name === 'workflow' ||
+    name === 'shell'
   // `board messages`' flags (#85 D7, D8).
   // `--guide` is hidden: the SessionStart hook's (#85 D21), not in the usage text.
   const flags: Record<string, 'all' | 'allTime' | 'new' | 'guide'> =
@@ -481,6 +513,12 @@ function splitOptions(
       options.show = true
       continue
     }
+    if (name === 'shell' && arg in SHELL_FLAGS) {
+      const key = SHELL_FLAGS[arg]
+      if (options[key]) return null
+      options[key] = true
+      continue
+    }
     // An option of another command, or one `board` doesn't know: a wrong shape.
     if (KNOWN_OPTIONS.has(arg)) return null
     operands.push(arg)
@@ -499,6 +537,9 @@ const KNOWN_OPTIONS = new Set([
   '--last',
   '--lines',
   '--show',
+  '--trigger',
+  '--autostart',
+  '--start',
   '--kind',
   '--file',
   '--all',
@@ -518,6 +559,13 @@ const KNOWN_OPTIONS = new Set([
 const WORKFLOW_FLAGS: Record<string, 'catchUp' | 'disabled'> = {
   '--catch-up': 'catchUp',
   '--disabled': 'disabled'
+}
+
+/** `board shell create`'s flags. */
+const SHELL_FLAGS: Record<string, 'trigger' | 'autostart' | 'start'> = {
+  '--trigger': 'trigger',
+  '--autostart': 'autostart',
+  '--start': 'start'
 }
 
 /** `board notify`'s button options and how each one's button runs. */
@@ -575,6 +623,7 @@ export function parseBoardArgs(argv: readonly string[]): BoardArgs {
     }
   }
   if (name === 'workflow') return parseWorkflowArgs(operands, options, format)
+  if (name === 'shell') return parseShellArgs(operands, options, format)
   if (name === 'architecture') {
     if (operands.length === 1 && operands[0] === 'publish') {
       return { kind: 'command', command: { command: 'architecture', action: 'publish' } }
@@ -703,6 +752,35 @@ function parseWorkflowArgs(
     }
     default:
       return USAGE
+  }
+}
+
+/** `board shell list|create`: `list` takes `--json`, `create` its flags and an optional command. */
+function parseShellArgs(
+  operands: readonly string[],
+  options: Options,
+  format: ListFormat
+): BoardArgs {
+  const [action, name, line] = operands
+  const { trigger, autostart, start, json } = options
+  const command = 'shell' as const
+  const where = options.workspace !== undefined ? { workspace: options.workspace } : {}
+  if (action === 'list' && operands.length === 1 && !trigger && !autostart && !start) {
+    return { kind: 'command', command: { command, action, format, ...where } }
+  }
+  if (action !== 'create' || operands.length < 2 || operands.length > 3 || json) return USAGE
+  return {
+    kind: 'command',
+    command: {
+      command,
+      action,
+      name,
+      ...(line !== undefined && { line }),
+      ...where,
+      ...(trigger && { trigger }),
+      ...(autostart && { autostart }),
+      ...(start && { start })
+    }
   }
 }
 

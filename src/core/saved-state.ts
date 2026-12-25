@@ -2,6 +2,7 @@
  * The saved-state file format (#8 D2, D3, D4). Plain TS: no Electron or Node imports, so main
  * and the renderer can both use it. The file holds `{ "version": 1, "state": WorkspaceState }`.
  */
+import { readExtras } from './extras'
 import { isAgentKind, type AgentKind } from './agent-presets'
 import { readAutoMove } from './auto-move'
 import { cleanAgentStatus } from './board-commands'
@@ -148,6 +149,7 @@ function readWorkspace(raw: unknown): Workspace | string {
     ...(raw.sort === 'recent' && { sort: 'recent' as const }),
     // Missing, as in files from before #85, is off; so is anything but true (D19).
     ...(raw.messageBoard === true && { messageBoard: true as const }),
+    ...(readExtras(raw.extras).length > 0 && { extras: readExtras(raw.extras) }),
     // Missing until its first start; a bad one is dropped, as if it had none (#81 D8).
     ...readOrchestrator(raw.orchestrator)
   }

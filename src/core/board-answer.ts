@@ -233,6 +233,7 @@ type DrivingCommand = Extract<
       | 'turns'
       | 'screen'
       | 'terminal'
+      | 'shell'
       | 'palette'
   }
 >
@@ -248,6 +249,7 @@ const DRIVING: ReadonlySet<BoardCommand['command']> = new Set([
   'turns',
   'screen',
   'terminal',
+  'shell',
   'palette'
 ])
 
@@ -317,7 +319,16 @@ type AwaitedCommand = Extract<
   BoardCommand,
   {
     command:
-      'start' | 'open' | 'close' | 'terminal' | 'send' | 'wait' | 'reply' | 'turns' | 'screen'
+      | 'start'
+      | 'open'
+      | 'close'
+      | 'terminal'
+      | 'shell'
+      | 'send'
+      | 'wait'
+      | 'reply'
+      | 'turns'
+      | 'screen'
   }
 >
 
@@ -326,6 +337,7 @@ const AWAITED: ReadonlySet<BoardCommand['command']> = new Set([
   'open',
   'close',
   'terminal',
+  'shell',
   'send',
   'wait',
   'reply',
@@ -383,7 +395,7 @@ async function answerCardCommand(
  */
 function answerAwaited(
   state: WorkspaceState,
-  store: Pick<WorkspaceStore, 'createTemporaryShell'>,
+  store: Pick<WorkspaceStore, 'createTemporaryShell' | 'createShell'>,
   workspace: Workspace,
   callingCardId: string,
   command: AwaitedCommand,
@@ -402,6 +414,11 @@ function answerAwaited(
   const start =
     answers.start ?? (async (): Promise<StartOutcome> => ({ ok: false, reason: 'not available' }))
   const open = answers.open ?? (() => {})
+  if (command.command === 'shell') {
+    // Like a card, a saved shell goes to the caller's own workspace unless `--workspace` says.
+    const target = command.workspace !== undefined ? named.value : workspace
+    return answerSavedShells(store, target, command, isRunning, start)
+  }
   if (command.command === 'terminal') {
     const added = store.createTemporaryShell(named.value.id, command.line)
     if (!added.ok) return { ok: false, error: `board: ${added.error.message}` }
@@ -447,6 +464,58 @@ function answerAwaited(
     if (command.command === 'open') open(ws.id, card.id)
     return started(card.title, outcome)
   })
+}
+
+/**
+ * `board shell` on the shells saved in `workspace`, the ones its Shells tab lists: `list` prints
+ * them; `create` adds one as the tab's dialog does and prints its name and id, refusing a name in
+ * use so an agent run twice doesn't fill the tab. One created stays when its start fails.
+ */
+function answerSavedShells(
+  store: Pick<WorkspaceStore, 'createShell'>,
+  workspace: Workspace,
+  command: Extract<BoardCommand, { command: 'shell' }>,
+  isRunning: (cardId: string) => boolean,
+  start: (workspaceId: string, cardId: string) => Promise<StartOutcome>
+): BoardReply | Promise<BoardReply> {
+  const saved = workspace.shells.filter((s) => !s.temporary)
+  if (command.action === 'list') {
+    const shells = saved.map(({ id, name, type, autostart, command: line }) => ({
+      id,
+      name,
+      type,
+      command: line,
+      autostart,
+      running: isRunning(id)
+    }))
+    if (command.format === 'json') {
+      return { ok: true, output: `${JSON.stringify(shells, null, 2)}\n` }
+    }
+    const output = shells.map((s) => {
+      const state = `${s.type}, ${s.running ? 'running' : 'stopped'}`
+      const parts = [s.id, s.name, s.autostart ? `${state}, autostart` : state, s.command]
+      return `${parts.filter(Boolean).join('  ')}\n`
+    })
+    return { ok: true, output: output.join('') }
+  }
+  const name = cleanCardTitle(command.name)
+  const taken = workspace.shells.find((s) => s.name.toLowerCase() === name.toLowerCase())
+  if (taken) {
+    return { ok: false, error: `board: a shell is already named "${taken.name}" (${taken.id})` }
+  }
+  const added = store.createShell(workspace.id, {
+    name,
+    command: command.line ?? '',
+    autostart: command.autostart === true,
+    type: command.trigger ? 'trigger' : 'shell'
+  })
+  if (!added.ok) return { ok: false, error: `board: ${added.error.message}` }
+  const shell = added.value
+  const output = `${shell.name} ${shell.id}\n`
+  if (!command.start) return { ok: true, output }
+  return start(workspace.id, shell.id).then((outcome) =>
+    outcome.ok ? { ok: true, output } : startFailed(shell.name, outcome.reason)
+  )
 }
 
 /**
@@ -614,6 +683,7 @@ type AnswerArgs = [
     | 'setCardDescription'
     | 'setCardPr'
     | 'createTemporaryShell'
+    | 'createShell'
   >,
   callingCardId: string,
   command: BoardCommand,

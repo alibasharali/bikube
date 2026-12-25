@@ -29,11 +29,14 @@ function commands(id: string): string[] {
   return hooks.PreToolUse.map((group) => group.hooks[0]!.command)
 }
 
+/** `sh` here, and `dash`, which it is on Debian and Ubuntu: they differ on a background job's stdin. */
+const shells = ['/bin/sh', '/bin/dash'].filter((shell) => existsSync(shell))
+
 /** What the workspace's hooks for a Bash `command` print, run as Claude Code runs a plugin's. */
-const guards = (id: string, command: string): string =>
+const guards = (id: string, command: string, shell = '/bin/sh'): string =>
   commands(id)
     .map((hook) =>
-      execFileSync('/bin/sh', ['-c', hook], {
+      execFileSync(shell, ['-c', hook], {
         env: { PATH: process.env['PATH'], CLAUDE_PLUGIN_ROOT: dir(id) },
         input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
         encoding: 'utf8'
@@ -55,18 +58,21 @@ describe("a workspace's plugin folder", () => {
     expect(guards('b', 'ls')).toBe('')
   })
 
-  it('exits at once while switched off, its input read or never ended', async () => {
-    store.apply({ a: [] })
-    expect(guards('a', 'x'.repeat(1_000_000))).toBe('')
-    for (const command of commands('a')) {
-      const hook = spawn('/bin/sh', ['-c', command], {
-        env: { PATH: process.env['PATH'], CLAUDE_PLUGIN_ROOT: dir('a') }
-      })
-      const code = await new Promise((done) => hook.on('exit', done))
-      hook.stdin.end()
-      expect(code).toBe(0)
+  it.each(shells)(
+    'exits at once in %s while switched off, its input read or never ended',
+    async (shell) => {
+      store.apply({ a: [] })
+      expect(guards('a', 'x'.repeat(1_000_000), shell)).toBe('')
+      for (const command of commands('a')) {
+        const hook = spawn(shell, ['-c', command], {
+          env: { PATH: process.env['PATH'], CLAUDE_PLUGIN_ROOT: dir('a') }
+        })
+        const code = await new Promise((done) => hook.on('exit', done))
+        hook.stdin.end()
+        expect(code).toBe(0)
+      }
     }
-  })
+  )
 
   it('holds only the skills switched on, and goes with its workspace', () => {
     store.apply({ a: ['handoff'], b: ['plan-cards'] })

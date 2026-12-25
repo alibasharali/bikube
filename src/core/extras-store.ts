@@ -40,8 +40,9 @@ function hooksJson(): string {
   const hooks: Record<string, object[]> = {}
   for (const { id, event, matcher, script } of hookExtras) {
     // Off, it exits at once while `cat` reads its input: unread, the caller's pipe breaks (EPIPE).
+    // Through fd 3, since dash gives a background job an empty stdin before it applies `<&0`.
     const command =
-      `[ -e "\${CLAUDE_PLUGIN_ROOT}/on/${id}" ] || { cat <&0 >/dev/null 2>&1 & exit 0; }; ` +
+      `[ -e "\${CLAUDE_PLUGIN_ROOT}/on/${id}" ] || { exec 3<&0; cat <&3 >/dev/null 2>&1 & exit 0; }; ` +
       `python3 "\${CLAUDE_PLUGIN_ROOT}/hooks/${script}"`
     ;(hooks[event] ??= []).push({
       matcher,

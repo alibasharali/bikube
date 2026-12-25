@@ -39,8 +39,9 @@ const hookExtras = EXTRAS.filter((extra): extra is HookExtra => extra.kind === '
 function hooksJson(): string {
   const hooks: Record<string, object[]> = {}
   for (const { id, event, matcher, script } of hookExtras) {
+    // Off, it exits at once while `cat` reads its input: unread, the caller's pipe breaks (EPIPE).
     const command =
-      `[ -e "\${CLAUDE_PLUGIN_ROOT}/on/${id}" ] || exit 0; ` +
+      `[ -e "\${CLAUDE_PLUGIN_ROOT}/on/${id}" ] || { cat <&0 >/dev/null 2>&1 & exit 0; }; ` +
       `python3 "\${CLAUDE_PLUGIN_ROOT}/hooks/${script}"`
     ;(hooks[event] ??= []).push({
       matcher,

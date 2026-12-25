@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -21,19 +21,25 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const dir = (id: string): string => store.shellVars(id)['BIKUBE_EXTRAS']!
 
-/** What the workspace's hooks for a Bash `command` print, run as Claude Code runs a plugin's. */
-function guards(id: string, command: string): string {
+/** The workspace's guards' commands, as its plugin's `hooks.json` has them. */
+function commands(id: string): string[] {
   const { hooks } = JSON.parse(readFileSync(join(dir(id), 'hooks/hooks.json'), 'utf8')) as {
     hooks: { PreToolUse: { hooks: { command: string }[] }[] }
   }
-  return hooks.PreToolUse.map((group) =>
-    execFileSync('/bin/sh', ['-c', group.hooks[0]!.command], {
-      env: { PATH: process.env['PATH'], CLAUDE_PLUGIN_ROOT: dir(id) },
-      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
-      encoding: 'utf8'
-    })
-  ).join('')
+  return hooks.PreToolUse.map((group) => group.hooks[0]!.command)
 }
+
+/** What the workspace's hooks for a Bash `command` print, run as Claude Code runs a plugin's. */
+const guards = (id: string, command: string): string =>
+  commands(id)
+    .map((hook) =>
+      execFileSync('/bin/sh', ['-c', hook], {
+        env: { PATH: process.env['PATH'], CLAUDE_PLUGIN_ROOT: dir(id) },
+        input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+        encoding: 'utf8'
+      })
+    )
+    .join('')
 
 describe("a workspace's plugin folder", () => {
   it('runs only the guards switched on, following each switch at once', () => {
@@ -47,6 +53,19 @@ describe("a workspace's plugin folder", () => {
     expect(guards('a', 'cat server.pem')).toBe('')
     expect(guards('c', 'cat server.pem')).toContain('ask')
     expect(guards('b', 'ls')).toBe('')
+  })
+
+  it('exits at once while switched off, its input read or never ended', async () => {
+    store.apply({ a: [] })
+    expect(guards('a', 'x'.repeat(1_000_000))).toBe('')
+    for (const command of commands('a')) {
+      const hook = spawn('/bin/sh', ['-c', command], {
+        env: { PATH: process.env['PATH'], CLAUDE_PLUGIN_ROOT: dir('a') }
+      })
+      const code = await new Promise((done) => hook.on('exit', done))
+      hook.stdin.end()
+      expect(code).toBe(0)
+    }
   })
 
   it('holds only the skills switched on, and goes with its workspace', () => {

@@ -27,8 +27,8 @@ import { plainCards } from './plain-cards'
 // agent's to change), the New workspace dialog's switch, and the changelog: what a Claude Code
 // card's agent changed, on the diagram, with the summary a run writes.
 //
-// The fake `claude` on the fake login PATH is the run's agent when started with `--plugin-dir`
-// (the architecture workflow's): it reads its guide, copies the fixture's files into its work
+// The fake `claude` on the fake login PATH is the run's agent when started with
+// `run-settings.json` (the architecture workflow's): it reads its guide, copies the fixture's files into its work
 // folder (beside its `--settings` file) and runs the real `board architecture publish`, or, handed a
 // `changelog <key>` payload, saves the fixture's changelog. Any other start is #5's fake.
 
@@ -108,7 +108,7 @@ const CHANGELOG = {
 
 const FAKE_ARCHITECT = `#!/bin/bash
 case " $* " in
-  *" --plugin-dir "*) ;;
+  *"/run-settings.json "*) ;;
   *) exec "$(dirname "$0")/claude-card" "$@" ;;
 esac
 echo "$*" >> "$BIKUBE_CLAUDE_LOG"
